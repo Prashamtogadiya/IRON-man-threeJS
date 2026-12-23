@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { farPatch } from '../world/sunshadow.js';
+import { loadHero } from '../player/moves.js';
+import { loadCrowd } from '../world/people.js';
+import { loadProps } from '../world/street.js';
 // Scanned CC0 materials (Poly Haven), packed as <layer>_c.jpg (colour x AO) and <layer>_n.jpg (normal xy, roughness).
-export const MAT = { asphalt: 0, paving: 1, concrete: 2, brick: 3, plaster: 4, stone: 5, metal: 6, grass: 7, sand: 8, rock: 9, snow: 10, burnt: 11 };
-const LAYERS = 12, base = import.meta.env.BASE_URL + 'assets/';
-export const tex = { uMatC: { value: null }, uMatN: { value: null }, uMatM: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0.2, 0.2, 0.2)) } }; // shared uniforms
-export const rocks = [], pebbles = []; // full scans, and light versions for small stones
+export const MAT = { asphalt: 0, paving: 1, concrete: 2, brick: 3, plaster: 4, stone: 5, metal: 6, grass: 7, sand: 8, rock: 9, snow: 10, burnt: 11, bark: 12 };
+const LAYERS = 13, base = import.meta.env.BASE_URL + 'assets/';
+export const tex = { uMatC: { value: null }, uMatN: { value: null }, uMatM: { value: Array.from({ length: 13 }, () => new THREE.Vector3(0.2, 0.2, 0.2)) } }; // shared uniforms
+export const leaf = { map: null }, rocks = [], pebbles = []; // full scans, and light versions for small stones
 const skies = new Map();
 
 const lin = (x) => (x < 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i / 255));
@@ -30,8 +33,8 @@ async function rock(i) {
 }
 let loaded = 0;
 export async function loadAssets(small, progress = () => {}) {
-  if (loaded >= (small ? 512 : 1024)) return; loaded = small ? 512 : 1024; let done = 0; const step = (p) => p.then((x) => { progress(++done / 5); return x; }), size = small ? 512 : 1024;
-  const [c, n, ...r] = await Promise.all([step(pack('c', size, true)), step(pack('n', size, false)), ...[0, 1, 2].map((i) => step(rock(i)))]);
+  if (loaded >= (small ? 512 : 1024)) return; loaded = small ? 512 : 1024; let done = 0; const step = (p) => p.then((x) => { progress(++done / 7); return x; }), size = small ? 512 : 1024;
+  const [, c, n, ...r] = await Promise.all([step(Promise.all([loadHero(base), loadCrowd(base), loadProps(base), leaf.map ?? new THREE.TextureLoader().loadAsync(`${base}mat/leaf.webp`).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; leaf.map = t; })])), step(pack('c', size, true)), step(pack('n', size, false)), ...[0, 1, 2].map((i) => step(rock(i)))]);
   tex.uMatC.value?.dispose(); tex.uMatN.value?.dispose(); tex.uMatC.value = c; tex.uMatN.value = n; if (!rocks.length) { rocks.push(...r); pebbles.push(...r.map((g) => cluster(g, 7))); }
 }
 export async function loadSky(name) {
@@ -41,7 +44,7 @@ export async function loadSky(name) {
 
 /** GLSL: sample a scanned layer relative to its own average, so palettes still control the hue. */
 export const MATLIB = /* glsl */`
-uniform mediump sampler2DArray uMatC; uniform mediump sampler2DArray uMatN; uniform vec3 uMatM[12]; vec3 gNw; float gNk;
+uniform mediump sampler2DArray uMatC; uniform mediump sampler2DArray uMatN; uniform vec3 uMatM[13]; vec3 gNw; float gNk;
 vec3 matC(vec2 uv,vec2 dx,vec2 dy,float L){ vec3 m=uMatM[int(L+.5)]; vec3 c=textureGrad(uMatC,vec3(uv,L),dx,dy).rgb; return clamp(c/max(m,vec3(.012)),0.,3.); }
 vec3 matN(vec2 uv,vec2 dx,vec2 dy,float L){ vec3 n=textureGrad(uMatN,vec3(uv,L),dx,dy).xyz; return vec3(n.x*2.-1.,1.-n.y*2.,n.z); } // xy tangent normal, z roughness
 `;

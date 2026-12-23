@@ -48,7 +48,7 @@ export class Life {
 export class Mirror {
   constructor() { this.rt = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, generateMipmaps: false }); this.cam = new THREE.PerspectiveCamera(); this.uniforms = { uRef: { value: this.rt.texture }, uRM: { value: new THREE.Matrix4() }, uRk: { value: 0 }, uRT: { value: 0 } }; this.t = new THREE.Vector3(); }
   render(R, scene, cam, hide, time) {
-    const U = this.uniforms, y = cam.position.y; U.uRT.value = time; U.uRk.value = Math.min(1, Math.max(0, (75 - y) / 25)); if (U.uRk.value <= 0) return; const c = this.cam;
+    const U = this.uniforms, y = cam.position.y; U.uRT.value = time; U.uRk.value = Math.min(1, Math.max(0, (75 - y) / 25)) * (this.level ?? 1); if (U.uRk.value <= 0) return; const c = this.cam;
     c.fov = cam.fov; c.aspect = cam.aspect; c.near = cam.near; c.far = 900; c.position.set(cam.position.x, -y, cam.position.z); cam.getWorldDirection(this.t); c.up.set(0, 1, 0); this.t.y *= -1; this.t.add(c.position); c.lookAt(this.t); c.updateProjectionMatrix(); c.updateMatrixWorld(); U.uRM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
     const was = hide.map((o) => o?.visible); hide.forEach((o) => o && (o.visible = false)); const tm = R.toneMapping, au = R.shadowMap.autoUpdate, nu = R.shadowMap.needsUpdate; R.toneMapping = THREE.NoToneMapping; R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = false; R.setRenderTarget(this.rt); R.clear(); R.render(scene, c); R.setRenderTarget(null); R.toneMapping = tm; R.shadowMap.autoUpdate = au; R.shadowMap.needsUpdate = nu; hide.forEach((o, i) => o && (o.visible = was[i]));
   }
