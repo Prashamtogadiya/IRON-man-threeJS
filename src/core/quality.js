@@ -39,7 +39,7 @@ export class Quality {
       c.addPass(new EffectPass(camera, this.rays = new SunRays(),
         bloom,
         new VignetteEffect({ darkness: 0.42, offset: 0.28 }),
-        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: 0.09 }), new BrightnessContrastEffect({ contrast: 0.08 })));
+        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.06 })));
       c.addPass(new EffectPass(camera, new SMAAEffect())); c.addPass(new EffectPass(camera, new Sharpen()));
     } else r.toneMapping = THREE.ACESFilmicToneMapping;
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
@@ -53,7 +53,7 @@ export class Quality {
     this.composer?.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
-  aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.set(world.def.sky.sun), world.def.rays ?? 0); }
+  aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.copy(world.hours.flare), world.hours.rays); }
   tick(ms) {
     if (ms > 250) return; // tab switch
     this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg;

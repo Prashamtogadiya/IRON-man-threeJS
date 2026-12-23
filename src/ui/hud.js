@@ -22,7 +22,7 @@ export class Hud {
   }
   setWorld(world) { this.base = world.drawMap(); this.contractKey = null; }
   /** What the suit just said, for anyone who cannot hear it. */
-  subtitle(t) { if (!this.g.save.opt.subs) return; const e = $('subs'); e.textContent = t; e.className = 'on'; this.subT = 2 + t.length * 0.045; }
+  subtitle(t, who = '') { if (!this.g.save.opt.subs) return; const e = $('subs'); e.children[0].textContent = who; e.children[1].textContent = t; e.className = 'on'; this.subT = 2 + t.length * 0.068; }
   /** A boss gets the whole screen for a moment. */
   boss(name, tip) { const b = $('boss'); b.querySelector('b').textContent = name; b.querySelector('span').textContent = tip; b.className = 'on'; this.bossT = 3.4; $('say').className = ''; this.root.classList.add('cine'); }
   /** Key labels follow whatever the player has chosen. */
@@ -32,7 +32,7 @@ export class Hud {
   toast(t, good = false) { const e = $('toast'); e.textContent = t; e.className = 'on' + (good ? ' good' : ''); this.toastT = 1.3; }
   /** Rewards queue up on the right so none of them is lost. */
   banner(title, text, pay) { this.banners.push([title, text, pay]); }
-  hint(t) { set($('hint'), t); }
+  hint(t) { this.hintT = t; }
   edge() { this.hint('Edge of this world. Turn back.'); this.edgeT = 0.5; }
   cash() { const p = $('purse'); p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); }
   number(p, n, kind) { if (!this.g.save.opt.numbers) return; const o = this.nums[this.ni = (this.ni + 1) % this.nums.length]; o.p.copy(p); o.p.x += Math.random() - 0.5; o.p.y += 0.5 + Math.random() * 0.6; o.t = 0; o.el.textContent = Math.round(n); o.el.className = kind === 'crit' ? 'crit' : kind === 'guard' ? 'guard' : n > 60 ? 'big' : ''; }
@@ -66,14 +66,15 @@ export class Hud {
     const d = g.director, foes = d.foes.filter((e) => !e.dead), tag = $('tag'); let t = d.marker, name = 'Rift';
     if (G.run) { t = G.rings[G.run.i]; name = `Ring ${G.run.i + 1} of ${G.rings.length}`; }
     else if (foes.length) { const e = foes.reduce((a, b) => (a.center.distanceToSquared(p.pos) < b.center.distanceToSquared(p.pos) ? a : b)); t = v.copy(e.center).setY(e.pos.y + e.height + 1).clone(); name = e.name + (foes.length > 1 ? ` (${foes.length})` : ''); }
+    const st = g.story.marker; if (st && !foes.length) { t = st.p; name = st.name; }
     const ev = g.events.marker, foe = name; if (ev) { t = ev.p; name = ev.name; }
     tag.style.display = t ? 'block' : 'none'; let off = false;
     if (t) {
       const q = this.project(t, cam); let { x, y } = q; if (q.behind) { x = -x; y = -Math.abs(y) - 0.5; } const m = Math.max(Math.abs(x) / 0.82, Math.abs(y) / 0.62); if (m > 1 || q.behind) { off = true; x /= Math.max(m, 0.01); y /= Math.max(m, 0.01); }
       tag.style.transform = `translate(${((x + 1) * W) / 2}px,${((1 - y) * H) / 2}px) translate(-50%,-100%)`; if (off) tag.style.setProperty('--r', `${Math.atan2(x * W, y * H)}rad`); cls(tag, 'off', off); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`);
     }
-    $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? foes.find((e) => e.boss).name : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : foe)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
-    this.warnings(cam); this.goalsPanel(G);
+    $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? ((e) => `${e.name}${e.broken > 0 ? ', off balance' : ''}`)(foes.find((e) => e.boss)) : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : foe)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
+    { const t = this.hintT || (this.tick % 6 === 0 ? (this.moveT = ab.melee.hint()) : this.moveT) || ''; set($('hint'), t); } this.warnings(cam); this.goalsPanel(G);
     const lite = g.quality.name === 'low' ? 2 : 1; ++this.tick; if (this.tick % (2 * lite) === 0) this.compass(p, foes, d, G); if (this.tick % (3 * lite) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
   }
   /** Arrows round the crosshair for anything about to hit from outside the view, plus the hunter count. */
@@ -84,8 +85,9 @@ export class Hud {
     const L = $('lock'), near = H.length ? H[0].p.distanceTo(P) : 0; cls(L, 'on', H.length > 0); cls(L, 'hot', H.length > 0 && near < 22); if (H.length) { set(L.children[0], H.length === 1 ? 'Hunter on you' : `${H.length} hunters on you`); set(L.children[1], `${Math.round(near)} m`); }
   }
   goalsPanel(G) {
-    const el = $('goals'), L = G.lesson, R = G.run, E = this.g.events;
+    const el = $('goals'), L = G.lesson, R = G.run, E = this.g.events, SP = this.g.story.panel ?? this.g.modes.panel;
     if (E.kind) { const key = `e${E.kind}${E.saved}${E.lost}`; if (this.contractKey !== key) { this.contractKey = key; el.innerHTML = E.kind === 'pods' ? `<h4>Escape pods</h4><div class="goal now"><b>${E.saved} of ${E.count} saved</b><span>Fly into each pod before it lands${E.lost ? `. ${E.lost} lost` : ''}</span></div>` : '<h4>Courier drone</h4><div class="goal now"><b>Run it down</b><span>Boost and touch it before time runs out</span><div class="bar"><i></i></div></div>'; } if (E.kind === 'runner') bar(el.querySelector('i'), E.t / 55); return; }
+    if (SP && !R) { const ch = this.g.story.ch, key = `s${SP[0]}|${SP[1]}`; if (this.contractKey !== key) { this.contractKey = key; el.innerHTML = `<h4>${ch ? ch.name : 'Challenge'}</h4><div class="goal now"><b>${SP[0]}</b><span>${SP[1]}</span><div class="bar"><i></i></div></div>`; } bar(el.querySelector('i'), SP[2]); return; }
     if (R) { const next = G.par.findIndex((x) => R.t <= x), key = 'run'; if (this.contractKey !== key) { this.contractKey = key; el.innerHTML = '<h4>Sky run</h4><div class="time"></div><small></small>'; } set(el.children[1], R.t.toFixed(1)); set(el.children[2], next < 0 ? 'Finish the course' : `${['Gold', 'Silver', 'Bronze'][next]} until ${G.par[next].toFixed(1)} s`); return; }
     if (L) { const key = 'l' + G.g.save.tut; if (this.contractKey !== key) { this.contractKey = key; el.innerHTML = `<h4>Flight training, ${G.g.save.tut + 1} of 7</h4><div class="goal now"><b>${L.t}</b><span>${L.k.replace(/\{(\w+)\}/g, (_, c) => this.g.input.label(c))}</span><div class="bar"><i></i></div></div><small>Skip training from the pause menu (Esc)</small>`; } bar(el.querySelector('i'), G.lk ?? 0); return; }
     const a = G.active, key = a.map((c) => c.id + Math.floor(G.value(c))).join(); if (this.contractKey === key) return; this.contractKey = key;
@@ -96,7 +98,7 @@ export class Hud {
     const c = this.comp, W = 520, k = W / 2.1, x = (a) => W / 2 + Math.atan2(Math.sin(a), Math.cos(a)) * k, head = -p.yaw; c.clearRect(0, 0, W, 44); c.textAlign = 'center'; c.lineWidth = 2;
     for (let i = 0; i < 24; i++) { const X = x((i / 24) * TAU - head), e = 1 - Math.abs(X - W / 2) / (W / 2); if (e <= 0) continue; c.globalAlpha = Math.min(1, e * 2.2); if (i % 6 === 0) { c.font = '700 19px "Saira Condensed"'; c.fillStyle = '#f3efe6'; c.fillText('NESW'[i / 6], X, 19); } else { c.fillStyle = '#ffffff90'; c.fillRect(X - 1, i % 3 ? 11 : 7, 2, i % 3 ? 5 : 10); } }
     const mark = (q, col, shape) => { const X = x(Math.atan2(q.x - p.pos.x, -(q.z - p.pos.z)) - head), cx = clamp(X, 8, W - 8); c.globalAlpha = 1; c.fillStyle = col; c.beginPath(); if (shape === 'o') c.arc(cx, 33, 5, 0, 7); else if (shape === 'd') { c.moveTo(cx, 25); c.lineTo(cx + 7, 33); c.lineTo(cx, 41); c.lineTo(cx - 7, 33); } else { c.moveTo(cx, 41); c.lineTo(cx + 7, 27); c.lineTo(cx - 7, 27); } c.fill(); };
-    mark({ x: 0, z: 0 }, '#8fd6ff', 'o'); if (G.rings?.length) mark(G.run ? G.rings[G.run.i] : G.rings[0], G.run ? '#ffffff' : '#a5e08a', 'o'); if (d.marker) mark(d.marker, '#e3b04b', 'd'); for (const q of this.g.events.all) mark(q, '#ffc46a', 'd'); for (const e of foes) mark(e.pos, '#ff5a45', 'v'); c.globalAlpha = 1;
+    mark({ x: 0, z: 0 }, '#8fd6ff', 'o'); if (G.rings?.length) mark(G.run ? G.rings[G.run.i] : G.rings[0], G.run ? '#ffffff' : '#a5e08a', 'o'); if (d.marker) mark(d.marker, '#e3b04b', 'd'); for (const q of this.g.events.all) mark(q, '#ffc46a', 'd'); { const s = this.g.story.marker; if (s) mark(s.p, '#5aff9a', 'd'); } for (const e of foes) mark(e.pos, '#ff5a45', 'v'); c.globalAlpha = 1;
   }
   drawMap(p, foes, d, G) {
     const c = this.map, R = 95, z = 0.72, b = this.base; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 190, 190); c.save(); c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.clip(); c.fillStyle = '#0d1418'; c.fillRect(0, 0, 190, 190);
@@ -105,7 +107,7 @@ export class Hud {
     c.save(); c.beginPath(); c.arc(R, R, R - 2, 0, 7); c.clip(); c.strokeStyle = '#ffffff24'; c.lineWidth = 1; c.beginPath(); c.arc(R, R, R * 0.5, 0, 7); c.stroke(); c.fillStyle = '#ffffff10'; c.beginPath(); c.moveTo(R, R); c.arc(R, R, R, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); c.fill();
     if (G.run) { c.strokeStyle = '#ffffffb0'; c.lineWidth = 2; c.beginPath(); G.rings.slice(G.run.i, G.run.i + 4).forEach((q, i) => { const [X, Y] = i || 1 ? at(q.x, q.z) : [0, 0]; if (i) c.lineTo(R + X, R + Y); else { c.moveTo(R, R); c.lineTo(R + X, R + Y); } }); c.stroke(); } c.restore();
     const dot = (x, y, col, r, pin = true) => { let [X, Y] = at(x, y); const l = Math.hypot(X, Y); if (l > R - 9) { if (!pin) return; X *= (R - 9) / l; Y *= (R - 9) / l; } c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.arc(R + X, R + Y, r, 0, 7); c.fill(); c.stroke(); };
-    for (const s of G.shards) if (!s.got) dot(s.p.x, s.p.z, '#d9b3ff', 3, false); dot(0, 0, '#8fd6ff', 4); if (!G.run && G.rings.length) dot(G.rings[0].x, G.rings[0].z, '#a5e08a', 4); if (d.marker) dot(d.marker.x, d.marker.z, '#e3b04b', 6); for (const q of this.g.events.all) dot(q.x, q.z, '#ffc46a', 5); for (const e of foes) dot(e.pos.x, e.pos.z, '#ff5a45', e.solid ? 6 : 4);
+    for (const s of G.shards) if (!s.got) dot(s.p.x, s.p.z, '#d9b3ff', 3, false); dot(0, 0, '#8fd6ff', 4); { const b = this.g.world.base; if (b) dot(b.at.x, b.at.z, '#f3efe6', 4); } if (!G.run && G.rings.length) dot(G.rings[0].x, G.rings[0].z, '#a5e08a', 4); if (d.marker) dot(d.marker.x, d.marker.z, '#e3b04b', 6); for (const q of this.g.events.all) dot(q.x, q.z, '#ffc46a', 5); { const s = this.g.story.marker; if (s) dot(s.p.x, s.p.z, '#5aff9a', 6); } for (const e of foes) dot(e.pos.x, e.pos.z, '#ff5a45', e.solid ? 6 : 4);
     c.strokeStyle = '#ffffff55'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - 1, 0, 7); c.stroke(); const n = p.yaw - Math.PI / 2; c.fillStyle = '#f3efe6'; c.font = '700 14px "Saira Condensed"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', R + Math.cos(n) * (R - 11), R + Math.sin(n) * (R - 11));
     c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.beginPath(); c.moveTo(R, R - 9); c.lineTo(R + 6, R + 7); c.lineTo(R, R + 3.5); c.lineTo(R - 6, R + 7); c.closePath(); c.fill(); c.stroke();
   }

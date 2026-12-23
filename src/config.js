@@ -5,7 +5,7 @@ export const CITY = { N: 12, PITCH: 86, ROAD: 22, get HALF() { return (this.N * 
 
 export const PLAYER = {
   radius: 0.42, halfHeight: 0.52, // capsule: 1.88 m tall
-  run: 7, sprint: 13, groundAccel: 12, groundFriction: 14, airAccel: 3,
+  walk: 1.9, run: 5.4, sprint: 11, groundAccel: 12, groundFriction: 14, airAccel: 3,
   gravity: 30, jump: 14, jumpCut: 0.45, coyote: 0.12, buffer: 0.13, maxFall: 75,
   hover: 17, hoverAccel: 4.5, climb: 15,
   boost: 62, boostAccel: 2.4, boostTurn: 5.2,
@@ -24,6 +24,7 @@ export const ENEMY = {
   brute: { name: 'Stone Brute', hp: 1000, dmg: 330, reward: 480, speed: 6.5 },
   wraith: { name: 'Rift Wraith', hp: 420, dmg: 150, reward: 460, speed: 15 },
   titan: { name: 'Worldbreaker', hp: 4200, dmg: 560, reward: 2200, speed: 5.5 },
+  vael: { name: 'Vael, the Rift King', hp: 3600, dmg: 330, reward: 4000, speed: 24 },
   leviathan: { name: 'Sky Leviathan', hp: 4600, dmg: 560, reward: 2600, speed: 34 },
 };
 /** What comes out of a rift: [name, how to beat it, [[species, count], ...], seconds for the speed bonus, rift size]. small packs grow with your wins. */
@@ -44,6 +45,7 @@ export const SQUADS = {
   brute: ['Stone Brute', 'Shoot its boulders out of the air', [['brute', 1]], 45, 7],
   wraith: ['Rift Wraith', 'It blinks away when hurt. Dodge the fan of shots', [['wraith', 1]], 45, 6],
   titan: ['Worldbreaker', 'Boss. Its head is the weak point', [['titan', 1]], 120, 15],
+  vael: ['Vael', 'Boss. Break his shield with your fists', [['vael', 1]], 150, 6],
   leviathan: ['Sky Leviathan', 'Boss. Make it ram a building, then hit the glowing parts', [['leviathan', 1]], 130, 14],
 };
 
@@ -79,24 +81,34 @@ export const upgradeCost = (k, lvl) => Math.round((UPGRADES[k].base * 1.55 ** lv
 
 // [primary, secondary, dark, glow]
 export const SKINS = {
-  crimson: { name: 'Crimson', cost: 0, c: [0x9c1016, 0xd9a13a, 0x23262b, 0x8fe9ff] },
-  arctic: { name: 'Arctic', cost: 900, c: [0xd7dde2, 0x2f6fb5, 0x20262e, 0x7fd0ff] },
-  nightjar: { name: 'Nightjar', cost: 1500, c: [0x16181d, 0x7a1fd1, 0x0c0d10, 0xd08bff] },
-  cobalt: { name: 'Cobalt', cost: 1200, c: [0x123a8c, 0xdfe6ee, 0x14181f, 0x9fe0ff] },
-  onyx: { name: 'Onyx gold', cost: 4000, c: [0x101114, 0xe0a92e, 0x08090b, 0xffd98a] },
-  verdigris: { name: 'Verdigris', cost: 2500, c: [0x1d6b5a, 0xc98d5a, 0x1c211f, 0xa8ffcf] },
+  crimson: { name: 'Crimson', cost: 0, c: [0x8a0c12, 0xc58a34, 0x1b1d21, 0x9fe9ff], coat: [0.58, 0, 0.26] },
+  arctic: { name: 'Arctic', cost: 900, c: [0xc9d0d6, 0x2f6fb5, 0x20262e, 0x7fd0ff], coat: [0.35, 0, 0.24] },
+  nightjar: { name: 'Nightjar', cost: 1500, c: [0x16181d, 0x7a1fd1, 0x0c0d10, 0xd08bff], coat: [0.6, 0.6, 0.3] },
+  cobalt: { name: 'Cobalt', cost: 1200, c: [0x123a8c, 0xdfe6ee, 0x14181f, 0x9fe0ff], coat: [0.6, 0, 0.24] },
+  onyx: { name: 'Onyx gold', cost: 4000, c: [0x101114, 0xe0a92e, 0x08090b, 0xffd98a], coat: [0.5, 0, 0.16] },
+  verdigris: { name: 'Verdigris', cost: 2500, c: [0x1d6b5a, 0xc98d5a, 0x1c211f, 0xa8ffcf], coat: [0.6, 0, 0.3] },
+  // These three change how the suit handles. perk: hull, fly, energy, melee are multipliers; shy makes hunters turn wider; bulk widens the plates.
+  ghost: { name: 'Ghost', cost: 5000, c: [0x23272c, 0x3a4047, 0x0c0e11, 0xff5a3c], coat: [0.25, 1, 0.55], steel: 0x3c4147, note: 'Stealth. Hunters turn 35% wider, dodges cost nothing, hull 15% thinner', perk: { hull: 0.85, shy: 0.65, dodge: 0 } },
+  bastion: { name: 'Bastion', cost: 6500, c: [0x5d5a4e, 0xc27a1e, 0x1a1a18, 0xffd08a], coat: [0.7, 0, 0.42], steel: 0x7d7f80, note: 'Heavy. 45% more hull, fists hit 40% harder, flies 12% slower', perk: { hull: 1.45, melee: 1.4, fly: 0.88 }, bulk: 1.13 },
+  apogee: { name: 'Apogee', cost: 6500, c: [0xd9d7cf, 0xc9cdd2, 0x23262b, 0x7fb4ff], coat: [0.12, 1, 0.34], steel: 0xb98a3a, note: 'Space. Flies 18% faster, 30% more energy, hull 10% thinner', perk: { hull: 0.9, fly: 1.18, energy: 1.3 } },
+  regent: { name: 'Regent', cost: 0, earn: 'Finish the story', c: [0x101216, 0x5a0f0c, 0x08080a, 0xff3a22], coat: [0.75, 1, 0.3], steel: 0x34373c, note: 'The first armour. Fists hit 25% harder, 15% more hull, 8% faster', perk: { hull: 1.15, melee: 1.25, fly: 1.08 } },
 };
 
+/** Suits worn by other people. */
+export const OTHERS = {
+  vael: { c: [0x17191e, 0x7a1410, 0x0b0b0d, 0xff3a22], coat: [0.75, 1, 0.3], steel: 0x34373c, bulk: 1.08 },
+  vesper: { c: [0xc4c9cf, 0x1f5f8a, 0x15181d, 0x8fe0ff], coat: [0.3, 1, 0.26], steel: 0x9aa0a6, bulk: 0.95 },
+};
 export const WORLDS = {
   prime: {
     name: 'Meridian', tag: 'Home city, late afternoon', seed: 11, threat: 1, gravity: 1,
     sky: { top: 0x2f6fc4, mid: 0x9cc4e4, bottom: 0xcbd8de, sun: 0xffe6bd, clouds: 0.55, stars: 0, tex: 'kloofendal_48d', sunU: 0.593, gain: 0.95 }, portal: 0x4fb8ff, rays: 0.35,
     sunDir: [0.55, 0.8, 0.5], sun: 3.9, hemi: [0xd9e2ea, 0x8a7f6c, 1.75], env: 0.5,
     fog: [0x9db7cf, 520, 2700],
-    walls: [0xb8aa96, 0x8f9aa3, 0xc9c2b4, 0x7d5f4c, 0x5d6b78, 0xa39a8c],
+    walls: [0xb3a794, 0x8f9294, 0xbdb5a6, 0x86705f, 0x6e7276, 0x9f978a], brick: [0x7d4f3e, 0x8d6450, 0x6b4a3f, 0xa88a6c, 0x94785f],
     glass: 0x4a6675, exposure: 1.32, day: 0.34, shops: 0.35, grass: 1, streetTrees: 1, signs: 0.5, lit: 0.05, litColors: [0xffd9a0, 0xfff1d6], glow: 0, heights: [16, 150], density: 1,
-    ground: { road: 0x6a6864, walk: 0xa39d92, lot: 0x86837b, park: 0x567d38, wild: 0x74874a, line: 0xe9dfc0, edge: 0x000000, crack: 0x000000 },
-    flora: { kind: 'tree', colors: [0x4c7a30, 0x5f8d38, 0x7d9a3d], trunk: 0x5b4632 },
+    ground: { road: 0x5b5a58, walk: 0x9b968c, lot: 0x807d76, park: 0x4b5a30, wild: 0x667046, line: 0xe9dfc0, edge: 0x000000, crack: 0x000000 },
+    flora: { kind: 'tree', colors: [0x4a6328, 0x57702c, 0x6b7a34, 0x405a2a], trunk: 0x8b8274 },
     particles: null, bias: { siege: 4, swarm: 3, skitter: 2, wing: 3, guard: 2, rams: 2, surge: 3 }, boss: ['titan', 'leviathan'],
   },
   neon: {
