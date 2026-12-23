@@ -76,13 +76,13 @@ export class Shots {
     for (const [o, vel] of this.spawned) this.hunter(o.p, vel, o.dmg * 0.6, { child: true, rise: 0.12, t: 0, size: 0.24, lesson: o.lesson, from: o.from });
     // what is chasing the player right now, nearest first; the beep quickens as it closes in
     this.hunters = this.list.filter((o) => o.seek && o.lock && o.t > o.rise * 0.6 && !o.gone).sort((x, y) => x.p.distanceToSquared(P.pos) - y.p.distanceToSquared(P.pos));
-    if (this.hunters.length && !P.dead && (this.beep -= full) <= 0) { const k = clamp(this.hunters[0].p.distanceTo(P.pos) / 90); this.beep = 0.07 + 0.5 * k; g.sound.play('lock', 0.5 + 0.5 * (1 - k), null, 1.5 - 0.5 * k); }
+    if (this.hunters.length > (this.had ?? 0) && !P.dead) g.voice.say('hunter'); this.had = this.hunters.length; if (this.hunters.length && !P.dead && (this.beep -= full) <= 0) { const k = clamp(this.hunters[0].p.distanceTo(P.pos) / 90); this.beep = 0.07 + 0.5 * k; g.sound.play('lock', 0.5 + 0.5 * (1 - k), null, 1.5 - 0.5 * k); }
     this.pools = this.pools.filter((q) => { q.t -= full; if (Math.random() < 0.5 * g.fx.scale) { a.set(q.p.x + rand(-q.r, q.r) * 0.7, q.p.y + 0.2, q.p.z + rand(-q.r, q.r) * 0.7); g.fx.hot.emit(a, rand(-1, 1), rand(2, 5), rand(-1, 1), 1, 0.35, 0.08, rand(0.3, 0.7), rand(0.4, 0.9), 1); } if ((q.k -= full) <= 0 && q.p.distanceTo(P.pos) < q.r + 0.8) { q.k = 0.4; P.damage(90, q.p); } return q.t > 0; });
   }
   /** A hunter has hit a wall. If it was on the player's tail, that was the player's doing. */
   crashed(o, dir, l) {
     const { g } = this, P = g.player, n = g.physics.castNormal(d.copy(o.p).addScaledVector(dir, -0.5), dir, l + 2)?.n, dist = o.p.distanceTo(P.pos); d.copy(n ?? { x: -dir.x, y: -dir.y, z: -dir.z }); g.fx.impact(o.p, d, o.child ? 3 : 4.2, o.color); g.world.blast(o.p, 7, 8); g.sound.play('crash', g.near(o.p, 190), o.p); P.shake = Math.max(P.shake, g.near(o.p, 60) * 0.55);
-    if (!o.lock || o.t < o.rise + 0.3 || dist > 85 || P.dead) return; this.streak = g.world.time - (this.lastT ?? -99) < 5 ? this.streak + 1 : 1; this.lastT = g.world.time; g.goals.bump('shaken'); const pay = Math.round(20 * g.world.def.threat * this.streak); g.save.credits += pay; g.hud.toast(this.streak > 1 ? `Shaken off x${this.streak}  +${pay}` : `Shaken off  +${pay}`, true); g.hud.cash(); g.abilities.charge = Math.min(1, g.abilities.charge + 0.06); P.energy = Math.min(P.st.energy, P.energy + 10); if (dist < 34) g.slow(0.22);
+    if (!o.lock || o.t < o.rise + 0.3 || dist > 85 || P.dead) return; this.streak = g.world.time - (this.lastT ?? -99) < 5 ? this.streak + 1 : 1; this.lastT = g.world.time; g.goals.bump('shaken'); g.voice.say('shaken'); g.input.rumble(0.5, 140); const pay = Math.round(20 * g.world.def.threat * this.streak); g.save.credits += pay; g.hud.toast(this.streak > 1 ? `Shaken off x${this.streak}  +${pay}` : `Shaken off  +${pay}`, true); g.hud.cash(); g.abilities.charge = Math.min(1, g.abilities.charge + 0.06); P.energy = Math.min(P.st.energy, P.energy + 10); if (dist < 34) g.slow(0.22);
   }
   /** A singularity eats hostile shots. */
   swallow(p, r) { this.list = this.list.filter((o) => o.own || o.p.distanceTo(p) > r); }

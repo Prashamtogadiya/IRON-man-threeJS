@@ -3,7 +3,7 @@ const KEY = 'riftward-save-v1';
 const fresh = () => ({
   credits: 0, wins: 0, world: 'prime', skin: 'crimson', skins: ['crimson'], powers: ['arc'], shards: {}, runs: {}, done: [], stats: {}, tut: 0,
   up: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 0])),
-  opt: { quality: 'auto', sens: 1, volume: 0.6, music: 0.5, invert: false, shake: 1, fov: 62, numbers: true, hud: 1 },
+  opt: { quality: 'auto', sens: 1, volume: 0.6, music: 0.5, invert: false, shake: 1, fov: 62, numbers: true, hud: 1, effects: 1, voice: true, subs: true, keys: {}, sprintToggle: false, beamToggle: false, flash: 1, assist: 0.35, helmet: false, fps: true },
 });
 export function load() {
   const d = fresh();

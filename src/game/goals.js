@@ -9,7 +9,7 @@ export const CONTRACTS = [
   ['crit', 'Precision work', 'Hit weak points 60 times', 'crit', 60, 350], ['parry', 'Return to sender', 'Send back 5 shots with Aegis', 'parry', 5, 400], ['combo', 'Unbroken', 'Reach a 60 hit combo', 'combo', 60, 400], ['worlds', 'Tourist', 'Visit all six worlds', 'worlds', 6, 500],
   ['skit', 'Pest control', 'Defeat 40 Skitters', 'skitter', 40, 600], ['drake', 'Clear skies', 'Defeat 6 Rift Drakes', 'drake', 6, 700], ['high', 'Thin air', 'Climb to 400 metres', 'alt', 400, 300], ['wraith', 'Ghost story', 'Defeat 6 Rift Wraiths', 'wraith', 6, 700],
   ['brute', 'Rockfall', 'Defeat 8 Stone Brutes', 'brute', 8, 800], ['gold', 'Gold standard', 'Win gold on 3 sky runs', 'gold', 3, 1200], ['power', 'Full arsenal', 'Use powers 50 times', 'powers', 50, 900], ['titan', 'Giant killer', 'Defeat 3 Worldbreakers', 'titan', 3, 2000],
-  ['shardall', 'Collector', 'Collect all 60 rift shards', 'shards', 60, 4000], ['shake', 'Threading the needle', 'Make 15 hunters crash while they chase you', 'shaken', 15, 700], ['bait', 'Crash course', 'Make 6 monsters hit a wall', 'bait', 6, 800], ['cut', 'No strings', 'Escape 3 harpoon chains', 'cut', 3, 600], ['inter', 'Point defence', 'Shoot down 25 hunters, rocks or mines', 'intercept', 25, 700], ['warden', 'Shield breaker', 'Defeat 5 Wardens', 'warden', 5, 900], ['levi', 'Dragonslayer', 'Defeat 2 Sky Leviathans', 'leviathan', 2, 2500], ['wins', 'Riftwarden', 'Close 50 rifts', 'wins', 50, 5000],
+  ['shardall', 'Collector', 'Collect all 60 rift shards', 'shards', 60, 4000], ['shake', 'Threading the needle', 'Make 15 hunters crash while they chase you', 'shaken', 15, 700], ['bait', 'Crash course', 'Make 6 monsters hit a wall', 'bait', 6, 800], ['cut', 'No strings', 'Escape 3 harpoon chains', 'cut', 3, 600], ['inter', 'Point defence', 'Shoot down 25 hunters, rocks or mines', 'intercept', 25, 700], ['warden', 'Shield breaker', 'Defeat 5 Wardens', 'warden', 5, 900], ['levi', 'Dragonslayer', 'Defeat 2 Sky Leviathans', 'leviathan', 2, 2500], ['pods', 'Safe hands', 'Catch 15 falling pods', 'pods', 15, 800], ['courier', 'Repo pilot', 'Catch 5 courier drones', 'couriers', 5, 900], ['shave', 'Paint thinner', 'Skim past walls at full speed 40 times', 'shave', 40, 600], ['wins', 'Riftwarden', 'Close 50 rifts', 'wins', 50, 5000],
 ].map(([id, name, desc, stat, n, pay]) => ({ id, name, desc, stat, n, pay }));
 const RANKS = ['Recruit', 'Pilot', 'Sentinel', 'Vanguard', 'Riftbreaker', 'Warden', 'Worldguard'];
 export const MEDALS = ['Gold', 'Silver', 'Bronze'];
@@ -88,11 +88,11 @@ export class Goals {
   skip() { this.g.save.tut = 99; store(this.g.save); }
 }
 const LESSONS = [
-  { t: 'Walk around', k: 'W A S D, and the mouse to look', test: (g, s, dt) => (s.lk ?? 0) + (Math.hypot(g.player.vel.x, g.player.vel.z) > 3 ? dt / 1.6 : 0) },
-  { t: 'Take off', k: 'Space twice, or F', test: (g) => (g.player.mode === 'hover' && g.player.altitude > 1.5 ? 1 : 0) },
-  { t: 'Boost across the sky', k: 'Hold Shift and W while flying', test: (g, s, dt) => (s.lk ?? 0) + (g.player.mode === 'boost' ? dt / 2.2 : 0) },
-  { t: 'Fire your pulse emitters', k: 'Left click', test: (g, s) => s.since('shots') / 10 },
-  { t: 'Dodge', k: 'X, or tap A or D twice. Nothing can hit you while dodging', test: (g, s) => s.since('dodge') / 2 },
-  { t: 'Raise the Aegis shield', k: 'T. Raise it just before a shot lands to send it back', test: (g, s) => s.since('shield') },
-  { t: 'Shake off a hunter', k: 'Boost past a building, let it get close, then turn hard. Or hold Z and shoot it', test: (g, s, dt) => { s.ht = (s.ht ?? 2) - dt; if (s.ht <= 0 && !g.shots.hunters.length && g.state === 'play') { s.ht = 5; const p = g.player, a = p.yaw + 0.6, q = new THREE.Vector3(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); g.shots.hunter(q, new THREE.Vector3(-Math.sin(a) * 40, 6, -Math.cos(a) * 40), 60, { rise: 0.4 }); g.hud.say('Hunter launched', 'Keep moving', true); } return s.since('shaken') + s.since('intercept') + s.since('perfect') > 0 ? 1 : 0; } },
+  { t: 'Walk around', k: '{KeyW} {KeyA} {KeyS} {KeyD}, and the mouse to look', test: (g, s, dt) => (s.lk ?? 0) + (Math.hypot(g.player.vel.x, g.player.vel.z) > 3 ? dt / 1.6 : 0) },
+  { t: 'Take off', k: '{Space} twice, or {KeyF}', test: (g) => (g.player.mode === 'hover' && g.player.altitude > 1.5 ? 1 : 0) },
+  { t: 'Boost across the sky', k: 'Hold {ShiftLeft} and {KeyW} while flying', test: (g, s, dt) => (s.lk ?? 0) + (g.player.mode === 'boost' ? dt / 2.2 : 0) },
+  { t: 'Fire your pulse emitters', k: '{M0}', test: (g, s) => s.since('shots') / 10 },
+  { t: 'Dodge', k: '{KeyX}, or tap {KeyA} or {KeyD} twice. Nothing can hit you while dodging', test: (g, s) => s.since('dodge') / 2 },
+  { t: 'Raise the Aegis shield', k: '{KeyT}. Raise it just before a shot lands to send it back', test: (g, s) => s.since('shield') },
+  { t: 'Shake off a hunter', k: 'Boost past a building, let it get close, then turn hard. Or hold {KeyZ} and shoot it', test: (g, s, dt) => { s.ht = (s.ht ?? 2) - dt; if (s.ht <= 0 && !g.shots.hunters.length && g.state === 'play') { s.ht = 5; const p = g.player, a = p.yaw + 0.6, q = new THREE.Vector3(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); g.shots.hunter(q, new THREE.Vector3(-Math.sin(a) * 40, 6, -Math.cos(a) * 40), 60, { rise: 0.4 }); g.hud.say('Hunter launched', 'Keep moving', true); } return s.since('shaken') + s.since('intercept') + s.since('perfect') > 0 ? 1 : 0; } },
 ];

@@ -76,7 +76,7 @@ export class FX {
   }
   fire(pool, p, r, color, d) { const o = pool.reduce((a, b) => (b.t / b.d > a.t / a.d ? b : a)); o.t = 0; o.d = d; o.r = r; o.c.set(color); o.m.position.copy(p); o.m.visible = true; o.m.scale.setScalar(0.01); return o; }
   ring(p, r, color, normal = UP, d = 0.5) { const o = this.fire(this.rings, p, r, color, d); o.m.quaternion.setFromUnitVectors(Z, v.copy(normal).normalize()); }
-  flash(p, r, color, d = 0.12) { const o = this.fire(this.flashes, p, r, color, d); o.m.material.uniforms.seed.value = Math.random() * 6.283; }
+  flash(p, r, color, d = 0.12) { const o = this.fire(this.flashes, p, r, color, d); o.c.multiplyScalar(this.flashK ?? 1); o.m.material.uniforms.seed.value = Math.random() * 6.283; }
   /** Burnt mark on whatever surface is nearest below, optionally still glowing. */
   scorch(p, r, color = 0xff6a20) { const h = this.physics.castNormal({ x: p.x, y: p.y + 0.6, z: p.z }, { x: 0, y: -1, z: 0 }, r * 0.7 + 1.6); if (!h) return; w.set(p.x, p.y + 0.6 - h.t, p.z).addScaledVector(h.n, 0.05); const o = this.fire(this.marks, w, r, color, 9); o.m.material.uniforms.seed.value = Math.random() * 9; o.m.quaternion.setFromUnitVectors(Z, v.copy(h.n)); }
   bolt(a, b, color, d = 0.45) { const o = this.fire(this.bolts, a, 1, color, d), u = o.m.material.uniforms; u.a.value.copy(a); u.b.value.copy(b); u.seed.value = Math.random() * 99; }

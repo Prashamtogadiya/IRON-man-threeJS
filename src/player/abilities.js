@@ -4,7 +4,7 @@ import { POWERS } from '../config.js';
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), DOWN = { x: 0, y: -1, z: 0 };
 export const ABILITIES = [
-  { id: 'pulse', key: 'LMB', name: 'Pulse' }, { id: 'beam', key: 'RMB', name: 'Nova beam' }, { id: 'missiles', key: 'Q', name: 'Missiles', cd: 6 },
+  { id: 'pulse', key: 'LMB', code: 'M0', name: 'Pulse' }, { id: 'beam', key: 'RMB', code: 'M2', name: 'Nova beam' }, { id: 'missiles', key: 'Q', name: 'Missiles', cd: 6 },
   { id: 'slam', key: 'E', name: 'Slam', cd: 6 }, { id: 'strike', key: 'V', name: 'Strike', cd: 2.2 }, { id: 'shield', key: 'T', name: 'Aegis', cd: 8 }, { id: 'over', key: 'R', name: 'Overdrive' },
 ];
 export class Abilities {
@@ -17,8 +17,10 @@ export class Abilities {
   cool(id) { return POWERS[id].cd * (1 - this.g.save.up.lab * 0.05); }
   owns(id) { return this.g.save.powers.includes(id); }
   mult(k) { return (1 + this.g.save.up[k] * (k === 'lab' ? 0.15 : 0.2)) * (this.overdrive > 0 ? 1.8 : 1); }
-  spend(n) { const p = this.g.player; if (this.overdrive > 0) return true; if (p.energy < n) return false; p.energy -= n; return true; }
+  spend(n) { const p = this.g.player; if (this.overdrive > 0) return true; if (p.energy < n) { if (n > 5) this.g.voice.say('energy'); return false; } p.energy -= n; return true; }
   gain(d) { if (this.overdrive <= 0) this.charge = Math.min(1, this.charge + d / 2200); }
+  /** Say it once, when it fills. */
+  ready() { const on = this.charge >= 1; if (on && !this.told) this.g.voice.say('power'); this.told = on; }
   /** weak: the shot landed on a weak point. */
   hit(e, dmg, at, kind, weak = false) {
     if (weak) { dmg *= 1.6; this.g.goals.bump('crit'); }
@@ -30,13 +32,13 @@ export class Abilities {
   step(dt) {
     const { g } = this, p = g.player, i = g.input, snd = g.sound;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt); this.overdrive = Math.max(0, this.overdrive - dt); this.shield = Math.max(0, this.shield - dt); this.parry = Math.max(0, this.parry - dt); this.timeT = Math.max(0, this.timeT - dt); this.fireT -= dt;
-    if ((this.comboT -= dt) <= 0) this.combo = 0;
+    if ((this.comboT -= dt) <= 0) this.combo = 0; this.ready();
     this.stepField(dt);
     if (p.dead > 0) { p.beam = false; g.fx.beam.visible = false; return; }
     const color = p.suit.glowHex, busy = p.dash || p.evade;
 
     // Nova beam: continuous ray from the chest
-    p.beam = i.down('M2') && !busy && (p.beam ? p.energy > 1 : p.energy > 12) && this.spend((34 - g.save.up.beam * 1.8) * dt + p.st.regen * dt);
+    p.beam = i.down('M2') && !busy && (p.beam ? p.energy > 1 : p.energy > 12) && this.spend((34 - g.save.up.beam * 1.8) * dt + p.st.regen * dt); if (!p.beam && p.energy < 2) i.latched.delete('M2');
     if (p.beam) {
       p.suit.core.getWorldPosition(v); const d = w.copy(p.aim).sub(v), l = d.length() || 1; d.multiplyScalar(1 / l);
       const wall = g.physics.cast(v, d, Math.min(l + 1, 160)), e = g.enemies.ray(v, d, wall + 0.1, 0.35), len = e ? e.t : wall; u.copy(v).addScaledVector(d, len);
@@ -48,7 +50,7 @@ export class Abilities {
       this.fireT = this.overdrive > 0 ? 0.085 : 0.13; this.hand ^= 1; p.aimHold[this.hand] = 0.45;
       p.suit[this.hand ? 'palmR' : 'palmL'].getWorldPosition(v); v.lerp(p.pos, 0.15);
       if (p.target) this.lead(p.target, v, 190, w); else w.copy(p.aim); w.sub(v).normalize();
-      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse'), life: 1.6, color, size: 0.13, len: 1.7 }); g.fx.light(v, color, 40); g.fx.flash(v, 0.34, color, 0.09); snd.play('pulse'); g.goals.bump('shots');
+      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse'), life: 1.6, color, size: 0.13, len: 1.7 }); g.fx.light(q.copy(v).addScaledVector(p.aimDir, 1.6), color, 22); g.fx.flash(v, p.fp ? 0.2 : 0.34, color, 0.09); snd.play('pulse'); g.goals.bump('shots');
     }
     if (i.hit('KeyQ')) { if (this.cd.missiles > 0) this.deny(); else if (this.spend(18)) { this.cd.missiles = 6; this.queue = 5 + g.save.up.missiles; this.qT = 0; } else this.deny('Not enough energy'); }
     if (this.queue > 0 && (this.qT -= dt) <= 0) {
@@ -66,11 +68,11 @@ export class Abilities {
     }
     // Aegis: blocks everything for three seconds; raised at the last moment it sends shots back
     if (i.hit('KeyT')) { if (this.cd.shield > 0) this.deny(); else if (this.spend(20)) { this.cd.shield = 8; this.shield = 3; this.parry = 0.45; snd.play('shield'); g.fx.ring(p.pos, 3, color); g.goals.bump('shield'); } else this.deny('Not enough energy'); }
-    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = 9; snd.play('power'); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
+    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = 9; snd.play('power'); g.voice.say('over', true); g.input.rumble(0.8, 260); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
     let n = 0; for (const id in POWERS) if (i.hit('Digit' + ++n)) this.power_(id);
   }
   power_(id) {
-    const { g } = this, p = g.player, P = POWERS[id]; if (!this.owns(id)) return this.deny(`${P.name} is locked. Buy it in the Workshop (B)`); if (this.cd[id] > 0) return this.deny();
+    const { g } = this, p = g.player, P = POWERS[id]; if (!this.owns(id)) return this.deny(`${P.name} is locked. Buy it in the Workshop (${this.g.input.label('KeyB')})`); if (this.cd[id] > 0) return this.deny();
     if (id === 'arc' && !g.enemies.ranked(p, 60).length) return this.deny('No monster in range'); if (!this.spend(P.energy)) return this.deny('Not enough energy');
     this.cd[id] = this.cool(id); g.goals.bump('powers'); this[id](p, p.suit.glowHex);
   }
@@ -124,7 +126,7 @@ export class Abilities {
     v.copy(p.pos); v.y -= 0.8; for (const e of g.enemies.within(v, R)) this.hit(e, 120 * this.power * this.mult('pulse'), e.center, 'slam');
     for (const e of g.enemies.within(v, R)) { w.copy(e.center).sub(v).setY(0).normalize(); g.enemies.shove(e, w, 16); }
     g.fx.ring(v, R, p.suit.glowHex, undefined, 0.6); g.fx.ring(v, R * 0.6, 0xffffff, undefined, 0.35); g.fx.dust(p.pos, 50); g.fx.scorch(v, R * 0.75, p.suit.glowHex); g.fx.flash(v, R * 0.32, p.suit.glowHex, 0.3); g.fx.sparks(v, 50, p.suit.glowHex, 17, 0.2); g.fx.light(p.pos, p.suit.glowHex, 1800);
-    g.world.blast(v, R * 1.1, 11); g.sound.play('slam'); p.shake = Math.max(p.shake, 0.75); p.vel.set(0, 0, 0);
+    g.world.blast(v, R * 1.1, 11); g.sound.play('slam'); p.shake = Math.max(p.shake, 0.75); g.input.rumble(1, 300); p.dip.kick(-3); p.vel.set(0, 0, 0);
   }
   render() {
     const { g } = this, p = g.player; if (p.beam && this.beamEnd) { p.suit.core.getWorldPosition(v); g.fx.setBeam(v, this.beamEnd, p.suit.glowHex, this.overdrive > 0 ? 1.6 : 1); } else g.fx.beam.visible = false;

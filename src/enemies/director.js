@@ -11,6 +11,8 @@ export class Director {
   constructor(game) { this.g = game; this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), portalMaterial(0xb45cff)); this.mesh.visible = false; game.scene.add(this.mesh); this.reset(); }
   reset(delay = 7) { this.state = 'calm'; this.t = delay; this.foes = []; this.total = 0; this.mesh.visible = false; }
   get label() { return this.type ? squad(this.type)[0] : 'Monsters'; }
+  /** For the music. */
+  get mood() { return this.state === 'fight' ? (this.big ? 'boss' : 'fight') : this.state === 'warn' || this.g.events.active ? 'tense' : 'calm'; }
   get marker() { return this.state === 'warn' ? this.pos : null; }
   get hp() { let h = 0, m = 0; for (const e of this.foes) { h += e.hp; m += e.max; } return m ? h / m : 0; }
   /** Every fifth rift is a boss; the two bosses take turns. The same squad never comes twice in a row. */
@@ -21,7 +23,7 @@ export class Director {
   open(type = this.roll()) {
     const { g } = this; this.type = this.last = type; const q = squad(type), size = q[4], lead = q[2][0]?.[0], s = g.world.spawnPoint(g.player.pos, size > 10 ? 90 : 60, 150);
     this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + (FLYING[lead] ? FLYING[lead] + 10 : size * 0.85), s.z); this.size = size; this.state = 'warn'; this.t = 3.2; this.mesh.material.uniforms.c.value.set(glowOf(g.world.id)); this.mesh.position.copy(this.pos); this.mesh.visible = true; this.grow = 0;
-    g.sound.play('alert', 1, this.pos); const T = TRAITS[g.world.id]; g.hud.say(q[0], q[1], true); if (this.told !== g.world.id && type !== 'surge') { this.told = g.world.id; g.hud.banner(`${T.name} monsters`, T.tip); }
+    g.sound.play('alert', 1, this.pos); const T = TRAITS[g.world.id], big = this.big = g.world.def.boss.includes(type); if (big) g.hud.boss(q[0], q[1].replace(/^Boss\. /, '')); else g.hud.say(q[0], q[1], true); g.voice.say(big ? 'boss' : 'rift', big); if (this.told !== g.world.id && type !== 'surge') { this.told = g.world.id; g.hud.banner(`${T.name} monsters`, T.tip); }
     this.waves = type === 'surge' ? this.surge() : [this.grown(q[2])]; for (const w of this.waves) for (const [t, n] of w) g.enemies.rigs.warm(t, n);
   }
   /** Packs of small monsters grow by one every eight wins, up to four more. */
@@ -30,7 +32,7 @@ export class Director {
   join(e) { this.foes.push(e); this.total += e.reward; }
   step(dt) {
     const { g } = this; this.t -= dt;
-    if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson) this.open();
+    if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson && !g.events.active) { if (!g.events.offer()) this.open(); }
     else if (this.state === 'warn' && this.t <= 0) {
       this.state = 'fight'; this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p);
       g.fx.explode(p, this.size * 0.8, glowOf(g.world.id));
@@ -44,7 +46,7 @@ export class Director {
   onKill() { this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.05); }
   win() {
     const { g } = this, fast = this.time < squad(this.type)[3], best = g.abilities.best, style = Math.min(0.5, best / 160), pay = Math.round(this.total * ((this.type === 'surge' ? 1.3 : 1) + (fast ? 0.25 : 0) + style));
-    g.save.credits += pay; g.save.wins++; g.goals.bump('closed'); store(g.save); g.sound.play('win'); g.hud.say(`+${pay.toLocaleString('en-US')} credits`, [`${squad(this.type)[0]} defeated`, fast && 'speed bonus 25%', style >= 0.05 && `${best} hit combo ${Math.round(style * 100)}%`].filter(Boolean).join(', ')); g.hud.cash(); this.state = 'calm'; this.t = rand(11, 22); this.foes = []; this.total = 0; g.player.hp = Math.min(g.player.st.hp, g.player.hp + g.player.st.hp * 0.35);
+    g.save.credits += pay; g.save.wins++; g.goals.bump('closed'); store(g.save); g.sound.play('win'); g.voice.say('win'); g.hud.say(`+${pay.toLocaleString('en-US')} credits`, [`${squad(this.type)[0]} defeated`, fast && 'speed bonus 25%', style >= 0.05 && `${best} hit combo ${Math.round(style * 100)}%`].filter(Boolean).join(', ')); g.hud.cash(); this.state = 'calm'; this.t = rand(11, 22); this.foes = []; this.total = 0; g.player.hp = Math.min(g.player.st.hp, g.player.hp + g.player.st.hp * 0.35);
   }
   render(dt, cam) {
     if (!this.mesh.visible) return; this.grow += ((this.state === 'warn' ? 1 : 0) - this.grow) * (1 - Math.exp(-3 * dt)); if (this.state !== 'warn' && this.grow < 0.02) this.mesh.visible = false;

@@ -8,19 +8,25 @@ const PLACE = {
   cinder: { echo: [2, 0.22], wind: 0.05, bed: ['engine', 0.05, 0.35], chord: [73.4, 110, 146.8, 174.6] }, cryon: { echo: [3.2, 0.32], wind: 0.075, bed: null, chord: [130.8, 196, 293.7, 392] },
   dune: { echo: [0.9, 0.1], wind: 0.085, bed: null, chord: [98, 146.8, 185, 220] }, xanthe: { echo: [4.2, 0.42], wind: 0.02, bed: ['weird', 0.09, 0.7], chord: [92.5, 138.6, 233.1, 349.2] },
 };
+// Recorded CC0 music (see README): one calm track per world, one for fights, one for bosses. gain keeps the synth drone in balance.
+const SONG = { prime: 'calm', dune: 'calm', cryon: 'calm', xanthe: 'dark', neon: 'dark', cinder: 'dark' };
+// what the boots land on: [filter Hz, level, noise level, noise Hz, metal ring]
+const FLOOR = { prime: [1500, 0.1, 0.05, 1900, 1], neon: [1700, 0.1, 0.1, 3400, 1], cinder: [1100, 0.09, 0.1, 1300, 0.8], cryon: [900, 0.05, 0.24, 2600, 0.4], dune: [700, 0.04, 0.22, 1500, 0.3], xanthe: [1000, 0.08, 0.09, 1100, 0.7] };
 export class Sound {
-  constructor() { this.volume = 0.6; this.music = 0.5; this.last = {}; this.buf = {}; this.place = 'prime'; this.raw = Promise.all(FILES.map(async (f) => [f, await (await fetch(`${import.meta.env.BASE_URL}assets/snd/${f}.ogg`)).arrayBuffer()])).catch(() => []); }
+  constructor() { this.volume = 0.6; this.music = 0.5; this.effects = 1; this.songs = {}; this.mood = 'calm'; this.last = {}; this.buf = {}; this.place = 'prime'; this.raw = Promise.all(FILES.map(async (f) => [f, await (await fetch(`${import.meta.env.BASE_URL}assets/snd/${f}.ogg`)).arrayBuffer()])).catch(() => []); }
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
     const C = this.ctx = new AudioContext(), gain = (v, to) => { const g = C.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.18; comp.connect(C.destination);
-    this.master = gain(this.volume, comp); this.duck = gain(1, this.master); this.echo = C.createConvolver(); this.wet = gain(0.2, this.master); this.echo.connect(this.wet);
+    this.master = gain(this.volume, comp); this.fxG = gain(this.effects, this.master); this.duck = gain(1, this.fxG);
+    // Music has its own path: it steps back for speech and for heavy blows, and its body is thinned while a fight needs the room.
+    this.songG = gain(this.music, this.master); this.songD = gain(1, this.songG); this.songQ = C.createBiquadFilter(); this.songQ.type = 'peaking'; this.songQ.frequency.value = 420; this.songQ.Q.value = 0.7; this.songQ.gain.value = 0; this.songQ.connect(this.songD); this.echo = C.createConvolver(); this.wet = gain(0.2, this.fxG); this.echo.connect(this.wet);
     const n = C.sampleRate * 2, b = this.noise = C.createBuffer(1, n, C.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const hiss = (type, f, q) => { const s = C.createBufferSource(); s.buffer = b; s.loop = true; const bf = C.createBiquadFilter(); bf.type = type; bf.frequency.value = f; bf.Q.value = q; const g = gain(0, this.duck); s.connect(bf).connect(g); s.start(0, Math.random() * 2); return { bf, g }; };
     this.jet = hiss('lowpass', 300, 1); this.rush = hiss('bandpass', 700, 0.6); this.air = hiss('bandpass', 320, 0.9); this.airG = 0;
     const o = C.createOscillator(), o2 = C.createOscillator(), lp = C.createBiquadFilter(); o.type = o2.type = 'sawtooth'; o.frequency.value = 55; o2.frequency.value = 82.7; lp.frequency.value = 620; this.beamG = gain(0, this.duck); o.connect(lp); o2.connect(lp); lp.connect(this.beamG); o.start(); o2.start();
     // music: a slow drone chord, plus a pulse that rises during fights
-    this.score = gain(this.music * 0.5, this.duck); const mf = this.mf = C.createBiquadFilter(); mf.frequency.value = 500; mf.Q.value = 0.8; mf.connect(this.score); mf.connect(this.echo);
+    this.score = gain(this.music * 0.22, this.songD); const mf = this.mf = C.createBiquadFilter(); mf.frequency.value = 500; mf.Q.value = 0.8; mf.connect(this.score); mf.connect(this.echo);
     this.voices = [0, 1, 2, 3].map((i) => { const g = gain(0, mf); const os = [-4, 5].map((c) => { const v = C.createOscillator(); v.type = i ? 'sawtooth' : 'triangle'; v.detune.value = c; v.connect(g); v.start(); return v; }); return { g, os }; });
     this.heart = gain(0, this.score); const h = C.createOscillator(), hg = gain(0, this.heart); h.type = 'sine'; h.frequency.value = 48; h.connect(hg); h.start(); this.hg = hg; this.beat = C.currentTime + 0.5;
     this.raw.then(async (list) => { await Promise.all(list.map(async ([k, a]) => { try { const x = await C.decodeAudioData(a); let e = 0; const c = x.getChannelData(0), w = 2048; for (let i = 0; i < c.length; i += w) { let s = 0; for (let j = i; j < Math.min(i + w, c.length); j++) s += c[j] * c[j]; e = Math.max(e, s / w); } x.level = 0.22 / Math.max(0.02, Math.sqrt(e)); this.buf[k] = x; } catch { /* synth layer still plays */ } }));
@@ -31,26 +37,40 @@ export class Sound {
   setWorld(id) {
     this.place = id; const C = this.ctx, P = PLACE[id]; if (!C || !P) return; const t = C.currentTime, [sec, wet] = P.echo, n = Math.floor(C.sampleRate * sec), ir = C.createBuffer(2, n, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const k = i / n; lp += (Math.random() * 2 - 1 - lp) * (0.75 - 0.6 * k); d[i] = lp * (1 - k) ** 3; } for (let e = 0; e < 5; e++) d[Math.floor(C.sampleRate * (0.02 + e * 0.027 + ch * 0.006))] += 0.6 / (e + 1); }
-    this.echo.buffer = ir; this.wet.gain.setTargetAtTime(wet, t, 0.3); this.airG = P.wind;
+    this.echo.buffer = ir; this.wet.gain.setTargetAtTime(wet, t, 0.3); this.airG = P.wind; if (this.playing) { const m = this.mood; this.playing = null; this.setMood(m); }
     this.voices.forEach((v, i) => { v.os.forEach((o) => o.frequency.setTargetAtTime(P.chord[i], t, 0.8)); });
     if (this.bed) { this.bed.g.gain.setTargetAtTime(0, t, 0.4); this.bed.s.stop(t + 2); this.bed = null; } if (P.bed) { const b = this.loop(P.bed[0], P.bed[2]); if (b) { b.g.gain.setTargetAtTime(P.bed[1] * b.level, t, 1.2); this.bed = b; } }
   }
+  /** Loads a track the first time it is wanted; long tracks are dropped again when they fall silent, to save memory. */
+  async song(k) {
+    const S = this.songs; if (S[k]) return S[k]; const o = S[k] = { g: this.ctx.createGain(), k, to: 0 }; o.g.gain.value = 0; o.g.connect(this.songQ);
+    try { const b = await this.ctx.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}assets/mus/${k}.ogg`)).arrayBuffer()); if (S[k] !== o) return o; o.s = this.ctx.createBufferSource(); o.s.buffer = b; o.s.loop = true; o.s.connect(o.g); o.s.start(0, k === 'calm' ? Math.random() * 60 : 0); } catch { /* the drone still plays */ } return o;
+  }
+  /** calm, tense (a rift is opening), fight or boss. Crossfades, and changes the drone with it. */
+  setMood(m) { if (!this.ctx || this.playing === m + this.place) return; this.playing = m + this.place; this.mood = m; const base = SONG[this.place], want = m === 'fight' || m === 'boss' ? m : base, t = this.ctx.currentTime; if (m === 'tense') this.song('fight');
+    const lvl = m === 'tense' ? 0.3 : want === 'fight' || want === 'boss' ? 0.62 : 0.8; this.song(want); for (const o of Object.values(this.songs)) { o.to = o.k === want ? lvl : 0; o.g.gain.setTargetAtTime(o.to, t, o.to ? (m === 'calm' ? 2.2 : 0.5) : 0.9); if (!o.to && o.k !== 'fight' && o.k !== base) { o.off = t; setTimeout(() => { if (!o.to && this.songs[o.k] === o) { delete this.songs[o.k]; try { o.s?.stop(); } catch { /* never started */ } o.g.disconnect(); } }, 9000); } } }
+  /** Room for a spoken line. */
+  talk(on) { if (!this.ctx) return; const t = this.ctx.currentTime; this.songD.gain.setTargetAtTime(on ? 0.45 : 1, t, on ? 0.06 : 0.4); this.duck.gain.setTargetAtTime(on ? 0.72 : 1, t, on ? 0.06 : 0.35); }
+  /** Under water, almost: everything loses its top while time is slowed or the suit is failing. */
+  setEffects(v) { this.effects = v; if (this.fxG) this.fxG.gain.value = v; }
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
-  setMusic(v) { this.music = v; if (this.score) this.score.gain.value = v * 0.5; }
+  setMusic(v) { this.music = v; if (this.score) this.score.gain.value = v * 0.22; if (this.songG) this.songG.gain.value = v; }
   /** Keep the ear on the camera. */
   listen(cam) {
     this.cam = cam; if (!this.ctx) return; const l = this.ctx.listener, e = cam.matrixWorld.elements; if (!l.positionX) { l.setPosition(e[12], e[13], e[14]); l.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]); return; }
     l.positionX.value = e[12]; l.positionY.value = e[13]; l.positionZ.value = e[14]; l.forwardX.value = -e[8]; l.forwardY.value = -e[9]; l.forwardZ.value = -e[10]; l.upX.value = e[4]; l.upY.value = e[5]; l.upZ.value = e[6];
   }
-  loops(thrust, speed, beam, fight = 0) {
-    if (!this.ctx) return; const C = this.ctx, t = C.currentTime, set = (p, v, k = 0.08) => p.setTargetAtTime(v, t, k), fast = clamp((speed - 20) / 45);
-    set(this.jet.g.gain, thrust * 0.11); set(this.jet.bf.frequency, 160 + thrust * 420 + speed * 6); set(this.rush.g.gain, clamp((speed - 15) / 70) * 0.17); set(this.rush.bf.frequency, 400 + speed * 13);
+  loops(thrust, speed, beam, fight = 0, { turn = 0, low = 0, near = 0 } = {}) {
+    if (!this.ctx) return; this.alarm(low); const C = this.ctx, t = C.currentTime, set = (p, v, k = 0.08) => p.setTargetAtTime(v, t, k), fast = clamp((speed - 20) / 45);
+    set(this.jet.g.gain, thrust * 0.11); set(this.jet.bf.frequency, 160 + thrust * 420 + speed * 6); set(this.rush.g.gain, clamp((speed - 15) / 70) * (0.17 + turn * 0.16 + near * 0.2)); set(this.rush.bf.frequency, 400 + speed * 13 + turn * 900 + near * 700); // air tears louder in hard turns and close to walls
     set(this.air.g.gain, this.airG * (0.7 + 0.5 * Math.sin(t * 0.31) + 0.3 * Math.sin(t * 0.83)), 0.5); set(this.air.bf.frequency, 300 + 140 * Math.sin(t * 0.23), 0.5);
     if (this.thrustLoop) { const L = this.thrustLoop, E = this.engineLoop, B = this.beamLoop; set(L.g.gain, thrust * (0.09 + 0.16 * fast) * L.level); set(L.s.playbackRate, 0.75 + 0.55 * fast + thrust * 0.15, 0.15); set(E.g.gain, thrust * 0.12 * E.level); set(E.s.playbackRate, 0.8 + 0.7 * fast, 0.2); set(B.g.gain, beam ? 0.2 * B.level : 0, 0.05); }
     set(this.beamG.gain, beam ? 0.07 : 0, 0.05);
     this.voices.forEach((v, i) => set(v.g.gain, 0.05 * (0.65 + 0.35 * Math.sin(t * (0.11 + i * 0.037) + i * 2)) / (1 + i * 0.35), 0.6)); set(this.mf.frequency, 380 + 170 * Math.sin(t * 0.09) + fight * 620, 0.8); set(this.heart.gain, fight * 0.8, 0.6);
     if (t > this.beat - 0.1) { const p = this.hg.gain, b = Math.max(this.beat, t); for (const [o, v] of [[0, 1], [0.21, 0.6]]) { p.setValueAtTime(0.0001, b + o); p.linearRampToValueAtTime(v, b + o + 0.012); p.exponentialRampToValueAtTime(0.0001, b + o + 0.19); } this.beat = b + 0.86; }
   }
+  /** Low hull: a soft double beat that quickens, so it can be heard without looking down. */
+  alarm(low) { const t = this.ctx.currentTime; if (low <= 0 || t < (this.nextA ?? 0)) return; this.nextA = t + 1.15 - 0.55 * low; const o = this.out(0.5, null, 0.2); this.tone('sine', 62, 44, 0.16, 0.7, o); this.tone('sine', 56, 40, 0.18, 0.5, o, 0.2); this.tone('triangle', 988, 980, 0.07, 0.05 + 0.05 * low, o); }
   /** Output for one sound: placed in space when it has a position, always with some echo. */
   out(vol, at, wet = 1) {
     const C = this.ctx, g = C.createGain(); g.gain.value = vol; let end = g;
@@ -69,13 +89,25 @@ export class Sound {
     if (!this.ctx || near <= 0.02) return; const now = this.ctx.currentTime; if (now - (this.last[name] ?? -1) < 0.045) return; this.last[name] = now;
     const o = this.out(near, at, near > 0.6 ? 0.5 : 1), far = near < 0.45 ? 900 + near * 5000 : 0; // distant blasts lose their crack
     switch (name) {
-      case 'pulse': this.clip(this.any('pulse', 5), 0.42, o, { rate: 0.82 }); this.tone('sine', 420, 70, 0.13, 0.26, o); this.burst(5200, 900, 0.05, 0.14, o, 'highpass'); break;
+      case 'pulse': this.clip(this.any('pulse', 5), 0.4, o, { rate: 0.82 }); this.tone('sine', 420, 62, 0.14, 0.3, o); this.tone('triangle', 1650, 380, 0.07, 0.05, o); this.burst(5200, 900, 0.05, 0.14, o, 'highpass'); this.burst(700, 200, 0.18, 0.09, o, 'bandpass'); break;
       case 'hit': this.clip(this.any('metal', 5), 0.42, o, { rate: 1.7, vary: 0.2, len: 0.12 }); break;
       case 'missile': this.tone('sawtooth', 240, 70, 0.3, 0.12, o); this.clip('rocket', 1.1, o, { rate: 1.15, vary: 0.15 }); this.burst(2600, 500, 0.45, 0.4, o, 'bandpass'); break;
       case 'boom': this.clip(this.any('boom', 5), 0.85, o, { rate: 0.85, vary: 0.15, cut: far }); this.clip('low0', 0.6, o, { rate: 0.8 }); this.tone('sine', 95, 26, 0.7, 0.5, o); this.dip(near * 0.4); break;
       case 'slam': this.clip('low1', 0.9, o, { rate: 0.7 }); this.clip('boom4', 0.7, o, { rate: 0.6, cut: far || 2600 }); this.tone('sine', 78, 22, 0.9, 0.75, o); this.dip(near * 0.6); break;
       case 'punch': this.clip(this.any('metal', 5), 0.75, o, { rate: 0.7 }); this.tone('sine', 150, 38, 0.26, 0.6, o); this.burst(1800, 150, 0.12, 0.35, o); break;
-      case 'step': this.clip(this.any('metal', 5), 0.1, o, { rate: 0.55, vary: 0.12, len: 0.16, cut: 1500 }); this.tone('sine', 105, 45, 0.07, 0.07, o); break;
+      case 'step': { const [cut, m, nl, nf, ring] = FLOOR[this.place]; this.foot = !this.foot; this.clip(this.any('metal', 5), m, o, { rate: this.foot ? 0.55 : 0.5, vary: 0.1, len: 0.16, cut }); this.tone('sine', this.foot ? 105 : 96, 42, 0.09, 0.1, o); this.burst(nf, nf * 0.4, 0.09 + nl * 0.4, nl, o, 'bandpass'); if (ring > 0.5) this.tone('triangle', 1900 + Math.random() * 500, 1500, 0.03, 0.008, o, 0.02); break; }
+      case 'servo': { const up = Math.random() < 0.5, f = 260 + Math.random() * 180; this.tone('sawtooth', f, f * (up ? 1.7 : 0.6), 0.2, 0.014, o); this.tone('triangle', f * 3.02, f * 3 * (up ? 1.6 : 0.65), 0.22, 0.02, o); this.burst(3200, 2400, 0.16, 0.016, o, 'bandpass'); this.tone('sine', 1500, 900, 0.025, 0.02, o, 0.2); break; }
+      case 'spark': this.burst(6500, 2600, 0.09, 0.12, o, 'highpass'); this.tone('sawtooth', 1700, 240, 0.07, 0.05, o); this.burst(5200, 1800, 0.05, 0.08, o, 'highpass'); break;
+      case 'liftoff': this.clip('thruster', 0.8, o, { rate: 0.95, len: 1.1 }); this.clip('low1', 0.55, o, { rate: 1.05 }); this.tone('sine', 52, 130, 0.42, 0.5, o); this.burst(180, 3600, 0.5, 0.42, o, 'bandpass'); this.tone('triangle', 240, 900, 0.32, 0.05, o); this.dip(0.3); break;
+      case 'boost': this.clip('boom4', 0.42, o, { rate: 1.2, cut: 1900 }); this.clip('thruster', 0.7, o, { rate: 1.35, len: 0.9 }); this.tone('sine', 88, 34, 0.5, 0.55, o); this.burst(420, 5200, 0.42, 0.36, o, 'bandpass'); break;
+      case 'brake': this.burst(4200, 420, 0.5, 0.3, o, 'bandpass'); this.clip('thruster', 0.45, o, { rate: 0.8, len: 0.6 }); break;
+      case 'land': this.tone('sine', 92, 34, 0.2, 0.34, o); this.clip(this.any('metal', 5), 0.24, o, { rate: 0.48, len: 0.3, cut: 1400 }); this.burst(900, 180, 0.2, 0.2, o); this.tone('triangle', 310, 180, 0.16, 0.02, o, 0.16); break;
+      case 'near': this.burst(2600, 500, 0.3, 0.42, o, 'bandpass'); break;
+      case 'type': this.tone('triangle', 1250, 1220, 0.022, 0.018, o); break;
+      case 'open': this.tone('sine', 330, 495, 0.13, 0.08, o); this.burst(900, 3000, 0.14, 0.05, o, 'bandpass'); break;
+      case 'close': this.tone('sine', 495, 330, 0.12, 0.07, o); this.burst(3000, 800, 0.12, 0.04, o, 'bandpass'); break;
+      case 'shutter': this.burst(5000, 1800, 0.04, 0.3, o, 'highpass'); this.burst(3600, 1400, 0.05, 0.22, o, 'highpass'); this.tone('square', 1800, 900, 0.02, 0.05, o); break;
+      case 'catch': [523, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.45, 0.11, o, i * 0.06)); this.clip('force', 0.35, o, { rate: 1.4, len: 0.4 }); break;
       case 'ignite': this.clip('thruster', 0.65, o, { rate: 1.25, len: 0.75 }); this.burst(300, 2400, 0.35, 0.28, o, 'bandpass'); this.tone('sine', 120, 45, 0.3, 0.35, o); break;
       case 'hurt': this.clip(this.any('metal', 5), 0.6, o, { rate: 0.95 }); this.clip('force', 0.3, o, { rate: 1.3, len: 0.3 }); this.tone('sine', 170, 60, 0.18, 0.35, o); break;
       case 'spit': this.clip(this.any('spit', 3), 0.4, o, { rate: 0.62 }); break;
@@ -116,5 +148,5 @@ export class Sound {
     }
   }
   /** Big hits push everything else down for a moment, so they read as big. */
-  dip(k) { if (k < 0.08) return; const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k * 0.35, t + 0.05, 0.03); g.setTargetAtTime(1, t + 0.22, 0.25); }
+  dip(k) { if (k < 0.08) return; if (this.songD && k > 0.25) { const m = this.songD.gain, s = this.ctx.currentTime; m.setTargetAtTime(1 - k * 0.5, s, 0.03); m.setTargetAtTime(1, s + 0.3, 0.45); } const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k * 0.35, t + 0.05, 0.03); g.setTargetAtTime(1, t + 0.22, 0.25); }
 }

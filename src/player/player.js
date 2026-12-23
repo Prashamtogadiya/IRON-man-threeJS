@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { HULL, TRAITS, PLAYER as T, CITY, STEP } from '../config.js';
 import { G } from '../core/physics.js';
 import { Suit } from './suit.js';
-import { clamp, ease, lerp, angDiff } from '../core/util.js';
+import { Spring } from './motion.js';
+import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), DOWN = { x: 0, y: -1, z: 0 }, FWD = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mat = new THREE.Matrix4(), qt = new THREE.Quaternion(), qr = new THREE.Quaternion(), eu = new THREE.Euler();
 
 /** Movement runs only inside the fixed 60 Hz step; render() interpolates between the last two states. */
@@ -12,10 +13,11 @@ export class Player {
   constructor(game) {
     this.g = game; this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.rpos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.suit = new Suit(game.save.skin); game.scene.add(this.suit.root);
-    this.suit.onStep = (r) => game.sound.play('step', 0.5 + r * 0.5);
+    this.suit.onStep = (r) => { game.sound.play('step', 0.5 + r * 0.5); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
     this.camDist = 5; this.camPos = new THREE.Vector3(); this.shake = 0; this.fov = 62; this.lag = new THREE.Vector3(); this.roll = 0; this.side = 0.6;
-    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion();
+    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;
+    this.suit.motion.onServo = (k) => game.sound.play('servo', k); this.under = (x, z, y) => { const P = game.physics, h = P.height(x, z), d = P.cast({ x, y: y + 0.6, z }, DOWN, 1.3, G.WORLD); return d < 1.3 ? Math.max(h, y + 0.6 - d) : h > y - 0.7 ? h : y; };
   }
   stats() {
     const u = this.g.save.up;
@@ -26,7 +28,7 @@ export class Player {
     this.st = this.stats(); this.hp = this.st.hp; this.energy = this.st.energy;
     this.pos.set(x, this.g.physics.height(x, z) + T.radius + T.halfHeight + 0.05, z); this.prev.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = -0.05; this.facing = Math.PI;
     this.char = this.g.physics.character(this.pos.x, this.pos.y, this.pos.z, T.radius, T.halfHeight, G.PLAYER, G.WORLD | G.PROP, { pushMass: 90 });
-    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false;
+    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false; this.launchT = 0; this.spin = 0; this.suit.motion.reset(); this.suit.land = 0;
   }
   forward(out) { const cp = Math.cos(this.pitch); return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp); }
   /** Where the camera looks. Holding Z looks behind while the suit keeps flying forward. */
@@ -40,7 +42,7 @@ export class Player {
   step(dt) {
     const i = this.g.input, v = this.vel; this.prev.copy(this.pos);
     const grav = T.gravity * this.g.world.def.gravity;
-    this.hurtT += dt; this.invuln = Math.max(0, this.invuln - dt); this.landT = Math.max(0, this.landT - dt); this.strikeT = Math.max(0, this.strikeT - dt * 3.2);
+    this.hurtT += dt; this.invuln = Math.max(0, this.invuln - dt); this.landT = Math.max(0, this.landT - dt); this.launchT = Math.max(0, this.launchT - dt); this.strikeT = Math.max(0, this.strikeT - dt * 3.2);
     if (this.dead > 0) { v.x *= 0.94; v.z *= 0.94; v.y -= grav * dt; this.thrust = 0; this.mode = 'air'; this.travel(dt); this.dead -= dt; if (this.dead <= 0) this.g.respawn(); return; }
     this.energy = Math.min(this.st.energy, this.energy + this.st.regen * dt);
     if (this.hurtT > HULL.healDelay) this.hp = Math.min(this.st.hp, this.hp + this.st.hp * HULL.healRate * dt);
@@ -52,14 +54,14 @@ export class Player {
     const shift = i.down('ShiftLeft') || i.down('ShiftRight'), up = i.down('Space'), down = i.down('KeyC');
     this.coyote = this.grounded ? T.coyote : this.coyote - dt;
     this.buffer = i.hit('Space') ? T.buffer : this.buffer - dt;
-    if (i.hit('KeyF')) this.toggleFlight();
+    if (i.hit('KeyF')) this.toggleFlight(); if (i.hit('KeyH')) this.inside(!this.fp);
     this.tryDodge(dt, wish, ix, iz, sy, cy);
     if (this.buffer > 0) {
       if (this.coyote > 0 && (this.mode === 'ground' || this.mode === 'air')) { v.y = T.jump; this.mode = 'air'; this.grounded = false; this.coyote = this.buffer = 0; this.cut = true; }
       else if (this.mode === 'air' && !this.slam) { this.buffer = 0; this.ignite(); }
     }
-    if (shift && this.mode === 'hover' && (iz > 0 || up) ) { this.mode = 'boost'; this.g.sound.play('ignite'); this.g.fx.ring(this.pos, 3.2, this.suit.glowHex, this.forward(b)); }
-    if (this.mode === 'boost' && !(shift && (iz > 0 || up))) this.mode = 'hover';
+    if (shift && this.mode === 'hover' && (iz > 0 || up) ) { this.mode = 'boost'; this.punch.kick(46); this.g.sound.play('boost'); this.g.fx.ring(this.pos, 3.2, this.suit.glowHex, this.forward(b)); }
+    if (this.mode === 'boost' && !(shift && (iz > 0 || up))) { this.mode = 'hover'; if (v.length() > 34) this.g.sound.play('brake', 0.9); }
 
     // --- velocity -----------------------------------------------------
     let thrust = 0;
@@ -96,7 +98,8 @@ export class Player {
     const r = Math.hypot(this.pos.x, this.pos.z), over = r - CITY.LIMIT;
     if (over > 0) { const k = over * 0.6; v.x -= (this.pos.x / r) * k; v.z -= (this.pos.z / r) * k; this.g.hud.edge(); }
     if (this.pos.y > CITY.CEILING && v.y > 0) v.y *= 0.8;
-    this.travel(dt);
+    this.travel(dt); this.shave(dt);
+    if (this.hp < this.st.hp * 0.35 && (this.sparkT = (this.sparkT ?? 0) - dt) <= 0) { this.sparkT = 0.25 + Math.random() * 1.1; const n = ['armL', 'chest', 'shinR', 'torso', 'foreR', 'thighL'][Math.floor(Math.random() * 6)]; this.suit.joints[n].getWorldPosition(b); this.g.fx.sparks(b, 9, 0xffc070, 5, 0.08); this.g.sound.play('spark', 0.45); }
 
     // --- facing -------------------------------------------------------
     const aiming = this.aimHold[0] > 0 || this.aimHold[1] > 0 || this.beam, hs = Math.hypot(v.x, v.z);
@@ -111,14 +114,20 @@ export class Player {
     for (const k of ['KeyA', 'KeyD', 'KeyS']) { this.tapT[k] = Math.max(0, (this.tapT[k] ?? 0) - dt); if (i.hit(k)) { if (this.tapT[k] > 0) go = true; this.tapT[k] = 0.24; } }
     if (!go || this.evadeT > 0 || this.dash || this.slam || !this.g.abilities.spend(10)) return;
     const d = new THREE.Vector3(); if (wish.lengthSq() > 0.01) d.copy(wish).normalize(); else d.set(sy, 0, cy); if (this.mode === 'boost') { this.forward(c); d.set(cy * ix, 0, -sy * ix).multiplyScalar(0.8).add(c).normalize(); }
-    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length(), 70) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = 0.55; this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (this.g.shots.breakLock(15)) this.saved();
+    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length(), 70) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (this.g.shots.breakLock(15)) this.saved();
     this.g.fx.ring(this.pos, 2.4, this.suit.glowHex, d, 0.3); this.g.fx.sparks(this.pos, 16, this.suit.glowHex, 6); if (this.altitude < 2) this.g.fx.dust(this.pos, 10);
+  }
+  /** Skimming a wall at speed: louder air, a little Overdrive, and a count of how many in a row. */
+  shave(dt) {
+    this.shaveT = Math.max(0, (this.shaveT ?? 0) - dt); if (this.mode !== 'boost' || this.vel.length() < 42) { this.nearK = 0; return; }
+    if ((this.shaveN = ((this.shaveN ?? 0) + 1) % 4)) return; const P = this.g.physics, r = { x: Math.cos(this.yaw), y: 0, z: -Math.sin(this.yaw) }, l = P.cast(this.pos, r, 9), m = P.cast(this.pos, { x: -r.x, y: 0, z: -r.z }, 9), d = Math.min(l, m, P.cast(this.pos, DOWN, 9)); this.nearK = lerp(this.nearK ?? 0, clamp((9 - d) / 7), 0.4);
+    if (d < 3.4 && this.shaveT <= 0) { this.shaves = this.g.world.time - (this.shaveAt ?? -9) < 6 ? this.shaves + 1 : 1; this.shaveAt = this.g.world.time; this.shaveT = 1.5; this.g.goals.bump('shave'); this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.02); this.g.sound.play('near'); this.punch.kick(14); this.g.input.rumble(0.35, 90); if (this.shaves > 1) this.g.hud.toast(`Close shave x${this.shaves}`, true); }
   }
   toggleFlight() {
     if (this.mode === 'hover' || this.mode === 'boost') { this.mode = 'air'; this.cut = false; }
     else { if (this.grounded) this.vel.y = 13; this.ignite(); }
   }
-  ignite() { this.mode = 'hover'; this.grounded = false; this.slam = false; this.vel.y = Math.max(this.vel.y, 5); this.g.sound.play('ignite'); if (this.altitude < 4) this.g.fx.dust(this.pos, 14); }
+  ignite() { if (this.altitude < 4) { this.launchT = 0.6; this.dip.kick(-1.6); this.punch.kick(18); this.shake = Math.max(this.shake, 0.22); this.g.fx.ring(this.pos, 3.4, this.suit.glowHex, UP, 0.4); this.g.world.blast(this.pos, 5, 3); } this.mode = 'hover'; this.grounded = false; this.slam = false; this.vel.y = Math.max(this.vel.y, 5); this.g.sound.play(this.launchT > 0 ? 'liftoff' : 'ignite'); if (this.altitude < 4) this.g.fx.dust(this.pos, 22); }
 
   /** Swept move plus collision response. */
   travel(dt) {
@@ -144,8 +153,9 @@ export class Player {
     else if (!res.grounded || this.mode !== 'ground') this.grounded = false;
   }
   onLand(speed) {
+    this.dip.kick(-clamp(speed * 0.09, 0, 4.2));
     if (this.slam) { this.slam = false; this.g.abilities.slamHit(); this.landT = 0.45; this.landHard = 1; return; }
-    if (speed > 12) { this.landT = 0.45; this.landHard = clamp((speed - 8) / 28, 0.25, 1); this.g.fx.dust(this.pos, 8 + speed * 0.5); this.g.sound.play(speed > 30 ? 'slam' : 'punch', clamp(speed / 60, 0.2, 0.7)); if (speed > 30) { this.shake = Math.max(this.shake, 0.35); this.g.world.blast(this.pos, 7, 4); } }
+    if (speed > 4 && speed <= 12) this.g.sound.play('land', clamp(speed / 12, 0.4, 1)); if (speed > 12) { this.landT = 0.45; this.landHard = clamp((speed - 8) / 28, 0.25, 1); this.g.fx.dust(this.pos, 8 + speed * 0.5); this.g.sound.play(speed > 30 ? 'slam' : 'punch', clamp(speed / 60, 0.2, 0.7)); if (speed > 30) { this.shake = Math.max(this.shake, 0.35); this.g.world.blast(this.pos, 7, 4); } }
   }
   /** A dodge at the last moment: time slows, energy and Overdrive come back. */
   saved() { if (!this.evade || this.evade.saved) return; this.evade.saved = true; this.g.goals.bump('perfect'); this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.12); this.energy = Math.min(this.st.energy, this.energy + 25); this.g.slow(0.35); this.g.sound.play('perfect'); this.g.hud.toast('Perfect dodge', true); }
@@ -158,7 +168,8 @@ export class Player {
     if (this.g.abilities.shield > 0) { this.g.fx.px.hitT = 1; this.g.sound.play('block'); return false; }
     this.g.abilities.breakCombo();
     if (this.g.abilities.overdrive > 0) n *= 0.5;
-    this.hp -= n; this.hurtT = 0; this.shake = Math.max(this.shake, clamp(n / 700, 0.12, 0.8)); this.g.sound.play('hurt'); this.g.hud.hurt(from, n);
+    this.hp -= n; this.hurtT = 0; this.shake = Math.max(this.shake, clamp(n / 700, 0.12, 0.8)); this.g.sound.play('hurt'); this.g.hud.hurt(from, n); { const dx = from.x - this.pos.x, dz = from.z - this.pos.z, l = Math.hypot(dx, dz) || 1, s = Math.sin(this.facing), c = Math.cos(this.facing); this.suit.motion.hit((dx * s + dz * c) / l, (dx * c - dz * s) / l, clamp(n / 420, 0.25, 1.3)); }
+    this.g.input.rumble(clamp(n / 500, 0.2, 1), 160); if (this.hp > 0 && this.hp < this.st.hp * 0.3) this.g.voice.say(this.hp < this.st.hp * 0.12 ? 'crit' : 'low', true);
     if (knock) { b.copy(this.pos).sub(from).setY(0).normalize(); this.vel.addScaledVector(b, knock); this.vel.y += knock * 0.45; if (this.mode === 'ground') { this.mode = 'air'; this.grounded = false; this.cut = false; } }
     if (this.hp <= 0) { this.hp = 0; this.dead = 2.6; this.beam = false; this.slam = false; this.evade = null; this.g.onDeath(); }
     return true;
@@ -175,19 +186,37 @@ export class Player {
       const y = b.copy(v).multiplyScalar(1 / spd), x = c.set(-rx, 0, -rz); x.addScaledVector(y, -x.dot(y)).normalize();
       qt.setFromRotationMatrix(mat.makeBasis(x, y, a.crossVectors(x, y))).multiply(qr.setFromAxisAngle(UP, this.bank));
     } else {
-      const f = (v.x * Math.sin(yaw) + v.z * Math.cos(yaw)) / T.hover, l = (v.x * Math.cos(yaw) - v.z * Math.sin(yaw)) / T.hover, h = this.mode === 'hover' ? 1 : 0;
-      qt.setFromEuler(eu.set(clamp(f, -1, 1) * 0.42 * h, yaw, -clamp(l, -1, 1) * 0.36 * h, 'YXZ'));
+      // a hovering body tilts where it is pushed: with the speed it holds, and harder with the push itself
+      const f = (v.x * Math.sin(yaw) + v.z * Math.cos(yaw)) / T.hover, l = (v.x * Math.cos(yaw) - v.z * Math.sin(yaw)) / T.hover, h = this.mode === 'hover' ? 1 : 0, A = this.suit.motion.a;
+      qt.setFromEuler(eu.set(clamp(clamp(f, -1, 1) * 0.27 + A.f * 0.009, -0.75, 0.6) * h, yaw, -clamp(clamp(l, -1, 1) * 0.24 + A.l * 0.008, -0.6, 0.6) * h, 'YXZ'));
     }
     if (this.dead > 0) qt.multiply(qr.setFromAxisAngle(a.set(1, 0, 0), 1.3));
     this.orient.slerp(qt, ease(this.mode === 'boost' ? 9 : 16, dt)); root.quaternion.copy(this.orient);
+    if (this.spin) { root.quaternion.multiply(qr.setFromAxisAngle(this.mode === 'boost' ? UP : FWD, this.mode === 'boost' ? -this.spin : this.spin)); this.spin *= 1 - ease(8.5, dt); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
     root.position.copy(p); // hips are 0.95 m above the sole, the same as the capsule centre
     this.vis += ((this.aimHold[1] > 0 ? 1 : 0) - this.vis) * ease(20, dt); this.visL = (this.visL ?? 0) + ((this.aimHold[0] > 0 ? 1 : 0) - (this.visL ?? 0)) * ease(20, dt);
     const hs = Math.hypot(v.x, v.z);
-    this.suit.update(dt, { mode: this.mode, speed: hs, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
+    this.suit.update(dt, { mode: this.mode, speed: hs, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), v, yaw, ...this.gaze(yaw), launchT: this.launchT, evade: !!this.evade, alt: this.mode === 'air' ? this.altitude : 9, hurt: 1 - this.hp / this.st.hp, power: this.g.abilities?.overdrive > 0 ? 1 : 0, sole: p.y - 0.95, ground: this.under, thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
     root.updateMatrixWorld(true);
     this.camera(dt, cam, p, spd);
   }
+  /** Where the head turns: the crosshair, a monster close by, or the person at the keyboard on the title screen. */
+  gaze(yaw) {
+    let d = this.aimDir; const g = this.g;
+    if (g.showcase) { const m = g.input.ptr ?? [0, 0], c = Math.sin(performance.now() * 0.00042) > -0.55 ? 1 : 0; return { lookYaw: c * clamp(angDiff(yaw, this.yaw + Math.PI + Math.PI) * 0.9 - m[0] * 0.35, -1.1, 1.1), lookPitch: c * -m[1] * 0.25 }; }
+    if (!this.target && this.mode === 'ground' && g.enemies.list.length) { let best = 45; for (const e of g.enemies.list) { const l = e.dead ? 99 : e.center.distanceTo(this.pos); if (l < best) { best = l; d = a.copy(e.center).sub(this.pos).normalize(); } } }
+    return { lookYaw: angDiff(yaw, Math.atan2(d.x, d.z)), lookPitch: Math.asin(clamp(d.y, -1, 1)) };
+  }
+  /** Helmet view on or off. */
+  inside(on) { this.fp = on; this.g.save.opt.helmet = on; this.g.sound.play(on ? 'open' : 'close'); this.g.blendFrom(0.35); }
+  eyes(dt, cam, p, spd) {
+    const h = this.suit.joints.head.getWorldPosition(b).sub(p), o = this.fpo ??= h.clone(), f = this.forward(a), turn = this.back ? -1 : 1; o.lerp(h, ease(this.mode === 'boost' ? 7 : 13, dt || 1)); c.copy(o).addScaledVector(f, 0.2); c.y += 0.12; const l = c.length(); c.multiplyScalar(1 / l); cam.position.copy(p).addScaledVector(c, this.g.physics.castBall(p, c, l)); cam.position.y = Math.max(cam.position.y, this.g.physics.height(cam.position.x, cam.position.z) + 0.3);
+    this.camDist = 0; this.shake = Math.max(0, this.shake - dt * 1.7); const s = this.shake * this.shake * this.g.save.opt.shake, t = performance.now() * 0.001, fly = this.mode === 'boost' || this.mode === 'hover', side = (this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw)) / T.boost;
+    this.roll += ((this.mode === 'boost' ? -this.bank * 0.42 : fly ? -side * 0.5 : 0) - this.roll) * ease(5, dt); cam.rotation.set(this.pitch * turn + Math.sin(t * 61) * s * 0.035, this.yaw + (turn < 0 ? Math.PI : 0) + Math.sin(t * 53 + 1) * s * 0.035, this.roll * turn, 'YXZ'); cam.position.y += clamp(this.dip.step(0, dt), -0.3, 0.2) * 0.6;
+    this.fov += (this.g.save.opt.fov + 10 + clamp((spd - 14) / 55) * 16 - this.fov) * ease(5, dt); cam.fov = this.fov + clamp(this.punch.step(0, dt), -5, 9); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); this.suit.root.visible = true;
+  }
   camera(dt, cam, p, spd) {
+    const inside = this.fp && !this.g.showcase && !(this.dead > 0) && this.g.state !== 'photo'; this.suit.setInside(inside); if (inside) return this.eyes(dt, cam, p, spd); if (this.g.state === 'photo') return this.g.photo_.camera(cam);
     const boost = this.mode === 'boost', fly = boost || this.mode === 'hover', turn = this.back && !this.g.showcase ? -1 : 1, f = this.forward(a).multiplyScalar(turn), right = b.set(Math.cos(this.yaw) * turn, 0, -Math.sin(this.yaw) * turn);
     const show = this.g.showcase, dist = show ? 3.5 : boost ? 6 : fly ? 6.4 : 5;
     this.lag.lerp(c.copy(this.vel).multiplyScalar(-0.014), ease(6, dt)); this.side += ((show ? -1.45 : boost ? 0.95 : fly ? 1.7 : 1.05) - this.side) * ease(4, dt);
@@ -205,9 +234,10 @@ export class Player {
     if (open < sl) { cam.position.copy(head).addScaledVector(see, Math.max(0, open - 0.15)); this.camDist = Math.min(this.camDist, open); }
     this.shake = Math.max(0, this.shake - dt * 1.7); const s = this.shake * this.shake * this.g.save.opt.shake, t = performance.now() * 0.001;
     cam.rotation.set(this.pitch * turn + Math.sin(t * 61) * s * 0.05, this.yaw + (turn < 0 ? Math.PI : 0) + Math.sin(t * 53 + 1) * s * 0.05, 0, 'YXZ');
+    { const y = this.dip.step(0, dt); cam.position.y += clamp(y, -0.4, 0.3) * (show ? 0 : 1); cam.rotation.x += clamp(y, -0.4, 0.4) * 0.05 * this.g.save.opt.shake; const q = fly && !show ? 0.035 * this.g.save.opt.shake : 0; cam.position.y += Math.sin(t * 1.3) * q; cam.position.addScaledVector(right, Math.sin(t * 0.9 + 2) * q); }
     this.roll += ((boost ? -this.bank * 0.16 : 0) - this.roll) * ease(5, dt); cam.rotation.z = this.roll + Math.sin(t * 47) * s * 0.04;
-    const fov = show ? 46 : this.g.save.opt.fov + clamp((spd - 14) / 55) * 20; this.fov += (fov - this.fov) * ease(5, dt);
-    if (Math.abs(cam.fov - this.fov) > 0.02) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    const fov = show ? 46 : this.g.save.opt.fov + clamp((spd - 14) / 55) * 20; this.fov += (fov - this.fov) * ease(5, dt); const F = this.fov + clamp(this.punch.step(0, dt), -5, 9);
+    if (Math.abs(cam.fov - F) > 0.02) { cam.fov = F; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(); this.suit.root.visible = this.camDist > 1.05; // squeezed against a wall: first person
   }
   /** Where the crosshair points: nearest enemy or wall along the camera ray. */
