@@ -238,11 +238,11 @@ export function grassMaterial(def, blockTex, city, range, heights) {
       else { vec2 b=floor((o+H_)/P_); vec2 rel=abs(o-((b+.5)*P_-H_)); float t=texture2D(uT,(b+.5)/N_).r*255.; if(t>1.5&&t<2.5&&max(rel.x,rel.y)<P_*.5-R_-.4) k=smoothstep(2.4,3.2,parkPath(o,false)); }
       float big=vn(o*.021+3.); k*=step(.12,vn(o*.45+2.)+iOff.w*.5); if(length(o)<11.4) k=0.;
       k*=1.-smoothstep(B*.3,B*.5,length(o-uCam.xz));
-      float hg=(.13+.2*iOff.w)*(wild?${wild ? '1.35' : '1.5'}:1.)*k; vTip=position.y*step(.8,iOff.w); float cs=cos(iOff.z),sn=sin(iOff.z);
+      float hg=${wild ? '(.13+.2*iOff.w)*1.35' : '(wild?.12+.26*iOff.w*iOff.w+.12*big:.055+.075*iOff.w)'}*k; vTip=position.y*step(.8,iOff.w); float cs=cos(iOff.z),sn=sin(iOff.z);
       vec3 transformed=vec3(position.x*cs-position.z*sn,position.y*hg,position.x*sn+position.z*cs);
       float gust=sin(uTime*1.7+o.x*.35+o.y*.22)*.6+sin(uTime*3.1+o.x*1.1)*.25; transformed.xz+=vec2(.8,.5)*gust*position.y*position.y*hg*.45;
       transformed.xz=transformed.xz*step(.01,k)+o; transformed.y+=gy;
-      vec3 bc=wild?gWild:gPark; bc=mix(bc,vec3(dot(bc,vec3(.4,.5,.1)))*vec3(1.3,1.15,.6),smoothstep(.35,.8,big)*${wild ? '0.' : '.5'}); ${wild ? 'bc=mix(bc,vec3(.32,.2,.62),smoothstep(.45,.75,big)*.7);' : ''} vG=bc*mix(${wild ? '.5,1.25' : '1.05,2.3'},position.y)*(.85+.4*iOff.w);`);
+      vec3 bc=wild?gWild:gPark; bc=mix(bc,vec3(dot(bc,vec3(.4,.5,.1)))*vec3(1.3,1.15,.6),smoothstep(.35,.8,big)*${wild ? '0.' : '.5'}); ${wild ? 'bc=mix(bc,vec3(.32,.2,.62),smoothstep(.45,.75,big)*.7);' : ''} float tn=fract(iOff.w*7.31+position.x*9.); vG=bc*mix(vec3(1.),${wild ? 'vec3(1.)' : 'mix(vec3(1.5,1.22,.7),vec3(.88,1.06,.8),smoothstep(.1,.45,tn))'},position.y)*mix(${wild ? '.5,1.25' : '.95,1.85'},position.y)*(.85+.35*iOff.w);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vG; varying float vTip; uniform vec3 cG;').replace('#include <color_fragment>', 'diffuseColor.rgb=vG;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=cG*smoothstep(.55,1.,vTip)*.9;').replace('#include <normal_fragment_begin>', FLAT_UP);
   };
   m.customProgramCacheKey = () => 'grass' + range + wild + far.fast;
@@ -255,7 +255,7 @@ export function foliageMaterial(time) {
   const m = new THREE.MeshStandardMaterial({ map: leaf.map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8 });
   m.onBeforeCompile = (s) => { farPatch(s); s.uniforms.uTime = time; s.uniforms.uGust = mood.wind;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime,uGust;').replace('#include <begin_vertex>', '#include <begin_vertex>\n { float ph=instanceMatrix[3].x*.3+instanceMatrix[3].z*.2; transformed+=vec3(sin(uTime*1.3+ph+position.y),0.,cos(uTime*1.1+ph+position.x))*.035*uGust*max(0.,position.y-2.); transformed+=vec3(sin(uTime*5.+position.x*3.+ph),cos(uTime*4.3+position.z*3.),0.)*.012*uGust; }');
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { vec2 lf=fwidth(vMapUv)*vec2(2048.,1024.); diffuseColor.a*=1.+clamp(log2(max(lf.x,lf.y)+.001),0.,4.)*.32; }').replace('#include <normal_fragment_begin>', FLAT_UP); };
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { vec2 lf=fwidth(vMapUv)*vec2(2048.,1024.); diffuseColor.a*=1.+clamp(log2(max(lf.x,lf.y)+.001),0.,4.)*.32; vec3 fn=cross(dFdx(vViewPosition),dFdy(vViewPosition)); diffuseColor.a*=smoothstep(.1,.42,abs(dot(normalize(fn+vec3(1e-9)),normalize(vViewPosition)))); }').replace('#include <normal_fragment_begin>', FLAT_UP); };
   m.customProgramCacheKey = () => 'foliage'; m.dispose = function () { this.dispatchEvent({ type: 'dispose' }); }; // texture is shared, keep it
   return m;
 }
