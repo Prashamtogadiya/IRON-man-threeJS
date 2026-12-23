@@ -99,7 +99,7 @@ export class Emitter {
       case 'un': { const r = this.e(e.e); return { c: `(${e.o}${r.c})`, t: r.t }; }
       case 'bin': return this.bin(e);
       case 'dot': return this.dot(this.e(e.e), e.f);
-      case 'idx': { const b = this.e(e.e), i = this.e(e.i); if (b.arr) return { c: `${b.c}[${this.to(i, 'int')}].xyz`, t: b.t }; return { c: `${b.c}[${this.to(i, 'int')}]`, t: b.t.startsWith('mat') ? 'vec' + b.t[3] : 'float' }; }
+      case 'idx': { const b = this.e(e.e), i = this.e(e.i); if (b.arr) return { c: `${b.c}[${this.to(i, 'int')}]${b.t === 'vec4' ? '' : '.' + 'xyz'.slice(0, dim(b.t) || 1)}`, t: b.t }; return { c: `${b.c}[${this.to(i, 'int')}]`, t: b.t.startsWith('mat') ? 'vec' + b.t[3] : 'float' }; }
       case 'if': return this.pick(e);
       case 'call': return this.call(e);
       case 'set': this.eff(e); return this.e(e.l); // an assignment used as a value: do it first, then read it back

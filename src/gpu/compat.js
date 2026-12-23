@@ -12,14 +12,14 @@ const hash = (s) => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++
 const mvNormal = mat3(cameraViewMatrix).mul(modelNormalMatrix);
 const BUILTIN = {
   vertex: { position: ['vec3', positionGeometry], normal: ['vec3', normalGeometry], uv: ['vec2', uv()], modelMatrix: ['mat4', modelWorldMatrix], viewMatrix: ['mat4', cameraViewMatrix], projectionMatrix: ['mat4', cameraProjectionMatrix], modelViewMatrix: ['mat4', cameraViewMatrix.mul(modelWorldMatrix)], normalMatrix: ['mat3', mvNormal], cameraPosition: ['vec3', cameraPosition], instanceMatrix: ['mat4', referenceAttribute('instanceMatrix', 'mat4')], instanceColor: ['vec3', referenceAttribute('instanceColor', 'vec3')], gl_VertexID: ['int', int(vertexIndex)] },
-  fragment: { viewMatrix: ['mat4', cameraViewMatrix], cameraPosition: ['vec3', cameraPosition], vFogDir: ['vec3', positionWorld.sub(cameraPosition)], vViewPosition: ['vec3', positionView.negate()], vColor: ['vec4', vec4(vertexColor())], gl_PointCoord: ['vec2', null], normal: ['vec3', normalView] },
+  fragment: { normalMatrix: ['mat3', mvNormal], vMapUv: ['vec2', uv()], viewMatrix: ['mat4', cameraViewMatrix], cameraPosition: ['vec3', cameraPosition], vFogDir: ['vec3', positionWorld.sub(cameraPosition)], vViewPosition: ['vec3', positionView.negate()], vColor: ['vec4', vec4(vertexColor())], gl_PointCoord: ['vec2', null], normal: ['vec3', normalView] },
 };
 const SLOTVARS = { diffuseColor: 'vec4', normal: 'vec3', roughnessFactor: 'float', metalnessFactor: 'float', totalEmissiveRadiance: 'vec3', transformed: 'vec3', objectNormal: 'vec3', gl_Position: 'vec4', gl_PointSize: 'float', gl_FragColor: 'vec4' };
 
 /** One shader stage: translated source, plus what it needs from outside. slots: { name: glsl }. */
 class Stage {
   constructor(stage, common, slots, vary = {}) {
-    const P = parseTop(common), pre = 'g' + hash(stage + common + JSON.stringify(slots)).slice(0, 7) + '_', names = { ...SLOTVARS }, ext = {}; this.pre = pre; this.vary = P.vary; this.attr = P.attr; this.uni = P.uni;
+    const P = parseTop(common); for (const n in BUILTIN[stage]) delete P.uni[n]; const pre = 'g' + hash(stage + common + JSON.stringify(slots)).slice(0, 7) + '_', names = { ...SLOTVARS }, ext = {}; this.pre = pre; this.vary = P.vary; this.attr = P.attr; this.uni = P.uni;
     for (const [n, [t]] of Object.entries(BUILTIN[stage])) { names[n] = t; ext[n] = t; } for (const [n, t] of Object.entries(P.attr)) { names[n] = t; ext[n] = t; } for (const [n, t] of Object.entries({ ...vary, ...P.vary })) { names[n] = t; if (stage === 'fragment') ext[n] = t; } for (const g of P.glob) names[g.n] = g.t; for (const n of Object.keys(P.uni)) delete names[n];
     const E = new Emitter(pre, { names, uni: P.uni }, stage === 'fragment'); for (const f of P.fn) E.fns[f.n] = f; const hoist = {}, code = [], done = new Set(), todo = []; E.inst = todo;
     this.slots = {}; for (const [n, src] of Object.entries(slots)) { const b = E.slot(parseBody(src), hoist); this.slots[n] = b; code.push(`fn ${pre}s_${n}(){\n${b}\n}`); }
@@ -50,7 +50,7 @@ class GlslNode extends T.Node {
   generateNodeType() { return this.outType; }
   setup(builder) {
     const p = builder.getNodeProperties(this), sh = (builder.riftU ??= new Map()); this.inNodes.forEach((n, i) => (p['a' + i] = n));
-    for (const n of this.prog.used) { const u = this.prog.uni[n], val = this.uniMap[n]?.value, k = this.prog.pre + n + (this.owner?.id ?? ''); let node = sh.get(k);
+    for (const n of this.prog.used) { if (!this.uniMap[n]) console.error('no value for uniform', n, 'in', this.prog.pre, this.ename); const u = this.prog.uni[n], val = this.uniMap[n]?.value, k = this.prog.pre + n + (this.owner?.id ?? ''); let node = sh.get(k);
       if (!node) { const type = u.t.startsWith('sampler') ? 'texture' : (u.size ? val?.[0] : val)?.isColor ? 'color' : TT[u.t]; node = this.owner ? reference('value', type, this.uniMap[n]) : materialReference(`gpuU.${n}.value`, type); sh.set(k, node); } p['u_' + n] = node; }
     return null;
   }
@@ -101,7 +101,7 @@ const patched = (Base) => class extends Base {
   setupOutput(b, o) { return finish(super.setupOutput(b, o), this.toneMapped, true); }
   get gpuU() { return this._patch().uniforms; }
   _patch() {
-    if (this._q) return this._q; const s = { uniforms: {}, vertexShader: mark(V), fragmentShader: mark(F) }; if (this.onBeforeCompile) this.onBeforeCompile(s, null); for (const k in s.uniforms) if (s.uniforms[k].value === null) s.uniforms[k] = { value: BLANK }; const key = hash(s.vertexShader + s.fragmentShader), v = cut(s.vertexShader, V), f = cut(s.fragmentShader, F);
+    if (this._q) return this._q; const s = { uniforms: {}, vertexShader: mark(V), fragmentShader: mark(F) }; if (this.onBeforeCompile) this.onBeforeCompile(s, null); if (this.map && /\(map,/.test(s.fragmentShader)) { s.uniforms.map = { value: this.map }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D map;\n'); } for (const k in s.uniforms) if (s.uniforms[k].value === null) s.uniforms[k] = { value: BLANK }; const key = hash(s.vertexShader + s.fragmentShader), v = cut(s.vertexShader, V), f = cut(s.fragmentShader, F);
     const plain = V.every((c) => v[c] === `#include <${c}>`) && F.every((c) => f[c] === `#include <${c}>`); this._q = { uniforms: s.uniforms, vs: s.vertexShader, fs: s.fragmentShader, key, plain, far: /#define FAR_SHADOW\n/.test(s.fragmentShader), moves: /transformed/.test(v.begin_vertex.replace('#include <begin_vertex>', '')) }; if (this._q.moves) this._q.key += '_' + this.id; Object.defineProperty(this, '_q', { enumerable: false }); return this._q;
   }
   setup(b) {
