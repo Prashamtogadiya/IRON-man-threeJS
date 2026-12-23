@@ -197,17 +197,25 @@ export class World {
   buildTrees(spots, colors, trunk) {
     const { r, detail } = this, mid = new THREE.Vector3(0, 4.35, 0), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nz = new THREE.Vector3(), B = new THREE.Matrix4(), kinds = detail ? 3 : 2, woodM = textured(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { layer: MAT.bark, scale: 0.55, detail }), leafM = foliageMaterial(this.wind);
     const limb = (a, b, r0, r1) => { const g = new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), detail ? 8 : 5, 1, true); d.subVectors(b, a); g.translate(0, d.length() / 2, 0); g.applyQuaternion(Q.setFromUnitVectors(up, d.normalize())); g.translate(a.x, a.y, a.z); return part(g, 0); }, at = (x, y, z) => new THREE.Vector3(x, y, z);
-    const forms = Array.from({ length: kinds }, (_, f) => {
+    const form = (f, detail) => {
       const wide = 1 + (f - 1) * 0.14, bend = at((r() - 0.5) * 0.3, 1.7, (r() - 0.5) * 0.3), fork = at(bend.x + (r() - 0.5) * 0.3, 2.7, bend.z + (r() - 0.5) * 0.3), wood = [limb(at(0, 0.3, 0), bend, 0.2, 0.165), limb(bend, fork, 0.165, 0.14), limb(at(0, -0.1, 0), at(0, 0.32, 0), 0.34, 0.2)]; const n1 = detail ? 6 : 3; for (let i = 0; i < n1; i++) { const a = (i / n1) * 6.283 + r(), l = 1.2 + r() * 0.7, e = at(fork.x + Math.cos(a) * l * 0.75, fork.y + 0.7 + r() * 1.2, fork.z + Math.sin(a) * l * 0.75); wood.push(limb(fork, e, 0.09, 0.04)); }
-      const cards = [], n = detail ? 46 : 17; for (let i = 0; i < n; i++) {
+      const cards = [], n = detail ? 46 : 19; for (let i = 0; i < n; i++) {
         const y = 1 - (1.72 * (i + 0.5)) / n, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - y * y)); d.set(Math.cos(a) * q, y * 0.92 + 0.1, Math.sin(a) * q).normalize(); side.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(d).normalize(); nz.crossVectors(side, d);
         const sz = (detail ? 2.0 : 2.7) + r() * 0.7, out = i % 5 > 1, inn = out ? 1.35 + r() * 0.65 : 0.25 + r() * 0.75, g = new THREE.PlaneGeometry(sz, sz); if (!out) g.translate(0, sz * 0.42, 0); { const u = g.attributes.uv, k = i % 2; for (let j = 0; j < 4; j++) u.setX(j, (u.getX(j) + k) / 2); }
         // most cards face outward like a shell, the rest fan out from the limbs
         if (out) { const z = d.clone().add(side.clone().multiplyScalar((r() - 0.5) * 0.9)).addScaledVector(nz, (r() - 0.5) * 0.9).normalize(), x = up.clone().addScaledVector(side, 0.3).cross(z).normalize(); B.makeBasis(x, z.clone().cross(x), z); } else B.makeBasis(side, d, nz); B.setPosition(mid.x + d.x * inn * wide, mid.y + d.y * inn * 0.8, mid.z + d.z * inn * wide); g.applyMatrix4(B); const p = g.attributes.position, nn = g.attributes.normal, cl = new Float32Array(12);
         for (let k = 0; k < 4; k++) { side.fromBufferAttribute(p, k).sub(mid); const l = side.length(), sh = clamp(0.3 + 0.26 * l + 0.2 * (side.y / 2.2), 0.22, 1.05); side.normalize(); side.y += 0.3; side.normalize(); nn.setXYZ(k, side.x, side.y, side.z); cl.fill(sh, k * 3, k * 3 + 3); } g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); cards.push(g);
       } const crown = mergeGeometries(cards); cards.forEach((g) => g.dispose()); return [buildParts(wood, [trunk]), crown];
+    }, forms = Array.from({ length: kinds }, (_, f) => (detail ? [...form(f, true), ...form(f, false)] : form(f, false)));
+    this.trees = forms.map(([wood, crown, wood2, crown2], f) => {
+      const L = spots.filter((_, i) => i % kinds === f), at2 = new Float32Array(L.length * 16), tint = new Float32Array(L.length * 3), pair = (w, c) => [this.instanced(w, woodM, L.length), this.instanced(c, leafM, L.length)], hi = pair(wood, crown), lo = wood2 && pair(wood2, crown2);
+      L.forEach(([x, z, s], i) => { const y = this.land.at(x, z); M.compose(V.set(x, y - 0.05, z), Q.setFromEuler(E.set((r() - 0.5) * 0.08, r() * 6.28, (r() - 0.5) * 0.08)), S.set(s, s * (0.9 + r() * 0.35), s)); M.toArray(at2, i * 16); C.set(colors[Math.floor(r() * colors.length)]).multiplyScalar(2 + r() * 0.7).toArray(tint, i * 3); hi[0].setMatrixAt(i, M); hi[1].setMatrixAt(i, M); hi[1].setColorAt(i, C); lo?.[1].setColorAt(i, C); this.physics.cylinder(x, y + 2 * s, z, 2 * s, 0.3 * s); }); if (lo) lo[0].count = lo[1].count = 0; return { at: at2, tint, hi, lo, n: L.length };
     });
-    forms.forEach(([wood, crown], f) => { const L = spots.filter((_, i) => i % kinds === f), wm = this.instanced(wood, woodM, L.length), lm = this.instanced(crown, leafM, L.length); L.forEach(([x, z, s], i) => { const y = this.land.at(x, z); M.compose(V.set(x, y - 0.05, z), Q.setFromEuler(E.set((r() - 0.5) * 0.08, r() * 6.28, (r() - 0.5) * 0.08)), S.set(s, s * (0.9 + r() * 0.35), s)); wm.setMatrixAt(i, M); lm.setMatrixAt(i, M); lm.setColorAt(i, C.set(colors[Math.floor(r() * colors.length)]).multiplyScalar(2 + r() * 0.7)); this.physics.cylinder(x, y + 2 * s, z, 2 * s, 0.3 * s); }); });
+  }
+  /** Trees near the camera get every limb and leaf card; the rest a light version that looks the same from there. */
+  showTrees(camera) {
+    const e = camera.matrixWorld.elements, x = e[12], z = e[14]; if (!this.trees?.[0]?.lo || (this.treeAt && Math.hypot(x - this.treeAt[0], z - this.treeAt[1]) < 9)) return; this.treeAt = [x, z];
+    for (const t of this.trees) { const k = [0, 0]; for (let i = 0; i < t.n; i++) { const o = i * 16, near = Math.hypot(t.at[o + 12] - x, t.at[o + 14] - z) < 88, D = near ? t.hi : t.lo, n = k[near ? 0 : 1]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = t.at[o + j]; for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = t.tint[i * 3 + j]; } [t.hi, t.lo].forEach((D, q) => { for (const m of D) { m.count = k[q]; m.instanceMatrix.needsUpdate = true; } D[1].instanceColor.needsUpdate = true; }); }
   }
   buildStreet() { // lamps
     const list = [], { def } = this;
@@ -266,9 +274,9 @@ export class World {
   /** Run just before the main picture. */
   reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), this.flora_, this.gateBase], this.time); }
   render(dt, camera, focus, player) {
-    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.street?.render(camera); if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); }
+    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.street?.render(camera); if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera);
     this.time += dt; this.wind.value = this.time; if (this.beacon) this.beacon.visible = this.time % 1.6 < 0.9;
-    const gu = this.grass?.material.userData.u; if (gu) { gu.uTime.value = this.time; gu.uCam.value.copy(camera.position); }
+    const gu = this.grass?.material.userData.u; if (gu) { this.grass.visible = camera.position.y - this.land.at(camera.position.x, camera.position.z) < 32; gu.uTime.value = this.time; gu.uCam.value.copy(camera.position); }
     this.sky.position.copy(camera.position); this.sky.material.uniforms.time.value = this.time;
     this.gateFx.material.uniforms.time.value = this.time;
     if (this.weather) { const u = this.weather.material.uniforms; u.time.value = this.time; u.cam.value.copy(camera.position); }

@@ -40,7 +40,7 @@ export class Base {
   setSky(env) { if (this.env === env) return; this.env = env; for (const s of this.stands) { const m = s.g.children[0].material; m.envMap = env; m.envMapIntensity = 2.6; m.needsUpdate = true; } for (const m of this.inner) { m.envMap = env; m.envMapIntensity = 1.5; m.needsUpdate = true; } }
   inside(p) { return Math.abs(p.y - this.y - 2) < 5 && p.distanceTo(this.at) < 19; }
   step(dt, g) {
-    const P = g.player, near = P.pos.distanceTo(this.at); this.t = (this.t ?? 0) - dt; if (this.t <= 0) { this.t = 0.4; this.setSky(this.w.scene.environment); for (const s of this.stands) s.g.visible = near < 140 && g.save.skin !== s.id; } const here = this.inside(P.pos);
+    const P = g.player, near = P.pos.distanceTo(this.at); this.t = (this.t ?? 0) - dt; if (this.t <= 0) { this.t = 0.4; this.setSky(this.w.scene.environment); for (const s of this.stands) s.g.visible = near < 48 && g.save.skin !== s.id; } const here = this.inside(P.pos);
     if (here) { g.director.state === 'calm' && (g.director.t = Math.max(g.director.t, 6)); if (!this.was) { this.draw(g); if (g.world.time > 2) g.voice.say('base'); } P.hp = Math.min(P.st.hp, P.hp + P.st.hp * 0.12 * dt); P.energy = Math.min(P.st.energy, P.energy + 40 * dt); } this.was = here;
     this.near = null; if (here && P.pos.y < this.y + 2.4) { let d = 1.9; for (const s of this.stands) { const e = Math.hypot(s.p.x - P.pos.x, s.p.z - P.pos.z); if (e < d && g.save.skin !== s.id) { d = e; this.near = s; } } }
   }
