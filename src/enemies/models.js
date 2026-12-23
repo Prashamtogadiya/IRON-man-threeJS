@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { part, buildParts, rng } from '../core/util.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MATLIB, tex } from '../core/assets.js';
 import { farPatch } from '../world/sunshadow.js';
 import { blade } from '../player/plates.js';
 
-export const rock = (r, seed, det = r > 0.55 ? 3 : 2) => { // jagged but watertight: displacement depends only on position
-  const g = new THREE.IcosahedronGeometry(r, det), p = g.attributes.position, R = rng(seed), a = R() * 9, b = R() * 9;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r, k = 0.86 + 0.24 * Math.abs(Math.sin(x * 4.1 + a) * Math.cos(y * 3.7 + b) + Math.sin(z * 5.3 + a)) + 0.045 * Math.sin(x * 13 + b) * Math.sin(y * 11 + a) * Math.sin(z * 12); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
-  g.computeVertexNormals(); return g;
+export const rock = (r, seed, det = r > 1.1 ? 9 : r > 0.55 ? 7 : 4) => { // lumpy, watertight and smooth: displacement depends only on position
+  let g = new THREE.IcosahedronGeometry(r, det); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4 * r); const p = g.attributes.position, R = rng(seed), a = R() * 9, b = R() * 9;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / r, y = p.getY(i) / r, z = p.getZ(i) / r, k = 0.86 + 0.24 * Math.abs(Math.sin(x * 4.1 + a) * Math.cos(y * 3.7 + b) + Math.sin(z * 5.3 + a)) + 0.045 * Math.sin(x * 13 + b) * Math.sin(y * 11 + a) * Math.sin(z * 12) - 0.075 * Math.pow(1 - Math.abs(Math.sin(x * 5.2 + y * 3.1 + a) * Math.cos(z * 4.4 - y * 2.7 + b)), 5) + 0.022 * Math.sin(x * 23 + a) * Math.sin(y * 19 + b) * Math.sin(z * 21 + a); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+  g.computeVertexNormals(); return g.toNonIndexed();
 };
 export const cone = (r, h, n = 6) => new THREE.ConeGeometry(r, h, n);
 const TINT = {
@@ -32,26 +33,29 @@ export function crest(world, spots) {
 export const glowOf = (w) => TINT[w].glow;
 
 /** Rough hide with glowing veins that breathe; veins flare white on a hit through emissiveIntensity. */
-function hide_(m, glow) {
+function hide_(m, glow, layer) {
   const c = new THREE.Color(glow);
   m.onBeforeCompile = (s) => {
     farPatch(s); Object.assign(s.uniforms, tex); s.uniforms.uVein = { value: c }; s.uniforms.uT = m.userData.t = { value: 0 };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vL,vLn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vL=position; vLn=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vL,vLn; ${MATLIB} uniform vec3 uVein; uniform float uT; float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-      float ns(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); } float gV;`)
+      varying vec3 vL,vLn; uniform mat3 normalMatrix; vec3 gD; ${MATLIB} uniform vec3 uVein; uniform float uT; float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+      float ns(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); } float gV,gRg;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      float n1=ns(vL*2.3), n2=ns(vL*9.), k=abs(ns(vL*1.35+5.)-.5)+abs(ns(vL*4.1)-.5)*.28; gV=(1.-smoothstep(.0,.05,k))*smoothstep(.35,.6,n1);
-      { vec3 an=abs(vLn); vec2 uu=(an.x>an.y&&an.x>an.z?vL.zy:(an.y>an.z?vL.xz:vL.xy))*.42; diffuseColor.rgb*=mix(vec3(1.),matC(uu,dFdx(uu),dFdy(uu),9.),.85); } diffuseColor.rgb*=(.55+.6*n1)*(.72+.56*n2)*(1.-.6*(1.-smoothstep(.0,.13,k))); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.7+.015,smoothstep(.55,.9,n2)*.5);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor*=.62+.5*n2;')
+      float n1=ns(vL*2.3), n2=ns(vL*9.), k=abs(ns(vL*1.35+5.)-.5)+abs(ns(vL*4.1)-.5)*.28; gV=((1.-smoothstep(.0,.022,k))+.16*(1.-smoothstep(.0,.12,k)))*smoothstep(.42,.62,n1);
+      { vec3 N=normalize(vLn), W=pow(abs(N),vec3(5.)); W/=W.x+W.y+W.z; vec3 q=vL*.55; vec2 a=q.zy, b=q.xz, e=q.xy; vec2 ax=dFdx(a),ay=dFdy(a),bx=dFdx(b),by=dFdy(b),ex=dFdx(e),ey=dFdy(e); vec3 mc=vec3(0.); gD=vec3(0.); gRg=0.; const float L=${layer.toFixed(1)};
+        if(W.x>.04){ mc+=matC(a,ax,ay,L)*W.x; vec3 t=matN(a,ax,ay,L); gD+=vec3(0.,t.y,t.x)*W.x; gRg+=t.z*W.x; } if(W.y>.04){ mc+=matC(b,bx,by,L)*W.y; vec3 t=matN(b,bx,by,L); gD+=vec3(t.x,0.,t.y)*W.y; gRg+=t.z*W.y; } if(W.z>.04){ mc+=matC(e,ex,ey,L)*W.z; vec3 t=matN(e,ex,ey,L); gD+=vec3(t.x,t.y,0.)*W.z; gRg+=t.z*W.z; }
+        diffuseColor.rgb*=mix(vec3(1.),mc,.9); } diffuseColor.rgb*=(.55+.6*n1)*(.72+.56*n2)*(1.-.6*(1.-smoothstep(.0,.13,k))); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*1.7+.015,smoothstep(.55,.9,n2)*.5);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp((.34+.5*gRg)*(.72+.5*n2),.2,1.);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(normal+normalMatrix*gD*1.25);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=uVein*gV*(1.7+1.1*sin(uT*2.2+vL.y*1.6));');
   };
-  m.customProgramCacheKey = () => 'hide';
+  m.customProgramCacheKey = () => 'hide2' + layer;
 }
 export function rig(world) {
   const { hide, glow } = TINT[world], root = new THREE.Group(), geos = [];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.72, metalness: 0.12, emissive: 0xffffff, emissiveIntensity: 0 });
-  hide_(mat, glow);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.04, emissive: 0xffffff, emissiveIntensity: 0 });
+  hide_(mat, glow, { cinder: 11, cryon: 9, dune: 5 }[world] ?? 12);
   const gm = new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(2.6) });
   const node = (parent, x, y, z, parts, lights) => {
     const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
