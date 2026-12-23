@@ -1,5 +1,6 @@
 import { Effect, EffectAttribute } from 'postprocessing';
 import { Uniform, Vector3, Color } from 'three';
+import { haze, clock, HAZE } from '../fx/haze.js';
 /** Light shafts: march from each pixel toward the sun and count how much open sky lies on the way. */
 export class SunRays extends Effect {
   constructor() {
@@ -14,6 +15,9 @@ export class SunRays extends Effect {
 
 /** Contrast-aware sharpening: crisp armour edges and brickwork without halos on edges that are already strong. */
 export class Sharpen extends Effect {
-  constructor() { super('Sharpen', `vec3 s_(vec2 o,vec2 uv){ return texture2D(inputBuffer,uv+o*texelSize).rgb; }
-    void mainImage(const in vec4 inputColor,const in vec2 uv,out vec4 outputColor){ vec3 e=inputColor.rgb,a=s_(vec2(0.,1.),uv),b=s_(vec2(0.,-1.),uv),c=s_(vec2(1.,0.),uv),d=s_(vec2(-1.,0.),uv); vec3 lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d))); vec3 w=-.16*sqrt(clamp(min(lo,1.-hi)/max(hi,.001),0.,1.)); outputColor=vec4(clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,1.),inputColor.a); }`, { attributes: EffectAttribute.CONVOLUTION }); }
+  constructor() { super('Sharpen', `uniform vec4 haze[${HAZE}]; uniform float clock;
+    /** Bends the picture where the air is hot, and in a ring where a blast is passing. */
+    vec2 bend(vec2 uv){ vec2 o=vec2(0.); for(int i=0;i<${HAZE};i++){ vec4 h=haze[i]; if(h.w==0.) continue; vec2 d=(uv-h.xy)*vec2(aspect,1.); float r=length(d)/max(h.z,1e-3); if(r>1.) continue; if(h.w<0.){ float e=(r-.82)/.16; o+=d/max(length(d),1e-4)*h.w*exp(-e*e)*vec2(1./aspect,1.); } else { float a=(1.-r)*(1.-r)*h.w; vec2 q=uv*vec2(aspect,1.)*62.; o+=a*vec2(sin(q.y*1.9-clock*21.+sin(q.x*1.3+clock*7.)*1.7),cos(q.x*1.7+q.y*.8-clock*17.)); } } return uv+o; }
+    vec3 s_(vec2 o,vec2 uv){ return texture2D(inputBuffer,uv+o*texelSize).rgb; }
+    void mainImage(const in vec4 inputColor,const in vec2 uv0,out vec4 outputColor){ vec2 uv=bend(uv0); vec3 e=s_(vec2(0.),uv),a=s_(vec2(0.,1.),uv),b=s_(vec2(0.,-1.),uv),c=s_(vec2(1.,0.),uv),d=s_(vec2(-1.,0.),uv); vec3 lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d))); vec3 w=-.16*sqrt(clamp(min(lo,1.-hi)/max(hi,.001),0.,1.)); outputColor=vec4(clamp((e+(a+b+c+d)*w)/(1.+4.*w),0.,1.),inputColor.a); }`, { attributes: EffectAttribute.CONVOLUTION, uniforms: new Map([['haze', new Uniform(haze)], ['clock', clock]]) }); }
 }

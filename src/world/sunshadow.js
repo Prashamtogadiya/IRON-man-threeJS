@@ -24,8 +24,8 @@ export const farPatch = (s) => { Object.assign(s.uniforms, far); const d = '#def
 export const matte = (detail, o = {}) => { if (detail) return new THREE.MeshStandardMaterial({ roughness: 0.95, ...o }); const { roughness, metalness, ...p } = o; return new THREE.MeshLambertMaterial(p); };
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = farPatch; // every plain lit material gets it
 
-export function bakeFar(world, half) {
-  const R = world.q.renderer, { scene, group } = world, d = world.sunDir, T = new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+export function bakeFar(world, half, old = null) {
+  const R = world.q.renderer, { scene, group } = world, d = world.sunDir, T = old ?? new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const sx = d.x / d.y, sz = d.z / d.y, sl = Math.max(0.2, Math.hypot(sx, sz));
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { s: { value: new THREE.Vector3(sx, sz, half) } },
     vertexShader: 'uniform vec3 s; varying float y; void main(){ vec4 w=vec4(position,1.);\n#ifdef USE_INSTANCING\n w=instanceMatrix*w;\n#endif\n w=modelMatrix*w; y=w.y; gl_Position=vec4((w.xz-s.xy*w.y)/s.z,0.,1.); }', fragmentShader: 'varying float y; void main(){ gl_FragColor=vec4(y+100.); }' });
