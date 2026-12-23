@@ -34,7 +34,7 @@ export class Shots {
       // it flew past: carry straight on, then come round again, instead of circling a target it cannot reach
       if (dist < 34 && d.dot(want) < -0.1) o.past = true; else if (dist > 46) o.past = false;
       const lazy = 1 - Math.min(1, Math.max(0, (g.player.vel.length() - 14) / 28)); // it corners tightly against a slow pilot: speed is what lets you out-turn it
-      if (!o.past) turnTo(d, want, o.rate * (1 + 1.3 * lazy) * (dist < 11 ? 0.55 + 0.45 * lazy : 1) * dt);
+      if (!o.past) turnTo(d, want, o.rate * (g.player.perk?.shy ?? 1) * (1 + 1.3 * lazy) * (dist < 11 ? 0.55 + 0.45 * lazy : 1) * dt);
       if (dist < o.near) o.near = dist; else if (o.near < 7 && dist > o.near + 3) { o.near = 1e9; g.sound.play('flyby', 1, o.p); g.goals.bump('near'); }
       if (TRAITS[g.world.id].id === 'void' && !o.split && dist < 38 && !o.child) { o.split = true; for (const s of [1, -1]) { n_.set(d.z, 0.25, -d.x).multiplyScalar(s * 0.55).add(d).normalize(); this.spawned.push([o, n_.clone().multiplyScalar(sp)]); } o.gone = o.quiet = true; }
     } else if (!o.lock) d.y -= dt * 0.25;

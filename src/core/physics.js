@@ -11,7 +11,7 @@ export class Physics {
   static async init() { await RAPIER.init(); return new Physics(); }
   constructor() { this.reset(1); }
   reset(gravityScale) {
-    this.height = () => 0;
+    this.height = () => 0; this.posts = new Map(); this.live = new Map(); this.pc = null;
     this.world?.free();
     this.world = new RAPIER.World({ x: 0, y: -14 * gravityScale, z: 0 });
     this.world.timestep = STEP;
@@ -33,6 +33,12 @@ export class Physics {
   hull(points) { const d = RAPIER.ColliderDesc.convexHull(points); return d && this.world.createCollider(d.setCollisionGroups(groups(G.WORLD, 0xffff))); }
   cylinder(x, y, z, hh, r) {
     return this.world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z).setCollisionGroups(groups(G.WORLD, 0xffff)));
+  }
+  /** Small round things (bins, poles, trunks) are only solid near the player: thousands of them would slow every tick. */
+  post(x, y, z, hh, r) { const k = `${Math.floor(x / 24)},${Math.floor(z / 24)}`; let l = this.posts.get(k); if (!l) this.posts.set(k, (l = [])); l.push([x, y, z, hh, r]); }
+  solidNear(x, z) {
+    const cx = Math.floor(x / 24), cz = Math.floor(z / 24); if (this.pc === cx * 1000 + cz) return; this.pc = cx * 1000 + cz; const keep = new Set();
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const k = `${cx + i},${cz + j}`, l = this.posts.get(k); if (!l) continue; keep.add(k); if (!this.live.has(k)) this.live.set(k, l.map((a) => this.cylinder(...a))); } for (const [k, l] of this.live) if (!keep.has(k)) { for (const c of l) this.world.removeCollider(c, false); this.live.delete(k); }
   }
   /** Low round platform with a walkable sloped rim. */
   dais(top, bottom, h) {

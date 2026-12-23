@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rand, clamp } from '../core/util.js';
 import { POWERS } from '../config.js';
+import { Melee } from './melee.js';
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), DOWN = { x: 0, y: -1, z: 0 };
 export const ABILITIES = [
@@ -8,8 +9,9 @@ export const ABILITIES = [
   { id: 'slam', key: 'E', name: 'Slam', cd: 6 }, { id: 'strike', key: 'V', name: 'Strike', cd: 2.2 }, { id: 'shield', key: 'T', name: 'Aegis', cd: 8 }, { id: 'over', key: 'R', name: 'Overdrive' },
 ];
 export class Abilities {
-  constructor(game) { this.g = game; this.reset(); }
+  constructor(game) { this.g = game; this.melee = new Melee(game); this.reset(); }
   reset() {
+    this.melee.reset();
     this.cd = { missiles: 0, slam: 0, strike: 0, shield: 0 }; for (const k in POWERS) this.cd[k] = 0;
     this.fireT = this.hand = this.queue = this.qT = this.overdrive = this.shield = this.parry = this.droneT = this.timeT = 0; this.charge = this.charge ?? 0; this.well = this.lance = null; this.combo = this.comboT = this.best = 0;
     this.g.fx?.hidePowers();
@@ -18,12 +20,13 @@ export class Abilities {
   owns(id) { return this.g.save.powers.includes(id); }
   mult(k) { return (1 + this.g.save.up[k] * (k === 'lab' ? 0.15 : 0.2)) * (this.overdrive > 0 ? 1.8 : 1); }
   spend(n) { const p = this.g.player; if (this.overdrive > 0) return true; if (p.energy < n) { if (n > 5) this.g.voice.say('energy'); return false; } p.energy -= n; return true; }
-  gain(d) { if (this.overdrive <= 0) this.charge = Math.min(1, this.charge + d / 2200); }
+  gain(d) { if (this.overdrive <= 0) this.charge = Math.min(1, this.charge + (d / 2200) * (this.g.modes.rule('quick') ? 2 : 1)); }
   /** Say it once, when it fills. */
   ready() { const on = this.charge >= 1; if (on && !this.told) this.g.voice.say('power'); this.told = on; }
   /** weak: the shot landed on a weak point. */
   hit(e, dmg, at, kind, weak = false) {
     if (weak) { dmg *= 1.6; this.g.goals.bump('crit'); }
+    const R = this.g.modes; if (R.kind === 'daily') dmg *= R.rule('glass') ? 2 : R.rule('fists') ? (kind === 'strike' ? 3 : 0.5) : R.rule('giants') ? 0.67 : 1;
     const d = this.g.enemies.damage(e, dmg, at, weak ? 'crit' : kind); this.gain(d); if (d > 0) { this.combo++; this.comboT = 3.5; this.best = Math.max(this.best, this.combo); this.g.goals.high('combo', this.combo); }
   }
   breakCombo() { this.combo = 0; }
@@ -33,9 +36,9 @@ export class Abilities {
     const { g } = this, p = g.player, i = g.input, snd = g.sound;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt); this.overdrive = Math.max(0, this.overdrive - dt); this.shield = Math.max(0, this.shield - dt); this.parry = Math.max(0, this.parry - dt); this.timeT = Math.max(0, this.timeT - dt); this.fireT -= dt;
     if ((this.comboT -= dt) <= 0) this.combo = 0; this.ready();
-    this.stepField(dt);
+    this.stepField(dt); this.melee.step(dt);
     if (p.dead > 0) { p.beam = false; g.fx.beam.visible = false; return; }
-    const color = p.suit.glowHex, busy = p.dash || p.evade;
+    const color = p.suit.glowHex, busy = p.dash || p.evade || this.melee.active || this.melee.load; if (this.melee.load && i.hit('M0')) this.melee.throw_(); if (i.hit('KeyG')) this.melee.grab();
 
     // Nova beam: continuous ray from the chest
     p.beam = i.down('M2') && !busy && (p.beam ? p.energy > 1 : p.energy > 12) && this.spend((34 - g.save.up.beam * 1.8) * dt + p.st.regen * dt); if (!p.beam && p.energy < 2) i.latched.delete('M2');
@@ -47,12 +50,12 @@ export class Abilities {
     }
     // Pulse: alternates hands and flies to the exact point under the crosshair
     if (i.down('M0') && !p.beam && !busy && this.fireT <= 0 && this.spend(2.2)) {
-      this.fireT = this.overdrive > 0 ? 0.085 : 0.13; this.hand ^= 1; p.aimHold[this.hand] = 0.45;
+      this.fireT = this.overdrive > 0 ? 0.085 : 0.13; this.hand ^= 1; const heavy = g.skills.on('pierce') && (this.shotN = (this.shotN ?? 0) + 1) % 6 === 0; p.aimHold[this.hand] = 0.45;
       p.suit[this.hand ? 'palmR' : 'palmL'].getWorldPosition(v); v.lerp(p.pos, 0.15);
       if (p.target) this.lead(p.target, v, 190, w); else w.copy(p.aim); w.sub(v).normalize();
-      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse'), life: 1.6, color, size: 0.13, len: 1.7 }); g.fx.light(q.copy(v).addScaledVector(p.aimDir, 1.6), color, 22); g.fx.flash(v, p.fp ? 0.2 : 0.34, color, 0.09); snd.play('pulse'); g.goals.bump('shots');
+      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse') * (heavy ? 4 : 1), life: 1.6, color: heavy ? 0xffffff : color, size: heavy ? 0.24 : 0.13, len: heavy ? 2.4 : 1.7 }); g.fx.light(q.copy(v).addScaledVector(p.aimDir, 1.6), color, 22); g.fx.flash(v, p.fp ? 0.2 : 0.34, color, 0.09); snd.play('pulse'); g.goals.bump('shots');
     }
-    if (i.hit('KeyQ')) { if (this.cd.missiles > 0) this.deny(); else if (this.spend(18)) { this.cd.missiles = 6; this.queue = 5 + g.save.up.missiles; this.qT = 0; } else this.deny('Not enough energy'); }
+    if (i.hit('KeyQ')) { if (this.cd.missiles > 0) this.deny(); else if (this.spend(18)) { this.cd.missiles = 6; this.queue = 5 + g.save.up.missiles + (g.skills.on('volley') ? 2 : 0); this.qT = 0; } else this.deny('Not enough energy'); }
     if (this.queue > 0 && (this.qT -= dt) <= 0) {
       this.qT = 0.07; this.queue--; const s = this.queue % 2 ? 1 : -1, t = g.enemies.pickTarget(p, this.queue);
       v.set(Math.cos(p.yaw) * s * 0.35, 0.65, -Math.sin(p.yaw) * s * 0.35); w.copy(v).setY(0).multiplyScalar(26).addScaledVector(p.aimDir, 16); w.y += 15 + rand(8); v.add(p.pos);
@@ -62,13 +65,13 @@ export class Abilities {
     if (i.hit('KeyE')) {
       if (this.cd.slam > 0 || p.slam) this.deny(); else if (this.spend(20)) { if (p.mode === 'ground' || p.altitude < 2) { p.landT = 0.4; p.landHard = 1; this.power = 1; this.slamHit(); } else { p.slam = true; p.mode = 'air'; this.power = Math.min(2.2, 1 + p.altitude / 60); snd.play('ignite'); } } else this.deny('Not enough energy');
     }
-    // Strike: lock on and lunge
-    if (i.hit('KeyV')) {
+    // Strike: punch what is close, or lock on to something further off and lunge
+    if (i.hit('KeyV') && !p.dash && !this.melee.tap(!!g.enemies.strikeTarget(p, 26))) {
       if (this.cd.strike > 0) this.deny(); else if (this.spend(8)) { this.cd.strike = 2.2; const t = g.enemies.strikeTarget(p, 26); if (t) { p.dash = { e: t, t: 0.8 }; p.evade = null; p.slam = false; if (p.mode === 'ground') p.mode = 'air'; p.grounded = false; p.cut = false; snd.play('ignite'); } else { p.strikeT = 1; snd.play('punch', 0.4); } } else this.deny('Not enough energy');
     }
     // Aegis: blocks everything for three seconds; raised at the last moment it sends shots back
-    if (i.hit('KeyT')) { if (this.cd.shield > 0) this.deny(); else if (this.spend(20)) { this.cd.shield = 8; this.shield = 3; this.parry = 0.45; snd.play('shield'); g.fx.ring(p.pos, 3, color); g.goals.bump('shield'); } else this.deny('Not enough energy'); }
-    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = 9; snd.play('power'); g.voice.say('over', true); g.input.rumble(0.8, 260); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
+    if (i.hit('KeyT')) { if (this.cd.shield > 0) this.deny(); else if (this.spend(20)) { this.cd.shield = 8; this.shield = g.skills.on('mirror') ? 4.5 : 3; this.parry = g.skills.on('mirror') ? 4.5 : 0.45; snd.play('shield'); g.fx.ring(p.pos, 3, color); g.goals.bump('shield'); } else this.deny('Not enough energy'); }
+    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = g.skills.on('surge') ? 14 : 9; snd.play('power'); g.voice.say('over', true); g.input.rumble(0.8, 260); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
     let n = 0; for (const id in POWERS) if (i.hit('Digit' + ++n)) this.power_(id);
   }
   power_(id) {
@@ -119,7 +122,7 @@ export class Abilities {
   land(e, d) {
     const p = this.g.player; p.strikeT = 1; if (e.dead || d > e.radius + 5) return;
     v.copy(e.center).lerp(p.pos, 0.4); this.hit(e, 95 * this.mult('pulse'), v, 'strike'); this.g.fx.ring(v, 4, p.suit.glowHex, p.aimDir); this.g.fx.sparks(v, 40, p.suit.glowHex, 16, 0.22); this.g.sound.play('punch'); p.shake = Math.max(p.shake, 0.55); this.g.slow(0.07); p.invuln = 0.4;
-    v.copy(p.pos).sub(e.center).setY(0).normalize(); p.vel.addScaledVector(v, 9); p.vel.y = 6; this.g.enemies.shove(e, v, -14);
+    v.copy(p.pos).sub(e.center).setY(0).normalize(); p.vel.addScaledVector(v, 2); p.vel.y = 1; p.mode = 'hover'; this.melee.e = e; this.melee.n = 1; this.melee.open = 0.9; this.g.enemies.shove(e, v, e.solid ? -8 : -5);
   }
   slamHit() {
     const { g } = this, p = g.player, R = 13 * Math.sqrt(this.power); this.cd.slam = 6;
@@ -127,9 +130,10 @@ export class Abilities {
     for (const e of g.enemies.within(v, R)) { w.copy(e.center).sub(v).setY(0).normalize(); g.enemies.shove(e, w, 16); }
     g.fx.ring(v, R, p.suit.glowHex, undefined, 0.6); g.fx.ring(v, R * 0.6, 0xffffff, undefined, 0.35); g.fx.dust(p.pos, 50); g.fx.scorch(v, R * 0.75, p.suit.glowHex); g.fx.flash(v, R * 0.32, p.suit.glowHex, 0.3); g.fx.sparks(v, 50, p.suit.glowHex, 17, 0.2); g.fx.light(p.pos, p.suit.glowHex, 1800);
     g.world.blast(v, R * 1.1, 11); g.sound.play('slam'); p.shake = Math.max(p.shake, 0.75); g.input.rumble(1, 300); p.dip.kick(-3); p.vel.set(0, 0, 0);
+    if (g.skills.on('quake') && this.power > 1) { const at = v.clone(), k = this.power, W = g.world; setTimeout(() => { if (g.world !== W || g.state !== 'play') return; g.fx.ring(at, R * 1.6, p.suit.glowHex, undefined, 0.7); g.fx.dust(at, 60); g.sound.play('slam', 0.8, at); g.world.blast(at, R * 1.5, 9); for (const e of g.enemies.within(at, R * 1.5)) this.hit(e, 80 * k * this.mult('pulse'), e.center, 'slam'); }, 420); }
   }
   render() {
-    const { g } = this, p = g.player; if (p.beam && this.beamEnd) { p.suit.core.getWorldPosition(v); g.fx.setBeam(v, this.beamEnd, p.suit.glowHex, this.overdrive > 0 ? 1.6 : 1); } else g.fx.beam.visible = false;
+    const { g } = this, p = g.player; this.melee.render(); if (p.beam && this.beamEnd) { p.suit.core.getWorldPosition(v); g.fx.setBeam(v, this.beamEnd, p.suit.glowHex, this.overdrive > 0 ? 1.6 : 1); } else g.fx.beam.visible = false;
     g.fx.powers(this, p);
   }
 }

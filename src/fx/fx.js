@@ -4,6 +4,8 @@ import { rand, ease } from '../core/util.js';
 import { NOISE } from '../world/shaders.js';
 import { boomMaterial, sheet } from './sheets.js';
 import { Trails, Line, laneMaterial, chaseFX } from './chase.js';
+import { Debris } from './debris.js';
+import { shimmer } from './haze.js';
 import { PowerFX, boltMaterial, boltGeometry, zoneMaterial } from './powers.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), v = new THREE.Vector3(), w = new THREE.Vector3(), C = new THREE.Color();
@@ -54,7 +56,7 @@ function streaks() { const n = 170, p = new Float32Array(n * 6), e = new Float32
 
 export class FX {
   constructor(scene, physics) {
-    this.scene = scene; this.scale = 1; this.physics = physics;
+    this.scene = scene; this.scale = 1; this.physics = physics; this.debris = new Debris(scene, physics);
     this.hot = new Particles(scene, 5000, true); this.smoke = new Particles(scene, 1200, false); this.hot.floor = this.smoke.floor = (x, z) => physics.height(x, z);
     this.rings = this.pool(12, () => new THREE.RingGeometry(0.82, 1, 56)); this.balls = this.pool(16, () => new THREE.PlaneGeometry(2, 2), boomMaterial); this.balls.forEach((o) => (o.m.frustumCulled = false)); this.bolts = this.pool(16, boltGeometry, boltMaterial); this.bolts.forEach((o) => (o.m.frustumCulled = false)); this.zones = this.pool(8, () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), zoneMaterial); this.lanes = this.pool(5, () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.translate(0, 0, 0.5); return g; }, laneMaterial); this.trails = new Trails(scene); this.aimLine = new Line(scene); this.chain = new Line(scene); this.sunC = new THREE.Color(1, 1, 1); this.px = new PowerFX(scene); this.flashes = this.pool(16, () => new THREE.PlaneGeometry(2, 2), flashMaterial);
     this.marks = this.pool(20, () => new THREE.PlaneGeometry(2, 2), markMaterial); this.marks.forEach((o) => (o.m.renderOrder = 4)); this.streaks = streaks(); scene.add(this.streaks);
@@ -90,13 +92,16 @@ export class FX {
     C.set(color); n = Math.ceil(n * this.scale);
     for (let i = 0; i < n; i++) { v.randomDirection().multiplyScalar(rand(0.2, 1) * speed); this.hot.emit(p, v.x, v.y + speed * 0.25, v.z, C.r, C.g, C.b, rand(0.25, 0.7), size * rand(0.6, 1.5), -14); }
   }
+  /** One puff of a burning thing: flame, a spark and dark smoke. */
+  fireAt(p, k = 1) { this.hot.emit(p, rand(-0.5, 0.5), rand(1.4, 3.4), rand(-0.5, 0.5), 1, 0.36, 0.08, rand(0.35, 0.7), rand(0.5, 1.1) * k, 1.5); if (Math.random() < 0.5) this.smoke.emit(p, rand(-0.6, 0.6), rand(2.5, 4.5), rand(-0.6, 0.6), 0.05, 0.048, 0.045, rand(1.6, 3), rand(1, 2) * k, 1.4); if (Math.random() < 0.12) this.hot.emit(p, rand(-2, 2), rand(3, 7), rand(-2, 2), 1, 0.5, 0.15, rand(0.6, 1.2), 0.09, -3); }
   dust(p, n, color = 0x8d8578) {
     C.set(color); n = Math.ceil(n * this.scale); w.copy(p); w.y = Math.max(this.physics.height(p.x, p.z) + 0.2, p.y - 0.8); if (color === 0x8d8578 && this.dustC) C.set(this.dustC);
     for (let i = 0; i < n; i++) { const a = rand(6.283), s = rand(2, 9); this.smoke.emit(w, Math.cos(a) * s, rand(0.5, 2.5), Math.sin(a) * s, C.r, C.g, C.b, rand(0.6, 1.5), rand(0.8, 2.2), 0.5); }
   }
   explode(p, r, color = 0xff9a40) {
-    this.boom(p, r * 1.5, color, 1.25 + r * 0.05, r > 6 ? 2 : r > 4 ? 0 : 1); if (r > 3) { v.randomDirection().multiplyScalar(r * 0.45).add(p); v.y += r * 0.2; this.boom(v, r * 1.05, color, 1.5, 1); } this.flash(p, r * 1.5, color, 0.16); this.scorch(p, r * 0.85); this.ring(p, r * 1.25, color, UP, 0.42); this.light(p, color, 260 * r);
+    this.boom(p, r * 1.5, color, 1.25 + r * 0.05, r > 6 ? 2 : r > 4 ? 0 : 1); if (r > 3) { v.randomDirection().multiplyScalar(r * 0.45).add(p); v.y += r * 0.2; this.boom(v, r * 1.05, color, 1.5, 1); } this.flash(p, r * 1.5, color, 0.16); this.scorch(p, r * 0.85); this.ring(p, r * 1.25, color, UP, 0.42); this.light(p, color, 260 * r); shimmer.add(p, r * 4.5, 'ring', 0.4 + r * 0.02); if (r > 2.4) shimmer.add(p, r * 1.3, 'heat', 2.6);
     this.sparks(p, 16 + r * 5, color, 6 + r * 2.4, 0.2 + r * 0.05); C.set(0x3b3734); const n = Math.ceil((1 + r * 0.4) * this.scale);
+    if (r > 3.5) { const e = Math.ceil(r * 1.5 * this.scale); for (let i = 0; i < e; i++) { v.randomDirection().multiplyScalar(r * 0.4); w.copy(p).add(v); this.fireAt(w, r * 0.22); } } // a slower, dirtier fire is left behind when the flash is gone
     for (let i = 0; i < n; i++) { v.randomDirection().multiplyScalar(rand(1, r * 1.3)); this.smoke.emit(p, v.x, v.y + 2, v.z, C.r, C.g, C.b, rand(0.8, 1.8), rand(0.5, 1) * r * 0.7, 1.2); }
   }
   setBeam(a, b, color, k = 1) { const m = this.beam; m.visible = true; m.position.copy(a); const l = a.distanceTo(b); m.quaternion.setFromUnitVectors(Z, v.copy(b).sub(a).normalize()); const r = 0.42 * k * rand(0.92, 1.08); m.scale.set(r, r, l); m.material.uniforms.c.value.set(color); m.material.uniforms.len.value = l; }
@@ -114,7 +119,7 @@ export class FX {
         w.addScaledVector(player.vel, -k); if (boost) { this.hot.emit(w, rand(-1, 1), rand(-1, 1), rand(-1, 1), C.r * 0.13, C.g * 0.13, C.b * 0.13, rand(0.25, 0.6), 0.62, 0); if (i % 14 === 0) this.smoke.emit(w, rand(-1, 1), rand(-1, 1), rand(-1, 1), 0.8, 0.84, 0.9, rand(0.6, 1.1), 0.5, 0); } else this.hot.emit(w, rand(-1, 1), -9, rand(-1, 1), C.r * 0.5, C.g * 0.5, C.b * 0.5, 0.25, 0.2, 0); }
     }
     this.hot.flush(dt); this.smoke.flush(dt);
-    this.dt = dt; for (const pool of [this.balls, this.flashes, this.marks, this.bolts, this.zones, this.lanes]) for (const o of pool) {
+    this.debris.step(Math.min(dt, 0.05)); this.debris.render(dt); this.dt = dt; for (const pool of [this.balls, this.flashes, this.marks, this.bolts, this.zones, this.lanes]) for (const o of pool) {
       if (!o.m.visible) continue; o.t += dt; const k = o.t / o.d; if (k >= 1) { o.m.visible = false; o.t = o.d = 1; continue; }
       const u = o.m.material.uniforms; u.k.value = k; u.c.value.copy(o.c); o.m.scale.setScalar(o.r * (pool === this.balls ? 0.9 + 0.2 * k : pool === this.flashes ? 0.7 + 0.5 * k : 1)); if (pool === this.flashes) o.m.quaternion.copy(camera.quaternion); if (o.lw) o.m.scale.set(o.lw[0], 1, o.lw[1]);
     }
