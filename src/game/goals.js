@@ -64,7 +64,7 @@ export class Goals {
     this.shards.forEach((s, i) => { if (s.got || s.p.distanceTo(p.pos) > 3.6) return; s.got = true; sv.shards[g.world.id].push(i); const pay = Math.round(60 * th); sv.credits += pay; this.bump('shards'); store(sv); p.energy = p.st.energy; g.sound.play('shard'); g.fx.sparks(s.p, 40, g.world.def.portal, 12, 0.22); g.fx.ring(s.p, 4, g.world.def.portal); g.hud.banner('Rift shard', `${sv.shards[g.world.id].length} of 10 in ${g.world.def.name}`, pay); g.hud.cash(); });
     const R = this.run, i = R ? R.i : 0, ring = this.rings[i], n = this.ringN[i], a = V.copy(p.prev).sub(ring).dot(n), b = S.copy(p.pos).sub(ring).dot(n);
     if ((a <= 0) !== (b <= 0) && Math.hypot(...S.addScaledVector(n, -b).toArray()) < 7.4) {
-      if (!R) { if (g.director.state === 'calm') { this.run = { i: 1, t: 0 }; g.sound.play('ring'); g.hud.say('Sky run', `Gold ${this.par[0].toFixed(1)} s`); } } else { R.i++; g.sound.play('ring', 1, null, 1 + R.i * 0.05); p.energy = Math.min(p.st.energy, p.energy + 20); }
+      if (!R) { if (g.director.state === 'calm' && !g.events.active) { this.run = { i: 1, t: 0 }; g.sound.play('ring'); g.hud.say('Sky run', `Gold ${this.par[0].toFixed(1)} s`); } } else { R.i++; g.sound.play('ring', 1, null, 1 + R.i * 0.05); p.energy = Math.min(p.st.energy, p.energy + 20); }
       g.fx.ring(ring, 11, g.world.def.portal, n, 0.5); if (this.run && this.run.i >= this.rings.length) this.endRun(true); this.paint();
     }
     if (this.run) { this.run.t += dt; if (this.run.t > this.par[2] * 1.7) this.endRun(false); }

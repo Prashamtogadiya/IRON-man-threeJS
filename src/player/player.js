@@ -13,7 +13,7 @@ export class Player {
   constructor(game) {
     this.g = game; this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.rpos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.suit = new Suit(game.save.skin); game.scene.add(this.suit.root);
-    this.suit.onStep = (r) => { game.sound.play('step', 0.5 + r * 0.5); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
+    this.suit.onStep = (r) => { game.sound.play('step', 0.85 + r * 0.65); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
     this.camDist = 5; this.camPos = new THREE.Vector3(); this.shake = 0; this.fov = 62; this.lag = new THREE.Vector3(); this.roll = 0; this.side = 0.6;
     this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;

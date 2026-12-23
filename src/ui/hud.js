@@ -66,13 +66,13 @@ export class Hud {
     const d = g.director, foes = d.foes.filter((e) => !e.dead), tag = $('tag'); let t = d.marker, name = 'Rift';
     if (G.run) { t = G.rings[G.run.i]; name = `Ring ${G.run.i + 1} of ${G.rings.length}`; }
     else if (foes.length) { const e = foes.reduce((a, b) => (a.center.distanceToSquared(p.pos) < b.center.distanceToSquared(p.pos) ? a : b)); t = v.copy(e.center).setY(e.pos.y + e.height + 1).clone(); name = e.name + (foes.length > 1 ? ` (${foes.length})` : ''); }
-    const ev = g.events.marker; if (ev) { t = ev.p; name = ev.name; }
+    const ev = g.events.marker, foe = name; if (ev) { t = ev.p; name = ev.name; }
     tag.style.display = t ? 'block' : 'none'; let off = false;
     if (t) {
       const q = this.project(t, cam); let { x, y } = q; if (q.behind) { x = -x; y = -Math.abs(y) - 0.5; } const m = Math.max(Math.abs(x) / 0.82, Math.abs(y) / 0.62); if (m > 1 || q.behind) { off = true; x /= Math.max(m, 0.01); y /= Math.max(m, 0.01); }
       tag.style.transform = `translate(${((x + 1) * W) / 2}px,${((1 - y) * H) / 2}px) translate(-50%,-100%)`; if (off) tag.style.setProperty('--r', `${Math.atan2(x * W, y * H)}rad`); cls(tag, 'off', off); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`);
     }
-    $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? foes.find((e) => e.boss).name : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : name)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
+    $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? foes.find((e) => e.boss).name : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : foe)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
     this.warnings(cam); this.goalsPanel(G);
     const lite = g.quality.name === 'low' ? 2 : 1; ++this.tick; if (this.tick % (2 * lite) === 0) this.compass(p, foes, d, G); if (this.tick % (3 * lite) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
   }

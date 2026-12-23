@@ -32,7 +32,7 @@ class Game {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 2600); this.scene.add(this.camera);
     this.quality = new Quality(canvas); await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
-    await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); document.documentElement.style.setProperty('--hud', this.save.opt.hud); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)])));
+    await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); this.sizeUi(); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)])));
     this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.scale = this.quality.tier.particles; this.shots = new Shots(this); this.enemies = new Enemies(this); this.director = new Director(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
     this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title');
     this.input.onLockLost = () => { if (this.state === 'play') this.menuPage('pause'); else if (this.state === 'photo') this.photo_.close(); };
@@ -43,7 +43,7 @@ class Game {
       if (c === 'Escape' && this.state !== 'play' && this.menu.page && this.state !== 'warp') { if (this.state !== 'title') this.play(); else if (this.menu.page !== 'title') this.menuPage('title'); return true; } else if (this.state !== 'title' && ((c === 'KeyB' && this.menu.page === 'shop') || (c === 'KeyM' && this.menu.page === 'verse'))) { this.play(); return true; }
       return false;
     };
-    addEventListener('resize', () => this.quality.resize());
+    addEventListener('resize', () => { this.quality.resize(); this.sizeUi(); });
     this.quality.renderer.domElement.addEventListener('click', () => { if ((this.state === 'play' || this.state === 'photo') && !this.input.locked) this.input.lock(); });
     this.quality.renderer.setAnimationLoop((t) => this.frame(t));
   }
@@ -57,6 +57,8 @@ class Game {
   async setQuality() { this.quality.apply(this.save.opt.quality, this.scene, this.camera); await loadAssets(!this.quality.tier.detail); this.fx.scale = this.quality.tier.particles; this.player.suit.setDetail(this.quality.tier.detail); const p = this.player.pos.clone(); this.load(this.world.id); this.player.pos.set(p.x, Math.max(p.y, this.physics.height(p.x, p.z) + 1), p.z); this.player.prev.copy(this.player.pos); this.player.char.teleport(this.player.pos); }
   play() { if (this.view) { this.player.yaw = this.view[0]; this.player.pitch = this.view[1]; this.view = null; } else if (this.state === 'title') { this.player.yaw = 0; this.player.pitch = -0.05; this.player.facing = Math.PI; }
     if (this.state === 'title' || this.showcase) this.blendFrom(1.1); this.sound.start(); if (!this.greeted) { this.greeted = true; setTimeout(() => this.voice.say('boot'), 900); } this.state = 'play'; this.menu.hide(); this.hud.root.hidden = false; this.input.clear(); this.input.active = true; this.last = performance.now(); this.acc = 0; this.input.lock(); }
+  /** Text and panels keep the same share of the screen on any monitor. */
+  sizeUi() { const k = Math.min(1.9, Math.max(0.72, Math.min(innerHeight / 740, innerWidth / 1240))), s = document.documentElement.style; s.setProperty('--ui', k.toFixed(3)); s.setProperty('--hud', (k * this.save.opt.hud).toFixed(3)); }
   /** Glide the camera from where it is now to where it should be, over t seconds. */
   blendFrom(t) { const B = this.blend ??= { p: new THREE.Vector3(), q: new THREE.Quaternion(), t: 0 }; B.p.copy(this.camera.position); B.q.copy(this.camera.quaternion); B.t = B.d = t; }
   /** The suit stands in view behind the title and the workshop. */
