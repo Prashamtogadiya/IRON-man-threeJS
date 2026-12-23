@@ -1,0 +1,149 @@
+// All gameplay tuning lives here. Units: metres, seconds.
+export const STEP = 1 / 60;
+
+export const CITY = { N: 12, PITCH: 86, ROAD: 22, get HALF() { return (this.N * this.PITCH) / 2; }, LIMIT: 800, CEILING: 420 };
+
+export const PLAYER = {
+  radius: 0.42, halfHeight: 0.52, // capsule: 1.88 m tall
+  run: 7, sprint: 13, groundAccel: 12, groundFriction: 14, airAccel: 3,
+  gravity: 30, jump: 14, jumpCut: 0.45, coyote: 0.12, buffer: 0.13, maxFall: 75,
+  hover: 17, hoverAccel: 4.5, climb: 15,
+  boost: 62, boostAccel: 2.4, boostTurn: 5.2,
+};
+
+/** dmg is measured against a 10,000 hull. HURT scales every monster at once: 2 is brutal, 0.5 is gentle. */
+export const HURT = 1;
+export const ENEMY = {
+  skitter: { name: 'Skitter', hp: 70, dmg: 90, reward: 70, speed: 11 },
+  stinger: { name: 'Stinger', hp: 60, dmg: 130, reward: 65, speed: 21 },
+  harrower: { name: 'Harrower', hp: 560, dmg: 260, reward: 460, speed: 9.5 },
+  warden: { name: 'Warden', hp: 380, dmg: 240, reward: 420, speed: 16 },
+  gorehorn: { name: 'Gorehorn', hp: 820, dmg: 380, reward: 460, speed: 8 },
+  siege: { name: 'Siegeback', hp: 1000, dmg: 380, reward: 560, speed: 3.6 },
+  drake: { name: 'Rift Drake', hp: 620, dmg: 190, reward: 420, speed: 27 },
+  brute: { name: 'Stone Brute', hp: 1000, dmg: 330, reward: 480, speed: 6.5 },
+  wraith: { name: 'Rift Wraith', hp: 420, dmg: 150, reward: 460, speed: 15 },
+  titan: { name: 'Worldbreaker', hp: 4200, dmg: 560, reward: 2200, speed: 5.5 },
+  leviathan: { name: 'Sky Leviathan', hp: 4600, dmg: 560, reward: 2600, speed: 34 },
+};
+/** What comes out of a rift: [name, how to beat it, [[species, count], ...], seconds for the speed bonus, rift size]. small packs grow with your wins. */
+export const SQUADS = {
+  skitter: ['Skitter pack', 'They crouch before they pounce', [['skitter', 5]], 30, 4],
+  swarm: ['Stinger swarm', 'They dive after you. Pull them into a wall', [['stinger', 6]], 40, 5],
+  siege: ['Siege line', 'Its hunters chase you. Turn hard around a building to shake them', [['siege', 1], ['skitter', 3]], 60, 8],
+  battery: ['Hunter battery', 'Two Siegebacks. Keep moving and use the corners', [['siege', 2]], 80, 9],
+  rams: ['Gorehorn pair', 'Stand in front of a wall, then dodge the charge', [['gorehorn', 2]], 60, 7],
+  hunt: ['Hunting party', 'Rams on the ground, stingers above', [['gorehorn', 1], ['stinger', 4]], 60, 7],
+  stalk: ['Harrower pair', 'Dodge the harpoon, or cut the chain on a corner', [['harrower', 2]], 60, 7],
+  snare: ['Snare team', 'One holds you still while the other fires', [['harrower', 1], ['siege', 1]], 75, 8],
+  guard: ['Warded brute', 'Break the floating Warden first. It shields the rest', [['brute', 1], ['warden', 1], ['skitter', 2]], 70, 8],
+  choir: ['Warded swarm', 'Break the floating Warden first', [['warden', 1], ['stinger', 5]], 60, 7],
+  wing: ['Drake wing', 'The drake chases too. Corners stun it', [['drake', 1], ['stinger', 3]], 60, 7],
+  haunt: ['Haunting', 'Dodge the fan of shots, watch for the harpoon', [['wraith', 1], ['harrower', 1]], 65, 7],
+  drake: ['Rift Drake', 'When it dives, lead it into a building', [['drake', 1]], 40, 6],
+  brute: ['Stone Brute', 'Shoot its boulders out of the air', [['brute', 1]], 45, 7],
+  wraith: ['Rift Wraith', 'It blinks away when hurt. Dodge the fan of shots', [['wraith', 1]], 45, 6],
+  titan: ['Worldbreaker', 'Boss. Its head is the weak point', [['titan', 1]], 120, 15],
+  leviathan: ['Sky Leviathan', 'Boss. Make it ram a building, then hit the glowing parts', [['leviathan', 1]], 130, 14],
+};
+
+/** Every world bends the monsters' weapons its own way. glow is filled in from the monster palette. */
+export const TRAITS = {
+  prime: { id: 'none', name: 'Rift-born', tip: 'Hunters turn wider than you. Cut a corner and they hit the wall', glow: 0xb45cff },
+  neon: { id: 'volt', name: 'Voltaic', tip: 'Blasts drain your energy', glow: 0x39f0d8 },
+  cinder: { id: 'burn', name: 'Molten', tip: 'Blasts leave burning ground', glow: 0xff5a14 },
+  cryon: { id: 'frost', name: 'Frozen', tip: 'Blasts slow your suit for a moment', glow: 0x5ad0ff },
+  dune: { id: 'sand', name: 'Sandborn', tip: 'Hunters fly faster but turn even wider', glow: 0xffb02e },
+  xanthe: { id: 'void', name: 'Voidborn', tip: 'Hunters split in two when they get close', glow: 0xff4fc8 },
+};
+/** Suit health: starting hull, hull per armor level, seconds without damage before healing, share of full hull healed per second. */
+export const HULL = { base: 10000, perLevel: 2500, healDelay: 2, healRate: 0.2 };
+export const UPGRADES = {
+  pulse: { name: 'Pulse emitters', desc: '+20% pulse and strike damage', base: 350, max: 8 },
+  beam: { name: 'Nova core', desc: '+20% beam damage, lower drain', base: 450, max: 8 },
+  missiles: { name: 'Missile rack', desc: '+1 missile, +10% damage', base: 500, max: 6 },
+  reactor: { name: 'Reactor', desc: '+15 energy, faster recharge', base: 400, max: 8 },
+  armor: { name: 'Armor plating', desc: '+2,500 hull', base: 400, max: 8 },
+  thrusters: { name: 'Thrusters', desc: '+7% flight speed', base: 300, max: 6 },
+  lab: { name: 'Power lab', desc: '+15% power damage, 5% shorter cooldowns', base: 500, max: 8 },
+};
+/** Bought once in the Workshop, used with the number keys. */
+export const POWERS = {
+  arc: { name: 'Arc storm', desc: 'Lightning jumps between up to seven monsters and stuns them.', cost: 0, cd: 9, energy: 25 },
+  sing: { name: 'Singularity', desc: 'A gravity well drags monsters together, swallows their shots, then bursts.', cost: 900, cd: 16, energy: 30 },
+  drones: { name: 'Wing drones', desc: 'Two drones fight beside you for 16 seconds.', cost: 1400, cd: 30, energy: 25 },
+  fracture: { name: 'Time fracture', desc: 'Slows monsters and their shots for five seconds. You keep full speed.', cost: 2000, cd: 28, energy: 30 },
+  orbit: { name: 'Orbital lance', desc: 'Calls a column of light down on the target. Made for bosses.', cost: 3000, cd: 40, energy: 40 },
+};
+export const upgradeCost = (k, lvl) => Math.round((UPGRADES[k].base * 1.55 ** lvl) / 10) * 10;
+
+// [primary, secondary, dark, glow]
+export const SKINS = {
+  crimson: { name: 'Crimson', cost: 0, c: [0x9c1016, 0xd9a13a, 0x23262b, 0x8fe9ff] },
+  arctic: { name: 'Arctic', cost: 900, c: [0xd7dde2, 0x2f6fb5, 0x20262e, 0x7fd0ff] },
+  nightjar: { name: 'Nightjar', cost: 1500, c: [0x16181d, 0x7a1fd1, 0x0c0d10, 0xd08bff] },
+  cobalt: { name: 'Cobalt', cost: 1200, c: [0x123a8c, 0xdfe6ee, 0x14181f, 0x9fe0ff] },
+  onyx: { name: 'Onyx gold', cost: 4000, c: [0x101114, 0xe0a92e, 0x08090b, 0xffd98a] },
+  verdigris: { name: 'Verdigris', cost: 2500, c: [0x1d6b5a, 0xc98d5a, 0x1c211f, 0xa8ffcf] },
+};
+
+export const WORLDS = {
+  prime: {
+    name: 'Meridian', tag: 'Home city, late afternoon', seed: 11, threat: 1, gravity: 1,
+    sky: { top: 0x2f6fc4, mid: 0x9cc4e4, bottom: 0xcbd8de, sun: 0xffe6bd, clouds: 0.55, stars: 0, tex: 'kloofendal_48d', sunU: 0.593, gain: 0.95 }, portal: 0x4fb8ff, rays: 0.35,
+    sunDir: [0.55, 0.8, 0.5], sun: 3.9, hemi: [0xd9e2ea, 0x8a7f6c, 1.75], env: 0.5,
+    fog: [0x9db7cf, 520, 2700],
+    walls: [0xb8aa96, 0x8f9aa3, 0xc9c2b4, 0x7d5f4c, 0x5d6b78, 0xa39a8c],
+    glass: 0x4a6675, exposure: 1.32, day: 0.34, shops: 0.35, grass: 1, streetTrees: 1, signs: 0.5, lit: 0.05, litColors: [0xffd9a0, 0xfff1d6], glow: 0, heights: [16, 150], density: 1,
+    ground: { road: 0x6a6864, walk: 0xa39d92, lot: 0x86837b, park: 0x567d38, wild: 0x74874a, line: 0xe9dfc0, edge: 0x000000, crack: 0x000000 },
+    flora: { kind: 'tree', colors: [0x4c7a30, 0x5f8d38, 0x7d9a3d], trunk: 0x5b4632 },
+    particles: null, bias: { siege: 4, swarm: 3, skitter: 2, wing: 3, guard: 2, rams: 2, surge: 3 }, boss: ['titan', 'leviathan'],
+  },
+  neon: {
+    name: 'Neon Umbra', tag: 'Midnight never ended here', seed: 47, threat: 1.4, gravity: 1,
+    sky: { top: 0x05060f, mid: 0x161238, bottom: 0x4a1d5e, sun: 0xb9c6ff, clouds: 0.35, stars: 1 }, portal: 0xff5fb0, rays: 0,
+    sunDir: [-0.4, 0.6, 0.5], sun: 0.9, hemi: [0x7a80c4, 0x45325a, 3.8], env: 1.7,
+    fog: [0x1f1636, 140, 950],
+    walls: [0x262a3a, 0x1d2230, 0x30283f, 0x222f3a, 0x2b2b34],
+    glass: 0x141d30, exposure: 1.75, day: 0.05, shops: 0.85, grass: 1, streetTrees: 0.6, signs: 1.6, wet: 0.95, lit: 0.24, litColors: [0x4fd8ff, 0xff5fb0, 0xffc56b, 0xb58cff], glow: 1, heights: [24, 210], density: 1,
+    ground: { road: 0x1c1d2a, walk: 0x3a3c52, lot: 0x292b3a, park: 0x1d3a3c, wild: 0x1b2230, line: 0x63e6ff, edge: 0xc23a9a, crack: 0x000000 },
+    flora: { kind: 'tree', colors: [0x1f6f74, 0x2b5f8f, 0x6a3f94], trunk: 0x2a2433 },
+    particles: { color: 0x9fb8ff, size: 0.05, fall: -11, drift: 0.6, count: 2200, streak: 1 }, bias: { swarm: 3, stalk: 4, haunt: 3, battery: 2, choir: 3, wraith: 1, surge: 3 }, boss: ['leviathan', 'titan'],
+  },
+  cinder: {
+    name: 'Cinder Reach', tag: 'The city that burned through', seed: 83, threat: 1.9, gravity: 1.12,
+    sky: { top: 0x1d0f12, mid: 0x5e2318, bottom: 0xe0672a, sun: 0xffa050, clouds: 0, stars: 0, tex: 'overcast_soil', sunU: 0.46, tint: 0xff7a45, gain: 1.1 }, portal: 0xffa040, rays: 0.28,
+    sunDir: [0.5, 0.32, -0.6], sun: 2.5, hemi: [0xc98468, 0x6a3626, 5], env: 0.6,
+    fog: [0x7a3520, 110, 900],
+    walls: [0x3d3532, 0x4b3f39, 0x2e2a2a, 0x574840],
+    glass: 0x1a1412, exposure: 1.4, day: 0.1, shops: 0, lit: 0.05, litColors: [0xff6a20, 0xffa040], glow: 0, heights: [10, 85], density: 0.72,
+    ground: { road: 0x2b2624, walk: 0x4e443e, lot: 0x3c332f, park: 0x33251f, wild: 0x3a2a24, park3: 11, wild3: 11, line: 0x5d5048, edge: 0x000000, crack: 0xff5a12 },
+    flora: { kind: 'spire', colors: [0x2a2423, 0x3b2d28, 0x1f1b1b], trunk: 0 },
+    particles: { color: 0xff8a3a, size: 0.09, fall: 1.6, drift: 2.2, count: 900, streak: 0 }, bias: { rams: 4, guard: 3, siege: 3, brute: 1, hunt: 3, battery: 2, surge: 3 }, boss: ['titan', 'leviathan'],
+  },
+  cryon: {
+    name: 'Cryon Drift', tag: 'Low gravity, deep frost', seed: 131, threat: 2.5, gravity: 0.62,
+    sky: { top: 0x24507a, mid: 0x8fb9cf, bottom: 0xe3eef2, sun: 0xffffff, clouds: 0.7, stars: 0, tex: 'kloofendal_43d', sunU: 0.6, tint: 0xdfeaff, gain: 0.95 }, portal: 0x8fe0ff, rays: 0.35,
+    sunDir: [-0.55, 0.64, -0.4], sun: 2.6, hemi: [0xdce9f2, 0xa7b5c2, 1.3], env: 0.7,
+    fog: [0xc6dae6, 120, 850],
+    walls: [0x8fa3b1, 0xa9b8c2, 0x73889a, 0xc3ced4],
+    glass: 0x3d6880, exposure: 1.1, day: 0.3, shops: 0.3, lit: 0.1, litColors: [0xa5e6ff, 0xd8f4ff], glow: 0, heights: [14, 130], density: 0.85,
+    ground: { road: 0x8fa2b0, walk: 0xdfe8ed, lot: 0xcfdbe2, park: 0xeef4f7, wild: 0xe6eef3, park3: 10, wild3: 10, line: 0xb9ccd8, edge: 0x000000, crack: 0x000000 },
+    flora: { kind: 'crystal', colors: [0x7fc7e8, 0xa8dcf0, 0x5aa5d6], trunk: 0 }, snow: 1,
+    particles: { color: 0xffffff, size: 0.08, fall: -2.2, drift: 1.6, count: 1800, streak: 0 }, bias: { stalk: 3, wing: 4, choir: 2, snare: 3, drake: 1, rams: 2, surge: 3 }, boss: ['leviathan', 'titan'],
+  },
+  dune: {
+    name: 'Sahrakan', tag: 'Dune sea at golden hour', seed: 211, threat: 1.6, gravity: 1, portal: 0xffb050, rays: 0.3,
+    sky: { top: 0x3f5a9a, mid: 0xd9a77a, bottom: 0xf2c48e, sun: 0xffb469, clouds: 0, stars: 0, tex: 'belfast_sunset', sunU: 0.635, tint: 0xffd9b8, gain: 0.85 },
+    sunDir: [0.62, 0.3, -0.78], sun: 4.8, hemi: [0xb4b0d8, 0xa07c5c, 1.7], env: 0.75, fog: [0xdba476, 160, 1500], exposure: 1.12, day: 0.3,
+    land: { type: 'sand', a: 0xd3ab7c, b: 0xbd8a5c, rock: 0xa06a48 }, walls: [0xd6a878], glass: 0x20150e, lit: 0.1, litColors: [0xffc070], glow: 0, flora: { kind: 'none', colors: [0xd9a064] }, ground: { park: 0xbf7d48, wild: 0xbf7d48 },
+    particles: { color: 0xffd9a0, size: 0.045, fall: -0.4, drift: 5, count: 900, streak: 0 }, bias: { rams: 4, hunt: 4, skitter: 2, siege: 3, swarm: 2, brute: 1, surge: 3 }, boss: ['titan', 'leviathan'],
+  },
+  xanthe: {
+    name: 'Xanthe Veil', tag: 'Floating isles under a ringed giant', seed: 307, threat: 2.1, gravity: 0.8, portal: 0xc77bff, rays: 0.25,
+    sky: { top: 0x070515, mid: 0x3a1c66, bottom: 0x6a3a8c, sun: 0xffd2b0, clouds: 0, stars: 1, nebula: [0x7a2fc0, 0x0f8f9c, 0xff6a5a] },
+    sunDir: [0.75, 0.5, 0.42], sun: 3.4, hemi: [0x8f7fe0, 0x2f7f86, 1.9], env: 1.1, fog: [0x4a2f78, 130, 1350], exposure: 1.25, day: 0.1,
+    land: { type: 'alien', a: 0x2f8f86, b: 0x4a3f8f, rock: 0x6a5488, glow: 0x35f0d0 }, walls: [0x6a5f8a], glass: 0x141d30, lit: 0.3, litColors: [0x35f0d0], glow: 1, grass: 1, flora: { kind: 'none', colors: [0x2f8f86] }, ground: { park: 0x2f9f8c, wild: 0x2f9f8c },
+    particles: { color: 0x8fffe6, size: 0.075, fall: 0.5, drift: 1.8, count: 1300, streak: 0 }, bias: { choir: 4, haunt: 4, wing: 3, snare: 3, swarm: 2, surge: 3 }, boss: ['leviathan', 'titan'],
+  },
+};

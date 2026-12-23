@@ -1,0 +1,60 @@
+import * as THREE from 'three';
+import { CITY } from '../config.js';
+import { clamp, smooth, lerp } from '../core/util.js';
+
+const h2 = (x, y, s) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 1274126177); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+export function noise(x, y, s) { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return lerp(lerp(h2(i, j, s), h2(i + 1, j, s), f), lerp(h2(i, j + 1, s), h2(i + 1, j + 1, s), f), g); }
+export const fbm = (x, y, s, o = 4) => { let a = 0.5, t = 0, n = 0; for (let i = 0; i < o; i++) { t += a * noise(x, y, s + i); n += a; a *= 0.5; x = x * 2.03 + 17; y = y * 2.03 - 9; } return t / n; };
+const ridge = (x, y, s, o = 5) => { let a = 0.5, t = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let r = 1 - Math.abs(noise(x, y, s + i) * 2 - 1); r *= r; t += a * r * w; n += a; w = clamp(r * 1.6); a *= 0.5; x = x * 2.07 + 11; y = y * 2.07 + 5; } return t / n; };
+
+/** Height in metres for each kind of land. The middle stays flat for the gate. */
+const SHAPES = {
+  city(x, z, s) { const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14); if (m <= 0) return 0; const e = smooth(m / 150), far = smooth((Math.hypot(x, z) - 860) / 520); return e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); },
+  dunes(x, z, s) {
+    const r = Math.hypot(x, z), wx = x + (fbm(x / 210, z / 210, s) - 0.5) * 170, wz = z + (fbm(x / 210 + 9, z / 210, s + 3) - 0.5) * 120;
+    const dune = (u, len) => { const p = u / len - Math.floor(u / len); return p < 0.68 ? smooth(p / 0.68) : 1 - smooth((p - 0.68) / 0.32); }; // long windward side, steep lee
+    const big = dune(wx * 0.93 + wz * 0.37, 150) * (0.35 + 0.65 * fbm(x / 260, z / 260, s + 5)) * 25, small = dune(wx * 0.75 - wz * 0.5 + 40, 47) * 4.2 * fbm(x / 90, z / 90, s + 7);
+    const far = smooth((r - 840) / 500); return smooth((r - 34) / 120) * (big + small) + far * (30 + ridge(x / 470, z / 470, s + 11) * 210);
+  },
+  cosmic(x, z, s) {
+    const r = Math.hypot(x, z), k = smooth((r - 36) / 90); let h = fbm(x / 200, z / 200, s, 5) * 62 - 26; const t = 9, q = h / t, f = q - Math.floor(q); h = lerp(h, (Math.floor(q) + smooth((f - 0.25) / 0.5)) * t, 0.62); // terraces
+    h += fbm(x / 26, z / 26, s + 4, 3) * 2.4 - 1.2; const far = smooth((r - 860) / 480); return k * Math.max(h, -5 + h * 0.08) + far * ridge(x / 340, z / 340, s + 13) * 300;
+  },
+};
+
+const CACHE = new Map();
+export class Terrain {
+  constructor(shape, seed) {
+    seed = 7; // one landform per kind of world, so revisits are instant
+    this.flatInside = shape === 'city';
+    this.cell = 5; this.n = 600; this.half = 1500; const { n, cell, half } = this, w = n + 1, hit = CACHE.get(shape); if (hit) { this.h = hit.slice(); return; }
+    const H = this.h = new Float32Array(w * w), fn = SHAPES[shape];
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) H[j * w + i] = fn(i * cell - half, j * cell - half, seed);
+    CACHE.set(shape, H.slice());
+  }
+  /** Raise or lower the land to a level around a structure. */
+  level(x, z, r, y) { const { cell, half, n } = this, w = n + 1, o = r + 16; for (let j = Math.floor((z - o + half) / cell); j <= (z + o + half) / cell; j++) for (let i = Math.floor((x - o + half) / cell); i <= (x + o + half) / cell; i++) { if (i < 0 || j < 0 || i > n || j > n) continue; const d = Math.hypot(i * cell - half - x, j * cell - half - z); const k = 1 - smooth((d - r) / 16); this.h[j * w + i] = lerp(this.h[j * w + i], y, k); } }
+  /** Exactly the drawn triangle under (x, z), so feet meet the visible surface. */
+  at(x, z) {
+    const { cell, half, n, h } = this, w = n + 1, u = clamp((x + half) / cell, 0, n - 0.001), v = clamp((z + half) / cell, 0, n - 0.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, k = j * w + i;
+    const a = h[k], d = h[k + 1], b = h[k + w], c = h[k + w + 1]; return f + g <= 1 ? a + (d - a) * f + (b - a) * g : c + (b - c) * (1 - f) + (d - c) * (1 - g);
+  }
+  normal(x, z, out) { const e = 1.5; return out.set(this.at(x - e, z) - this.at(x + e, z), 2 * e, this.at(x, z - e) - this.at(x, z + e)).normalize(); }
+  /** Same heights for the GPU, so grass roots sit on the drawn surface. */
+  texture() { const w = this.n + 1, t = new THREE.DataTexture(this.h, w, w, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }
+  build(material, group, shadow) {
+    const { n, cell, half, h } = this, w = n + 1, S = 60, nv = new THREE.Vector3(); this.chunks = [];
+    for (let cj = 0; cj < n; cj += S) for (let ci = 0; ci < n; ci += S) {
+      const mx = (ci + S / 2) * cell - half, mz = (cj + S / 2) * cell - half; let flat = true; for (let j = cj; j <= cj + S && flat; j += 1) for (let i = ci; i <= ci + S; i++) if (h[j * w + i] !== 0) { flat = false; break; }
+      const st = flat ? S : Math.hypot(mx, mz) > 1150 ? 4 : Math.hypot(mx, mz) > 1000 ? 2 : 1, m = S / st, P = [], N = [], I = [];
+      const vert = (i, j, drop) => { const y = h[j * w + i], X = (q, r) => h[clamp(r, 0, n) * w + clamp(q, 0, n)]; nv.set(X(i - 1, j) - X(i + 1, j), 2 * cell, X(i, j - 1) - X(i, j + 1)).normalize(); P.push(i * cell - half, y - drop, j * cell - half); N.push(nv.x, nv.y, nv.z); return P.length / 3 - 1; };
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) vert(ci + i * st, cj + j * st, 0);
+      const q = m + 1; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * q + i, b = a + q, c = b + 1, d = a + 1; I.push(a, b, d, b, c, d); }
+      if (!flat) { // skirts hide cracks between detail levels
+        const edge = (f) => { let p = null; for (let i = 0; i <= m; i++) { const [x, y] = f(i), t = y * q + x, u = vert(ci + x * st, cj + y * st, 14); if (p) I.push(p[0], p[1], t, p[1], u, t, p[0], t, p[1], p[1], t, u); p = [t, u]; } }; edge((i) => [i, 0]); edge((i) => [i, m]); edge((i) => [0, i]); edge((i) => [m, i]);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); g.computeBoundingSphere();
+      const o = new THREE.Mesh(g, material); o.receiveShadow = true; o.castShadow = shadow; o.renderOrder = 2; group.add(o); this.chunks.push(o);
+    }
+  }
+}

@@ -1,0 +1,116 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { STEP } from '../config.js';
+
+export const G = { WORLD: 1, PLAYER: 2, ENEMY: 4, PROP: 8, GROUND: 16 };
+const SOLID = G.WORLD | G.GROUND; // what rays, shots and the camera hit
+export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
+const DOWN = { x: 0, y: -1, z: 0 };
+const Q_ID = { x: 0, y: 0, z: 0, w: 1 };
+
+export class Physics {
+  static async init() { await RAPIER.init(); return new Physics(); }
+  constructor() { this.reset(1); }
+  reset(gravityScale) {
+    this.height = () => 0;
+    this.world?.free();
+    this.world = new RAPIER.World({ x: 0, y: -14 * gravityScale, z: 0 });
+    this.world.timestep = STEP;
+    this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+    this.probe = new RAPIER.Ball(0.28);
+  }
+  box(x, y, z, hx, hy, hz, ry = 0) {
+    return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8));
+  }
+  /** Land. Rays, shots and cars use the height field; characters read the exact height in move(). */
+  terrain(T) {
+    this.height = (x, z) => T.at(x, z); const n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays
+    if (T.flatInside) { this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, 2, half).setTranslation(0, -2, 0).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8)); }
+    const m = T.flatInside ? 180 : 360, F = T.flatInside ? H : new Float32Array((m + 1) * (m + 1));
+    for (let c = 0; c <= m; c++) for (let r = 0; r <= m; r++) F[c * (m + 1) + r] = T.at((c / m) * 2 * half - half, (r / m) * 2 * half - half) - (T.flatInside ? 0.05 : 0);
+    this.world.createCollider(RAPIER.ColliderDesc.heightfield(m, m, F, { x: 2 * half, y: 1, z: 2 * half }).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8));
+  }
+  /** Convex shape from loose points (scanned rocks, floating islands). */
+  hull(points) { const d = RAPIER.ColliderDesc.convexHull(points); return d && this.world.createCollider(d.setCollisionGroups(groups(G.WORLD, 0xffff))); }
+  cylinder(x, y, z, hh, r) {
+    return this.world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z).setCollisionGroups(groups(G.WORLD, 0xffff)));
+  }
+  /** Low round platform with a walkable sloped rim. */
+  dais(top, bottom, h) {
+    const p = []; for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); p.push(c * top, h, s * top, c * bottom, -0.2, s * bottom); }
+    return this.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(p)).setCollisionGroups(groups(G.WORLD, 0xffff)));
+  }
+  ball(x, y, z, r) {
+    return this.world.createCollider(RAPIER.ColliderDesc.ball(r).setTranslation(x, y, z).setCollisionGroups(groups(G.WORLD, 0xffff)));
+  }
+  dynamicBox(x, y, z, yaw, hx, hy, hz, mass) {
+    const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z)
+      .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setLinearDamping(0.25).setAngularDamping(0.6).setCcdEnabled(true));
+    this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setMass(mass).setFriction(0.75).setRestitution(0.1)
+      .setCollisionGroups(groups(G.PROP, SOLID | G.PLAYER | G.PROP)), b);
+    return b;
+  }
+  /** Kinematic capsule moved by a swept character controller, so it cannot tunnel at any speed. */
+  character(x, y, z, radius, halfHeight, group, filter, { pushMass = 0 } = {}) {
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z));
+    const collider = this.world.createCollider(RAPIER.ColliderDesc.capsule(halfHeight, radius).setCollisionGroups(groups(group, 0xffff)), body);
+    const kcc = this.world.createCharacterController(0.02);
+    kcc.setSlideEnabled(true);
+    kcc.setMaxSlopeClimbAngle(0.9); kcc.setMinSlopeSlideAngle(0.75);
+    if (pushMass) { kcc.setApplyImpulsesToDynamicBodies(true); kcc.setCharacterMass(pushMass); }
+    const g = groups(0xffff, filter);
+    const out = { x: 0, y: 0, z: 0 }, want = { x: 0, y: 0, z: 0 }, foot = radius + halfHeight + 0.02, sole = new RAPIER.Ball(radius - 0.01), LIFT = 0.07, SNAP = 0.35;
+    return {
+      body, collider, kcc, foot,
+      move: (pos, d, grounded) => {
+        const x0 = pos.x, y0 = pos.y, z0 = pos.z; let onGround = false, hits = 0;
+        const sweep = (x, y, z) => { want.x = x; want.y = y; want.z = z; kcc.computeColliderMovement(collider, want, undefined, g); const m = kcc.computedMovement(); pos.x += m.x; pos.y += m.y; pos.z += m.z; hits += kcc.numComputedCollisions(); };
+        // Cliffs: keep only the part of the step that runs along the slope.
+        const len = Math.hypot(d.x, d.z);
+        if (len > 1e-6 && this.height(x0 + d.x, z0 + d.z) - this.height(x0, z0) > len * 1.35) {
+          let gx = this.height(x0 + 0.6, z0) - this.height(x0 - 0.6, z0), gz = this.height(x0, z0 + 0.6) - this.height(x0, z0 - 0.6); const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl; const k = Math.max(0, d.x * gx + d.z * gz);
+          if (grounded || y0 - foot - this.height(x0, z0) < 0.5) d = { x: d.x - gx * k, y: d.y, z: d.z - gz * k };
+        }
+        if (grounded) {
+          // Walk = lift, sweep sideways, set the feet on the exact surface. Dragging a capsule
+          // along a floor it touches loses precision: it sinks and snags.
+          pos.y += LIFT; body.setTranslation(pos, true); this.world.propagateModifiedBodyPositionsToColliders();
+          sweep(d.x, 0, d.z); pos.y = y0 + LIFT;
+          const reach = halfHeight + LIFT + SNAP, h = this.world.castShape(pos, Q_ID, DOWN, sole, 0, reach, true, undefined, groups(0xffff, G.WORLD));
+          const top = Math.max(h ? pos.y - (h.time_of_impact ?? h.timeOfImpact) - radius + 0.01 : -Infinity, this.height(pos.x, pos.z)); // the land itself is exact
+          if (y0 - foot - top < SNAP) { pos.y = top + foot; onGround = true; } else pos.y = y0;
+        } else {
+          sweep(d.x, Math.max(d.y, -Math.max(0, y0 - foot - this.height(x0, z0)) - len * 1.4), d.z); onGround = kcc.computedGrounded();
+          const land = this.height(pos.x, pos.z) + foot; if (pos.y < land + 0.004) { pos.y = land; if (d.y <= 0) onGround = true; hits++; }
+        }
+        out.x = pos.x - x0; out.y = pos.y - y0; out.z = pos.z - z0;
+        body.setNextKinematicTranslation(pos);
+        return { m: out, grounded: onGround, hits };
+      },
+      teleport: (pos) => {
+        body.setTranslation(pos, true); body.setNextKinematicTranslation(pos);
+        this.world.propagateModifiedBodyPositionsToColliders();
+      },
+      remove: () => { this.world.removeCharacterController(kcc); this.world.removeRigidBody(body); },
+    };
+  }
+  /** Distance to the first solid world hit along dir (unit), or max. */
+  cast(o, d, max, filter = SOLID) {
+    this.ray.origin = o; this.ray.dir = d;
+    const h = this.world.castRay(this.ray, max, true, undefined, groups(0xffff, filter));
+    return h ? h.timeOfImpact ?? h.toi : max;
+  }
+  castNormal(o, d, max) {
+    this.ray.origin = o; this.ray.dir = d;
+    const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, groups(0xffff, SOLID));
+    return h && { t: h.timeOfImpact ?? h.toi, n: h.normal };
+  }
+  castBall(o, d, max) {
+    const h = this.world.castShape(o, Q_ID, d, this.probe, 0, max, true, undefined, groups(0xffff, SOLID));
+    return h ? h.time_of_impact ?? h.timeOfImpact ?? h.toi : max;
+  }
+  clear(a, b) { // line of sight between two points
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l = Math.hypot(dx, dy, dz) || 1;
+    return this.cast(a, { x: dx / l, y: dy / l, z: dz / l }, l) >= l - 0.01;
+  }
+  step() { this.world.step(); }
+}

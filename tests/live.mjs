@@ -1,0 +1,12 @@
+// Real-time play with real key and mouse events. usage: node tests/live.mjs <port> <world> [shot.jpg] [squad]
+import { open } from './harness.mjs';
+const [port, world, shot, squad = 'brute'] = process.argv.slice(2); const { page, errors, close } = await open(+port, [1920, 1080]); const wait = (t) => new Promise((r) => setTimeout(r, t));
+await page.evaluate((w) => { const g = __game; if (w !== g.world.id) g.load(w); g.save.wins = 1; g.player.st.hp = g.player.hp = 5000; }, world);
+await page.click('[data-do=play]'); await wait(600); const k = page.keyboard; const st = () => page.evaluate(() => { const g = __game, p = g.player; return { state: g.state, locked: g.input.locked, mode: p.mode, y: +p.altitude.toFixed(1), v: +p.vel.length().toFixed(1), yaw: +p.yaw.toFixed(2), tier: g.quality.name, scale: +g.quality.scale.toFixed(2) }; });
+console.log('start', JSON.stringify(await st()));
+await k.down('KeyW'); await wait(700); console.log('walk', JSON.stringify(await st())); await k.press('KeyF'); await wait(500); await k.down('Space'); await wait(1500); await k.up('Space'); await k.down('ShiftLeft'); await page.mouse.move(900, 500); await page.mouse.move(1000, 480, { steps: 8 }); await wait(1500); console.log('boost', JSON.stringify(await st())); await k.up('ShiftLeft'); await k.up('KeyW');
+await page.evaluate((squad) => { const g = __game; g.director.open(squad); g.director.t = 0.3; window.T = []; let l = performance.now(); const f = (t) => { T.push(t - l); l = t; requestAnimationFrame(f); }; requestAnimationFrame(f); }, squad);
+await page.mouse.down(); await k.down('KeyW'); for (let i = 0; i < 9; i++) { await wait(1000); if (i === 2) await k.press('KeyQ'); if (i === 4) await k.press('KeyE'); if (i === 6) await k.press('KeyF'); }
+if (shot) await page.screenshot({ path: shot, type: 'jpeg', quality: 80 });
+const r = await page.evaluate(() => { const a = T.slice(60).sort((x, y) => x - y); return { frames: a.length, avgFps: +(1000 * a.length / a.reduce((s, x) => s + x, 0)).toFixed(1), p50: a[a.length >> 1].toFixed(1), p95: a[Math.floor(a.length * 0.95)].toFixed(1), p99: a[Math.floor(a.length * 0.99)].toFixed(1), calls: __game.quality.renderer.info.render.calls, js: 0 }; });
+console.log('perf', world, JSON.stringify(r), JSON.stringify(await st())); await page.mouse.up(); await k.up('KeyW'); await k.press('KeyB'); await wait(300); console.log('B opens', await page.$eval('h2', (e) => e.textContent)); if (errors.length) console.log('ERRORS', [...new Set(errors)].join('\n').slice(0, 2000)); await close(); process.exit(0);

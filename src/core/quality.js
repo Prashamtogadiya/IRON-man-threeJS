@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, SMAAEffect, HueSaturationEffect, BrightnessContrastEffect } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import { clamp } from './util.js';
+import { TIERS } from '../gpu/tiers.js';
+import { SunRays, Sharpen } from './rays.js';
+const sunC = new THREE.Color();
+
+export { TIERS };
+
+/** Picks a tier from the GPU, then trims render resolution live to hold 60 fps. */
+export class Quality {
+  constructor(canvas) {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMappingExposure = 1.0;
+    r.info.autoReset = false;
+    const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+    this.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    this.integrated = /intel|uhd|iris|swiftshader|basic render|vega \d\b/i.test(this.gpu) && !/arc/i.test(this.gpu);
+    this.scale = 1; this.avg = 16.7; this.hold = 0; this.fps = 60;
+  }
+  get gpuName() { return this.gpu.replace(/^ANGLE \([^,]*, ?/, '').replace(/ ?\(?0x.*$/, '').replace(/ Direct3D.*/, '').trim(); }
+  apply(choice, scene, camera) {
+    this.name = choice === 'auto' ? (this.integrated ? 'low' : 'high') : choice;
+    const t = this.tier = TIERS[this.name];
+    this.scene = scene; this.camera = camera;
+    this.composer?.dispose(); this.composer = this.rays = null;
+    const r = this.renderer;
+    r.shadowMap.enabled = t.shadow > 0;
+    if (t.bloom) {
+      r.toneMapping = THREE.NoToneMapping;
+      const c = this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: t.msaa });
+      c.addPass(new RenderPass(scene, camera));
+      if (t.ao) { const ao = new N8AOPostPass(scene, camera, 64, 64), k = ao.configuration; k.aoRadius = 2.6; k.distanceFalloff = 1; k.intensity = 1.9; k.halfRes = true; k.depthAwareUpsampling = true; k.gammaCorrection = false; ao.setQualityMode(t.ao); c.addPass(ao); }
+      const bloom = this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.25, intensity: 0.95, levels: 6 }), lm = bloom.luminanceMaterial, read = 'texture2D(inputBuffer,vUv);';
+      // one invalid (NaN) pixel would be blurred into a black block; max() drops it before the blur
+      if (lm.fragmentShader.includes(read)) lm.fragmentShader = lm.fragmentShader.replace(read, read + 'texel=min(max(texel,vec4(0.)),vec4(2000.));'); else console.warn('bloom guard not applied');
+      c.addPass(new EffectPass(camera, this.rays = new SunRays(),
+        bloom,
+        new VignetteEffect({ darkness: 0.42, offset: 0.28 }),
+        new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: 0.09 }), new BrightnessContrastEffect({ contrast: 0.08 })));
+      c.addPass(new EffectPass(camera, new SMAAEffect())); c.addPass(new EffectPass(camera, new Sharpen()));
+    } else r.toneMapping = THREE.ACESFilmicToneMapping;
+    scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+    this.scale = this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
+    this.hold = 1.5; this.resize();
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * this.scale);
+    this.renderer.setSize(w, h, false);
+    this.composer?.setSize(w, h, false);
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+  aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.set(world.def.sky.sun), world.def.rays ?? 0); }
+  tick(ms) {
+    if (ms > 250) return; // tab switch
+    this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg;
+    this.hold -= ms / 1000;
+    if (this.hold > 0) return;
+    let s = this.scale;
+    if (this.avg > 18.6) s -= this.avg > 26 ? 0.1 : 0.05;
+    else if (this.avg < 17.0) s += 0.03;
+    s = clamp(s, this.tier.minScale, this.tier.maxScale);
+    if (Math.abs(s - this.scale) > 0.001) {
+      // A drop is applied quickly; a rise waits longer so it doesn't oscillate.
+      this.hold = s < this.scale ? 1 : 5;
+      this.scale = s; this.resize();
+    } else this.hold = 0.5;
+  }
+  render(dt) {
+    // The sharp shadow map is redrawn every other frame; its matrix and image stay a matched pair.
+    this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this.tier.shadow > 0 && (this.odd = !this.odd);
+    this.renderer.info.reset();
+    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+  }
+}

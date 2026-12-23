@@ -1,0 +1,69 @@
+import * as THREE from 'three';
+import { farPatch } from '../world/sunshadow.js';
+// Scanned CC0 materials (Poly Haven), packed as <layer>_c.jpg (colour x AO) and <layer>_n.jpg (normal xy, roughness).
+export const MAT = { asphalt: 0, paving: 1, concrete: 2, brick: 3, plaster: 4, stone: 5, metal: 6, grass: 7, sand: 8, rock: 9, snow: 10, burnt: 11 };
+const LAYERS = 12, base = import.meta.env.BASE_URL + 'assets/';
+export const tex = { uMatC: { value: null }, uMatN: { value: null }, uMatM: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0.2, 0.2, 0.2)) } }; // shared uniforms
+export const rocks = [], pebbles = []; // full scans, and light versions for small stones
+const skies = new Map();
+
+const lin = (x) => (x < 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i / 255));
+async function pack(suffix, size, srgb) {
+  const out = new Uint8Array(size * size * 4 * LAYERS), c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
+  const imgs = await Promise.all(Array.from({ length: LAYERS }, async (_, i) => createImageBitmap(await (await fetch(`${base}mat/${i}_${suffix}.jpg`)).blob(), { colorSpaceConversion: 'none' })));
+  imgs.forEach((im, i) => { g.drawImage(im, 0, 0, size, size); out.set(g.getImageData(0, 0, size, size).data, i * size * size * 4); im.close(); });
+  if (srgb) for (let i = 0; i < LAYERS; i++) { const a = [0, 0, 0], o = i * size * size * 4; let c2 = 0; for (let k = 0; k < size * size; k += 7, c2++) for (let j = 0; j < 3; j++) a[j] += LIN[out[o + k * 4 + j]]; tex.uMatM.value[i].set(a[0] / c2, a[1] / c2, a[2] / c2); }
+  const t = new THREE.DataArrayTexture(out, size, size, LAYERS); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = size > 512 ? 8 : 2;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
+}
+/** Merge vertices that share a grid cell: a quick, watertight simplification. */
+function cluster(g, n) {
+  const p = g.attributes.position, id = g.index, cell = new Map(), of = [], P = [], cnt = []; for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((x) => Math.round(x * n * 0.5)).join(); let c = cell.get(k); if (c === undefined) { c = cnt.length; cell.set(k, c); cnt.push(0); P.push(0, 0, 0); } of.push(c); cnt[c]++; P[c * 3] += p.getX(i); P[c * 3 + 1] += p.getY(i); P[c * 3 + 2] += p.getZ(i); }
+  cnt.forEach((c, i) => { P[i * 3] /= c; P[i * 3 + 1] /= c; P[i * 3 + 2] /= c; }); const I = []; for (let i = 0; i < id.count; i += 3) { const a = of[id.getX(i)], b = of[id.getX(i + 1)], c = of[id.getX(i + 2)]; if (a !== b && b !== c && a !== c) I.push(a, b, c); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); return o;
+}
+async function rock(i) {
+  const b = await (await fetch(`${base}rock/${i}.bin`)).arrayBuffer(), h = new DataView(b), V = h.getUint32(0, true), I = h.getUint32(4, true), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(b.slice(8, 8 + V * 6)), (x) => x / 32767), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(new Int8Array(b.slice(8 + V * 6, 8 + V * 9)), (x) => x / 127), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(b.slice(8 + V * 9, 8 + V * 9 + I * 2)), 1)); return g;
+}
+let loaded = 0;
+export async function loadAssets(small, progress = () => {}) {
+  if (loaded >= (small ? 512 : 1024)) return; loaded = small ? 512 : 1024; let done = 0; const step = (p) => p.then((x) => { progress(++done / 5); return x; }), size = small ? 512 : 1024;
+  const [c, n, ...r] = await Promise.all([step(pack('c', size, true)), step(pack('n', size, false)), ...[0, 1, 2].map((i) => step(rock(i)))]);
+  tex.uMatC.value?.dispose(); tex.uMatN.value?.dispose(); tex.uMatC.value = c; tex.uMatN.value = n; if (!rocks.length) { rocks.push(...r); pebbles.push(...r.map((g) => cluster(g, 7))); }
+}
+export async function loadSky(name) {
+  if (!name) return null; if (skies.has(name)) return skies.get(name);
+  const t = await new THREE.TextureLoader().loadAsync(`${base}sky/${name}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; skies.set(name, t); return t;
+}
+
+/** GLSL: sample a scanned layer relative to its own average, so palettes still control the hue. */
+export const MATLIB = /* glsl */`
+uniform mediump sampler2DArray uMatC; uniform mediump sampler2DArray uMatN; uniform vec3 uMatM[12]; vec3 gNw; float gNk;
+vec3 matC(vec2 uv,vec2 dx,vec2 dy,float L){ vec3 m=uMatM[int(L+.5)]; vec3 c=textureGrad(uMatC,vec3(uv,L),dx,dy).rgb; return clamp(c/max(m,vec3(.012)),0.,3.); }
+vec3 matN(vec2 uv,vec2 dx,vec2 dy,float L){ vec3 n=textureGrad(uMatN,vec3(uv,L),dx,dy).xyz; return vec3(n.x*2.-1.,1.-n.y*2.,n.z); } // xy tangent normal, z roughness
+`;
+export const NORMAL_OUT = '#include <normal_fragment_maps>\n if(gNk>0.) normal=normalize(mix(normal,normalize((viewMatrix*vec4(gNw,0.)).xyz),gNk));';
+
+/** Adds world-space scanned texture to any standard material. top: optional second layer for upward faces. */
+export function textured(m, { layer, top = -1, scale = 0.25, normal = 1, topColor = null, tint = 1, detail = true, local = false, extra = '', key = '' }) {
+  const inst = '#ifdef USE_INSTANCING\n vTp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vTn=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz))));\n#else\n vTp=(modelMatrix*vec4(transformed,1.)).xyz; vTn=normalize(mat3(modelMatrix)*normal);\n#endif';
+  m.onBeforeCompile = (s) => {
+    farPatch(s); Object.assign(s.uniforms, tex, { uTopC: { value: new THREE.Color(topColor ?? 0xffffff) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vTp; varying vec3 vTn;').replace('#include <project_vertex>', (local ? 'vTp=position; vTn=normal;' : inst) + '\n#include <project_vertex>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vTp; varying vec3 vTn; uniform vec3 uTopC; float gRg; ${MATLIB}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 N=normalize(vTn), p=vTp*${scale.toFixed(3)}, W=pow(abs(N),vec3(6.)); W/=W.x+W.y+W.z; float up=smoothstep(.55,.8,N.y); float L=${layer.toFixed(1)}; gNk=${detail ? normal.toFixed(2) : '0.'}; gRg=.85; vec3 c=vec3(0.), nn=vec3(0.); float rr=0.;
+        vec2 a=vec2(p.z,-p.y), b=p.xz, e=vec2(p.x,-p.y); vec2 ax=dFdx(a),ay=dFdy(a),bx=dFdx(b),by=dFdy(b),ex=dFdx(e),ey=dFdy(e); float LT=${top >= 0 ? `mix(L,${top.toFixed(1)},step(.5,up))` : 'L'};
+        ${detail ? `if(W.x>.02){ c+=matC(a,ax,ay,L)*W.x; vec3 t=matN(a,ax,ay,L); nn+=vec3(0.,-t.y,t.x)*W.x; rr+=t.z*W.x; }
+        if(W.y>.02){ c+=matC(b,bx,by,LT)*W.y; vec3 t=matN(b,bx,by,LT); nn+=vec3(t.x,0.,t.y)*W.y; rr+=t.z*W.y; }
+        if(W.z>.02){ c+=matC(e,ex,ey,L)*W.z; vec3 t=matN(e,ex,ey,L); nn+=vec3(t.x,-t.y,0.)*W.z; rr+=t.z*W.z; }`
+        : 'if(W.y>W.x&&W.y>W.z) c=matC(b,bx,by,LT); else if(W.x>W.z) c=matC(a,ax,ay,L); else c=matC(e,ex,ey,L); rr=.8;'}
+        diffuseColor.rgb=mix(diffuseColor.rgb,${topColor !== null ? 'mix(diffuseColor.rgb,uTopC,up)' : 'diffuseColor.rgb'}*c,${tint.toFixed(2)}); gNw=normalize(N+nn); gRg=rr; ${extra} }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor*(.45+.75*gRg),.04,1.);')
+      .replace('#include <normal_fragment_maps>', NORMAL_OUT);
+  };
+  const k = `tx${layer}|${top}|${scale}|${normal}|${tint}|${detail}|${local}|${topColor !== null}|${key}|${m.type}`; m.customProgramCacheKey = () => k; return m;
+}

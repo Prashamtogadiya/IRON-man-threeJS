@@ -1,0 +1,11 @@
+// GPU cost of each feature. usage: node tests/profile.mjs <port> <world> <tier>
+import { open } from './harness.mjs'; const [port, world, tier] = process.argv.slice(2); const { page, close } = await open(+port, [1920, 1080]);
+console.log(await page.evaluate(async ([world, tier]) => {
+  const g = __game, R = g.quality.renderer, gl = R.getContext(), px = new Uint8Array(4); R.setAnimationLoop(null); g.save.opt.quality = tier; g.save.world = world; if (g.world.id !== world) g.load(world); await g.setQuality(); g.quality.scale = 0.7; g.quality.resize(); g.menu.hide(); g.state = 'play'; g.director.reset(1e9);
+  const out = [`${world} ${tier} at 1344x756`]; const time = (n = 14) => { const a = []; for (let i = 0; i < n; i++) { const t = performance.now(); g.draw(1 / 60, 1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t); } a.sort((x, y) => x - y); return a[n >> 1]; };
+  for (const [name, x, y, z, yaw, pitch] of [['park', 3, 0.97, 50, 0, -0.1], ['street', 86, 0.97, 300, 0, 0], ['air', 86, 60, 330, 0.1, -0.15]]) {
+    const P = g.player; P.pos.set(x, y + g.physics.height(x, z), z); P.prev.copy(P.pos); P.yaw = yaw; P.pitch = pitch; P.mode = y > 2 ? 'hover' : 'ground'; P.char.teleport(P.pos); g.step(); time(4); const base = time(11); const r = [];
+    const land = new Set(g.world.land.chunks), items = [['land', [...land]], ...g.world.group.children.filter((o) => (o.isMesh || o.isPoints) && !land.has(o)).map((o) => [`${o.material.customProgramCacheKey?.().slice(0, 14) || o.material.type} ${Math.round(((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * (o.count ?? o.geometry.instanceCount ?? 1) / 1000)}k tris`, [o]])];
+    for (const [name2, list] of items) { list.forEach((o) => (o.visible = false)); const d = base - time(5); list.forEach((o) => (o.visible = true)); if (d > 0.3) r.push([d, `${name2}: ${d.toFixed(1)}`]); }
+    P.suit.root.visible = false; const vis = P.render; P.render = () => {}; const s = base - time(5); P.render = vis; P.suit.root.visible = true; out.push(`${name}: ${base.toFixed(1)} ms | suit ${s.toFixed(1)} | ` + r.sort((a, b) => b[0] - a[0]).slice(0, 7).map((x) => x[1]).join(' | '));
+  } return out.join('\n'); }, [world, tier])); await close(); process.exit(0);
