@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { part, clamp } from '../core/util.js';
 import { blade } from '../player/plates.js';
+import { vael } from './vael.js';
 import { rig, rock, cone, crest, skitter, brute, drake, wraith } from './models.js';
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), oct = (r) => new THREE.OctahedronGeometry(r), cyl = (a, b, h, n = 7) => new THREE.CylinderGeometry(a, b, h, n), ball = (r) => new THREE.SphereGeometry(r, 9, 7);
 
@@ -81,7 +82,7 @@ function leviathan(world) {
 export const META = {
   skitter: { make: skitter, r: 0.75, hh: 0.12, boom: 2.5, mid: 1 }, stinger: { make: stinger, r: 0.8, fly: 1, boom: 2.2 }, drake: { make: drake, r: 1.8, fly: 1, boom: 7 }, wraith: { make: wraith, r: 1.5, fly: 1, boom: 6, up: 6 }, warden: { make: warden, r: 1.7, fly: 1, boom: 6, up: 14 },
   harrower: { make: harrower, r: 0.95, hh: 1.9, boom: 6 }, gorehorn: { make: gorehorn, r: 1.6, hh: 0.5, solid: 1, boom: 7 }, brute: { make: (w) => brute(w), r: 2.1, hh: 2, solid: 1, boom: 7 }, siege: { make: siege, r: 2.2, hh: 0.5, solid: 1, boom: 9 },
-  titan: { make: (w) => brute(w, true), r: 4.6, hh: 5, solid: 1, boom: 16, boss: 1 }, leviathan: { make: leviathan, r: 2.6, fly: 1, boom: 14, boss: 1, up: 40 },
+  vael: { make: vael, r: 0.85, fly: 1, boom: 9, boss: 1, up: 4 }, titan: { make: (w) => brute(w, true), r: 4.6, hh: 5, solid: 1, boom: 16, boss: 1 }, leviathan: { make: leviathan, r: 2.6, fly: 1, boom: 14, boss: 1, up: 40 },
 };
 /** Finished models are kept and reused. New ones are built one per tick while the rift opens, so a pack never stalls the game. */
 export class Rigs {

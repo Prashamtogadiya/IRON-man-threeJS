@@ -3,21 +3,23 @@ import { ENEMY, CITY, HURT } from '../config.js';
 import { G } from '../core/physics.js';
 import { glowOf } from './models.js';
 import { META, Rigs } from './forms.js';
+import { mood } from '../world/mood.js';
 import { beasts } from './beasts.js';
+import { duel } from './vael.js';
 import { clamp, ease, rand, angDiff, segSphere } from '../core/util.js';
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), c = new THREE.Vector3(), end = new THREE.Vector3();
 
 export class Enemies {
-  constructor(game) { this.g = game; this.list = []; this.t = 0; this.rigs = new Rigs(); this.tether = null; }
+  constructor(game) { this.g = game; this.list = []; this.t = 0; this.rigs = new Rigs(); this.tether = null; this.sky = []; }
   /** physicsGone: the whole world is being replaced, so the models go too. */
-  clear(physicsGone) { this.cutTether(); this.g.fx.aimLine.hide(); for (const e of this.list) { if (e.char && !physicsGone) e.char.remove(); this.g.fx.trails.drop(e.tr); this.rigs.give(e.rig); } this.list.length = 0; if (physicsGone) this.rigs.clear(); }
+  clear(physicsGone) { this.sky = []; this.cutTether(); this.g.fx.aimLine.hide(); for (const e of this.list) { if (e.char && !physicsGone) e.char.remove(); this.g.fx.trails.drop(e.tr); this.rigs.give(e.rig); } this.list.length = 0; if (physicsGone) this.rigs.clear(); }
   spawn(type, x, z, y = 0) {
     const { g } = this, B = META[type]; if (!B.fly) y = this.floor(x, z); else if (B.up) y = Math.max(y, g.physics.height(x, z) + B.up); const base = ENEMY[type], th = g.world.def.threat, lvl = 1 + Math.min(g.save.wins, 40) * 0.025;
     const rig = this.rigs.take(type, g.world.id);
     const hp = Math.round(base.hp * th * lvl), e = {
       type, name: base.name, hp, max: hp, dmg: base.dmg * HURT * (0.75 + th * 0.25) * lvl, speed: base.speed, reward: Math.round(base.reward * th), rig,
-      pos: new THREE.Vector3(x, y, z), prev: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), center: new THREE.Vector3(), yaw: rand(6.28), ryaw: 0, radius: B.r, height: rig.height, solid: B.solid ? B.r : 0, fly: !!B.fly, boss: !!B.boss, meta: B, stun: 0, guard: 0, open: 0, tellT: 0, cd3: rand(7, 11),
+      pos: new THREE.Vector3(x, y, z), prev: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), center: new THREE.Vector3(), yaw: rand(6.28), ryaw: 0, radius: B.r, height: rig.height, solid: B.solid ? B.r : 0, fly: !!B.fly, boss: !!B.boss, meta: B, stun: 0, guard: 0, open: 0, stage: 1, broken: 0, tellT: 0, cd3: rand(7, 11),
       cd: rand(1, 2.5), cd2: rand(4, 7), state: 'move', st: 0, spd: 0, grow: 0, vy: 0, hitT: 0, stuck: 0, far: 0, t: rand(9), dead: 0, orbit: rand(6.28), dir: Math.random() < 0.5 ? 1 : -1,
     };
     if (!e.fly) { e.off = B.r + B.hh + 0.02; e.char = g.physics.character(x, y + e.off, z, B.r, B.hh, G.ENEMY, G.WORLD); e.cp = new THREE.Vector3(x, y + e.off, z); }
@@ -45,24 +47,28 @@ export class Enemies {
   strikeTarget(p, max) { const e = p.target; if (e && !e.dead && e.center.distanceTo(p.pos) < max + e.radius) return e; return this.ranked(p, max + 3)[0]; }
 
   damage(e, n, at, kind) {
-    if (e.dead) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } const real = Math.min(n, e.hp); e.hp -= n; e.hitT = 1; this.g.hud.number(at, n, kind); this.g.hud.mark(e.hp <= 0, kind === 'crit'); this.g.sound.play('hit', 0.8, at);
-    if (e.type === 'titan' && !e.called && e.hp > 0 && e.hp < e.max * 0.5) { e.called = true; this.g.hud.say('Worldbreaker enraged', 'It is calling a swarm'); this.g.sound.play('roar'); for (let i = 0; i < 4; i++) this.add('skitter', e.pos.x + rand(-9, 9), e.pos.z + rand(-9, 9)); }
+    if (e.dead) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } if (e.type === 'vael' && e.guard > 0 && kind === 'strike') { e.guard = 0; e.stun = 1.6; e.open = 1.6; this.g.fx.ring(e.center, 5, 0xff5a40); this.g.sound.play('snap', 1, e.center); this.g.hud.toast('Shield broken', true); }
+    const step = e.boss && e.stage < 3 && n < e.max ? e.max * (1 - e.stage / 3) : 0; let turnOver = false; if (step && e.hp - n <= step) { n = Math.max(1, e.hp - step); turnOver = true; } const real = Math.min(n, e.hp); e.hp -= n; e.hitT = 1; this.g.hud.number(at, n, kind); this.g.hud.mark(e.hp <= 0, kind === 'crit'); this.g.sound.play('hit', 0.8, at); if (n > 40 && e.hp > 0) this.call(e, 'hurt');
+    if (turnOver && e.hp > 0) { this.stageUp(e); this.onStage?.(e); }
     if (e.hp <= 0) this.kill(e); return real;
   }
   add(...a) { const e = this.spawn(...a); this.g.director.join(e); this.g.fx.flash(e.center, e.radius * 2.5, glowOf(this.g.world.id), 0.35); return e; }
+  /** Every species has its own voice; big ones carry further. */
+  call(e, kind) { this.g.sound.creature(e.type, kind, this.g.near(e.center, e.boss ? 320 : e.solid || e.radius > 1.4 ? 130 : 75), e.center); }
   kill(e) {
     const { g } = this, glow = glowOf(g.world.id); e.hp = 0; e.dead = 1e-4; e.char?.remove(); e.char = null;
-    g.fx.explode(e.center, e.meta.boom, glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); g.sound.play('roar', 0.7); }
+    g.fx.explode(e.center, e.meta.boom, glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); } this.call(e, 'die');
     g.director.onKill(e); g.goals.bump('kills'); g.goals.bump(e.type); g.fx.flash(e.center, e.radius * 4, 0xffffff, 0.14); g.fx.ring(e.center, e.radius * 5, glow, undefined, 0.7);
   }
-  stun(e, t) { e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
+  stun(e, t) { if (e.broken > 0) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
   shove(e, dir, f) { if (e.solid) f *= e.boss ? 0.04 : 0.2; if (e.type === 'leviathan') return; e.vel.addScaledVector(dir, f); if (e.type === 'skitter' && Math.abs(f) > 6) { e.vy = 7; e.air = true; } }
 
   step(dt) {
-    this.t += dt; const P = this.g.player; this.rigs.tick(this.g.world.id); this.stepTether(dt);
+    this.t += dt; const P = this.g.player; this.rigs.tick(this.g.world.id); this.stepTether(dt); this.stepSky(dt);
     for (const e of this.list) {
-      e.prev.copy(e.pos); e.pyaw = e.yaw; e.t += dt; e.hitT = Math.max(0, e.hitT - dt * 7); e.guard = Math.max(0, e.guard - dt); e.open = Math.max(0, e.open - dt); e.tellT = Math.max(0, e.tellT - dt * 1.4);
-      if (e.dead) { e.dead += dt; continue; }
+      e.prev.copy(e.pos); e.pyaw = e.yaw; e.t += dt; e.hitT = Math.max(0, e.hitT - dt * 7); e.guard = Math.max(0, e.guard - dt); e.open = Math.max(0, e.open - dt); e.broken = Math.max(0, e.broken - dt); if (e.rage && e.stun <= 0 && !e.dead) this.enrage(e); if (e.boss && !e.dead) this.skyfall(e, dt); e.tellT = Math.max(0, e.tellT - dt * 1.4);
+      if (e.dead) { e.dead += dt; continue; } if ((e.say ??= rand(1, 5)) > 0 ? (e.say -= dt) <= 0 : true) { e.say = rand(4, 10); if (!e.held) this.call(e, 'idle'); }
+      if (e.held) { this.center(e); continue; } if (e.flung) { this.flying(e, dt); continue; }
       e.grow = Math.min(1, e.grow + dt * 1.1); e.st += dt; e.cd -= dt; e.cd2 -= dt;
       if (e.grow < 1) { e.spd = 0; if (!e.fly) this.ground(e, 0, 0, dt); this.center(e); continue; }
       const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z; e.dist = Math.hypot(dx, dz); e.toYaw = Math.atan2(dx, dz);
@@ -71,6 +77,13 @@ export class Enemies {
       this.center(e);
     }
     const gone = this.list.filter((e) => e.dead > 0.7); for (const e of gone) this.rigs.give(e.rig); if (gone.length) this.list = this.list.filter((e) => e.dead <= 0.7);
+  }
+  /** Thrown by the player: it flies until it meets a wall or one of its own. */
+  flying(e, dt) {
+    const F = e.flung, { g } = this, V = F.v; F.t += dt; V.y -= 16 * g.world.def.gravity * dt; const s = V.length() || 1; w.copy(V).multiplyScalar(1 / s); const wall = g.physics.castNormal(e.center, w, s * dt + e.radius), other = this.list.filter((o) => o !== e && !o.dead && o.grow >= 1 && (o.ws ? o.ws.some((q) => q.p.distanceTo(e.center) < q.r + e.radius + 0.5) : o.center.distanceTo(e.center) < o.radius + e.radius + 0.9)), low = e.center.y < g.physics.height(e.center.x, e.center.z) + e.radius * 0.6;
+    e.pos.addScaledVector(V, wall ? Math.max(0, wall.t - e.radius) / s : dt); e.yaw += dt * 9; if (e.cp) { e.cp.copy(e.pos); e.cp.y += e.off; e.char.teleport(e.cp); } this.center(e); if (!wall && !other.length && !low && F.t < 4) return;
+    e.flung = null; e.state = 'move'; e.vel.set(0, 0, 0); e.vy = 0; e.air = true; e.stun = 0.8; if (!F.dmg) return; const at = e.center.clone(), n = wall?.n ?? { x: 0, y: 1, z: 0 }; g.fx.impact(at, n, 3.6, glowOf(g.world.id)); g.world.blast(at, 7, 6); g.sound.play('crash', g.near(at, 200), at); g.player.shake = Math.max(g.player.shake, g.near(at, 60) * 0.5);
+    for (const o of other) { g.abilities.hit(o, F.dmg, o.center, 'strike'); this.shove(o, w, 14); if (!o.dead && !o.boss) this.stun(o, 1); } if (other.length) g.goals.bump('bowl'); g.abilities.hit(e, F.dmg * 1.2, at, 'strike');
   }
   turn(e, want, rate, dt) { e.yaw += clamp(angDiff(e.yaw, want), -rate * dt, rate * dt); }
   /** Swept capsule walk with gravity, so monsters respect walls and rooftops too. */
@@ -174,7 +187,7 @@ export class Enemies {
       if (e.cd <= 0 && e.dist < 110) { // three-shot volley
         e.wind = 1; if ((e.vt = (e.vt ?? 0) - dt) <= 0) { e.vt = 0.22; e.shots = (e.shots ?? 0) + 1; v.set(e.pos.x + Math.sin(e.yaw) * 3.4, e.pos.y + 0.5, e.pos.z + Math.cos(e.yaw) * 3.4); if (g.physics.clear(v, P.pos)) { this.predict(v, 58, u, 0.7).sub(v).normalize().multiplyScalar(58); this.shoot(e, v, { v: u.clone(), size: 0.42, len: 1.8 }); } if (e.shots >= 3) { e.shots = 0; e.cd = rand(2.6, 3.8); e.wind = 0; if ((e.vn = (e.vn ?? 0) + 1) % 2) { this.tell(e, 'Hunters'); for (const s of [1, -1]) { v.set(e.pos.x + Math.cos(e.yaw) * s * 2.6, e.pos.y, e.pos.z - Math.sin(e.yaw) * s * 2.6); u.set(Math.cos(e.yaw) * s * 16, 16, -Math.sin(e.yaw) * s * 16); g.shots.hunter(v, u, e.dmg * 0.8, { from: e, rise: 0.5 }); } } } }
       }
-      if (e.cd2 <= 0 && e.dist < 80 && g.physics.clear(e.pos, P.pos)) { e.state = 'dive'; e.st = 0; this.tell(e, 'Dive'); g.sound.play('roar', g.near(e.pos, 120) * 0.5, e.pos); }
+      if (e.cd2 <= 0 && e.dist < 80 && g.physics.clear(e.pos, P.pos)) { e.state = 'dive'; e.st = 0; this.tell(e, 'Dive'); this.call(e, 'rage'); g.sound.play('roar', g.near(e.pos, 120) * 0.25, e.pos); }
     }
     w.normalize().multiplyScalar(sp); e.vel.lerp(w, ease(2, dt));
     // look ahead and climb over buildings
@@ -184,7 +197,7 @@ export class Enemies {
     this.turn(e, e.wind > 0 ? e.toYaw : Math.atan2(e.vel.x, e.vel.z), 4.5, dt);
   }
   /** White when hit, red while winding up, blue while stunned. */
-  glow(e, base) { const m = e.rig.mat, w = e.wind > 0 ? e.wind * 0.16 : 0, h = Math.max(e.hitT * 0.1, base), st = e.stun > 0 ? 0.14 : 0, k = Math.max(w, h, st); m.emissive.set(k === h ? 0xffffff : k === w ? 0xff2412 : 0x4a86ff); m.emissiveIntensity = k; }
+  glow(e, base) { const m = e.rig.mat, w = e.wind > 0 ? e.wind * 0.16 * (1 - 0.7 * mood.night.value) : 0, h = Math.max(e.hitT * 0.1, base), st = e.stun > 0 ? 0.018 + 0.03 * Math.max(0, Math.sin(e.t * 31)) : 0, k = Math.max(w, h, st); m.emissive.set(k === h ? 0xffffff : k === w ? 0xff2412 : 0x4a86ff); m.emissiveIntensity = k; }
   render(dt, alpha) {
     let ray = null; for (const e of this.list) if (e.ray && !e.dead && e.state === 'ray') ray = e.ray; this.g.fx.foeBeam(ray, glowOf(this.g.world.id));
     const fx = this.g.fx, P = this.g.player, T = this.tether; if (T) { const [hx, hy, hz] = T.e.rig.hand, s = Math.sin(T.e.yaw), k = Math.cos(T.e.yaw); v.set(T.e.pos.x + hx * k + hz * s, T.e.pos.y + hy, T.e.pos.z - hx * s + hz * k); fx.chain.set(v, P.rpos, glowOf(this.g.world.id), 0.06, 1, dt); } else fx.chain.hide();
@@ -199,4 +212,4 @@ export class Enemies {
     }
   }
 }
-Object.assign(Enemies.prototype, beasts);
+Object.assign(Enemies.prototype, beasts, duel);
