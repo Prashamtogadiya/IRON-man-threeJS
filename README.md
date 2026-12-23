@@ -14,7 +14,11 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Look behind you | Hold Z | |
 | Dodge | X, or double-tap A, D or S | B |
 | Pulse / Nova beam | Left / right click | RT / LT |
-| Missiles / Slam / Strike | Q / E / V | LB / RB / X |
+| Missiles / Slam | Q / E | LB / RB |
+| Punch and kick combo, finishing move on a monster that is off balance | V | X |
+| Grab and throw a car or monster; wear a suit at the base | G | |
+| Call Vesper, your partner (after story chapter 2) | N | |
+| Faceplate up or down | J | |
 | Aegis shield (raise late to send shots back) | T | L3 |
 | Overdrive | R | R3 |
 | Powers: arc storm, singularity, wing drones, time fracture, orbital lance | 1 to 5 | D-pad (first four) |
@@ -24,6 +28,14 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash and camera strength, suit voice and subtitles.
 
 ## Things to do
+**Story:** six chapters, one per world, against Vael, the Rift King. Rescue people, defend an anchor, break pylons, chase couriers. Falling in battle only restarts the current step.
+
+**Challenges:** survival waves, a daily challenge and timed sky runs. All of it stays on your computer.
+
+**Base:** the glass hall on a tower roof in Meridian (Pause, then Go to the base). All suits stand there; walk up and press G to wear or buy one. Ghost is for stealth, Bastion is heavy, Apogee is for space.
+
+**Skills:** three branches in the Workshop, paid with points from rifts, chapters and ranks.
+
 Close rifts for credits, with bonuses for speed and unbroken hit combos. Aim for weak points (heads and the wraith's hood) for 60% more damage. Each world also has a timed sky run (green dot on the compass) and 10 rift shards. Contracts pay out and raise your rank. 
 
 Between rifts two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive.
@@ -47,6 +59,14 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 - `src/config.js`: every tuning number (speeds, enemy health, prices, worlds)
 - `src/player`: movement, camera, suit animation, abilities
 - `src/player/motion.js`: the weight of the body: springs, leaning, feet on the ground, idle habits, flinches
+- `src/player/moves.js`, `melee.js`, `ally.js`: recorded body movement, punches and throws, the partner
+- `src/game/story.js`, `modes.js`, `skills.js`: chapters, challenges, skill branches
+- `src/core/lines.js`: every spoken line and the chapter list
+- `src/enemies/vael.js`: the main villain and the three stages of a boss fight
+- `src/world/hours.js`, `mood.js`: time of day, rain and storms
+- `src/world/people.js`, `cars.js`, `street.js`: people, traffic, street furniture
+- `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
+- `src/world/base.js`: the hall with the suits
 - `src/game/events.js`: escape pods and the courier drone
 - `src/game/goals.js`: contracts, rank, shards, sky runs, training
 - `src/fx`: explosions, powers, shots and particles
@@ -55,7 +75,7 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 - `src/world/life.js`: clouds, mist, birds, air traffic, wet street reflections
 - `src/world`: city generator (`world.js`), desert and alien worlds (`wild.js`), terrain, sky, shaders and baked sun shadows
 - `src/core/audio.js`: sound layers, echo per world, music that follows the fight
-- `src/core/voice.js`: the suit's spoken lines. Uses only voices installed on the computer, never an online one
+- `src/core/voice.js`: plays the recorded lines in `public/assets/vo`. A line without a recording uses a voice installed on the computer, never an online one
 - `src/core/input.js`: keys, mouse, controller and key changes
 - `public/assets`: scanned materials, skies, rocks, sound clips, world pictures
 - `src/core/quality.js`: graphics tiers and automatic resolution
@@ -71,11 +91,23 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 `npm test` builds the game and checks movement, collisions, weapons, monsters, rewards and world loading in headless Chrome.
 `node tests/live.mjs 5301 prime` plays in real time and reports frame rate (build first). `node tests/audio.mjs` measures every sound; `node tests/profile.mjs 5302 dune low` shows GPU cost per feature.
 
+## Tools
+`tools/` holds the scripts that made the suit, crowd, props, leaves and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
+- `sculpt.py`, `suit.py`, `forge.py`: shape the armour and bake its surface
+- `moves.py`: packs the recorded body movement
+- `people.mjs`, `crowd.py`: pack the people and their pictures
+- `props.mjs`, `leaves.py`: street furniture and tree leaves
+- `voices.mjs`, `voices.py`: list the spoken lines and record them on this computer
+
 ## NVIDIA laptop or dual-GPU PC
 If the title screen says you are on integrated graphics: Windows Settings > System > Display > Graphics > add your browser > High performance, then restart the browser.
 
-## Asset credits (all CC0, free for any use)
-- Materials, skies and rock scans: [Poly Haven](https://polyhaven.com)
+## Asset credits
+CC0, free for any use, unless a line says otherwise.
+- People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, Copyright (c) 2020 Microsoft. Full text in `public/assets/crowd/LICENSE.txt`
+- Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
+- Voices: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence. The model itself is not part of the game
+- Materials, skies, street furniture and rock scans: [Poly Haven](https://polyhaven.com); building fronts: [ambientCG](https://ambientcg.com)
 - Sounds: [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [50 CC0 Sci-Fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx); [Space Sound Effects](https://opengameart.org/content/space-sound-effects)
 - Music: [Exploration Theme](https://opengameart.org/content/exploration-theme) by CleytonKauffman; "Sector" from the [Dark Sci-Fi Audio Pack](https://opengameart.org/content/dark-sci-fi-audio-pack); [Space Battle](https://opengameart.org/content/space-battle) by megaconde; [Heavy Boss Battle 1](https://opengameart.org/node/183631) by MintoDog. Levelled and compressed for the game
 - Explosions, smoke and clouds: Unity Labs VFX image sequences
