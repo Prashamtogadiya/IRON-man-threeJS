@@ -38,6 +38,14 @@ const SC = {
   lane: () => { S.go('dune'); const h = S.g.physics.height; S.put(0, h(0, 80) + 0.97, 80, 0, 0.0, 'ground'); const e = S.g.enemies.add('gorehorn', 6, 48); e.grow = 1; e.cd = 0; S.run(48, () => S.aim(e)); },
   hook: () => { S.go('cinder'); S.put(0, 9, 100, 0, 0, 'hover'); const e = S.g.enemies.add('harrower', 4, 76); e.grow = 1; S.run(5); S.g.enemies.latch(e); S.run(14, () => S.aim(e)); },
   guide: () => { S.g.menuPage('guide'); },
+  title2: () => { const s = S.g.save; s.wins = 7; s.tut = 99; s.credits = 1840; s.stats.kills = 40; s.stats.skitter = 9; s.stats.drake = 2; s.done = ['first', 'dodger', 'shard5']; S.g.state = 'title'; S.g.menuPage('title'); for (let i = 0; i < 40; i++) S.g.frame(performance.now() + 20 + i * 40); },
+  pods: () => { S.go('prime'); S.put(86, 70, 330, 0, 0.1, 'hover'); S.g.events.start('pods'); S.g.events.pods.forEach((p, i) => { p.on = i < 4; p.wait = 0; p.p.set(74 + i * 9, 92 + (i % 2) * 14 - i * 5, 296 - i * 8); }); S.run(50); },
+  runner: () => { S.go('neon'); S.put(86, 34, 330, 0, 0, 'boost'); S.g.events.start('runner'); S.K.add('KeyW'); S.K.add('ShiftLeft'); S.run(40, () => { const e = S.g.events; e.dp.set(S.P.pos.x + 4, S.P.pos.y + 3, S.P.pos.z - 24); e.dv.set(0, 0, -50); }); S.K.clear(); },
+  boss: () => { S.go('cinder'); S.put(0, 0.97, 110, 0, 0.12, 'ground'); const e = S.g.enemies.add('titan', 0, 60); e.grow = 1; S.run(20, () => S.aim(e)); S.g.hud.boss('Worldbreaker', 'Its head is the weak point'); S.run(3); },
+  helmet: () => { S.go('prime'); S.put(86, 40, 330, 0.1, -0.05, 'hover'); S.P.fp = true; S.K.add('KeyW'); S.K.add('ShiftLeft'); S.K.add('M0'); S.run(70); S.P.fp = false; S.K.clear(); },
+  helmet2: () => { S.go('prime'); S.put(86, 4, 215, 0, 0.05, 'hover'); S.P.fp = true; const e = S.g.enemies.add('brute', 87, 195); e.grow = 1; e.cd = 9; S.K.add('M0'); S.run(40, () => S.aim(e)); S.P.fp = false; S.K.clear(); },
+  photo: () => { S.go('prime'); S.put(3, 0.97, 40, 0.2, 0, 'ground'); S.run(40); S.g.photo_.open(); S.g.photo_.yaw = 0.2 + 2.6; for (let i = 0; i < 30; i++) S.g.frame(performance.now() + i * 20); },
+  hurt: () => { S.go('prime'); S.put(86, 0.97, 215, 0, 0, 'ground'); S.run(20); S.P.hp = 2400; S.P.invuln = 0; S.P.damage(450, S.P.pos.clone().add({ x: 9, y: 0, z: 4 })); S.P.damage(120, S.P.pos.clone().add({ x: -9, y: 0, z: 4 })); S.run(6); },
   run: () => { S.go('prime'); S.put(43 + 43, 0.97, 200, 0, 0, 'ground'); S.K.add('KeyW'); S.K.add('ShiftLeft'); S.run(65); S.K.clear(); },
   boost: () => { S.go('prime'); S.put(86, 60, 330, 0.1, -0.05, 'hover'); S.K.add('KeyW'); S.K.add('ShiftLeft'); S.run(90, (i) => { if (i > 60) S.P.yaw += 0.012; }); S.K.clear(); },
   aerial: () => { S.go('prime'); S.put(330, 190, 420, 0.65, -0.32, 'hover'); S.run(40); },
@@ -52,5 +60,5 @@ const SC = {
   cryon: () => { S.go('cryon'); S.put(86, 0.97, 150, 0.3, 0.05, 'ground'); for (let i = 0; i < 5; i++) S.g.enemies.add('skitter', 80 + i * 3, 130 - i).grow = 1; S.run(20); },
   shop: () => { S.g.save.credits = 5400; S.g.save.up.pulse = 3; S.g.menuPage('shop'); }, verse: () => { S.g.menuPage('verse'); },
 };
-for (const s of scenes) { const cd = s.startsWith('card-') && s.slice(5); if (cd) SC[s] = Function(`S.go('${cd}'); const c = ${JSON.stringify(CARD[cd])}; S.put(c[0], S.g.physics.height(c[0], c[2]) + c[1], c[2], c[3], c[4], 'hover'); S.run(40); S.g.hud.root.hidden = true;`); try { await page.evaluate(SC[s]); } catch (e) { console.log(s, process.env.GPU ? e.stack : e.message); } await page.screenshot({ path: `${dir}/${s}.jpg`, type: 'jpeg', quality: 80 }); }
+for (const s of scenes) { const cd = s.startsWith('card-') && s.slice(5); if (cd) SC[s] = Function(`S.go('${cd}'); const c = ${JSON.stringify(CARD[cd])}; S.put(c[0], S.g.physics.height(c[0], c[2]) + c[1], c[2], c[3], c[4], 'hover'); S.run(40); S.g.hud.root.hidden = true;`); try { await page.evaluate(SC[s]); } catch (e) { console.log(s, process.env.GPU ? e.stack : e.message); } await new Promise((r) => setTimeout(r, 380)); await page.screenshot({ path: `${dir}/${s}.jpg`, type: 'jpeg', quality: 80 }); }
 console.log(await page.evaluate(() => S.g.quality.gpu)); if (errors.length) console.log([...new Set(errors)].join('\n').slice(0, 3000)); await close(); process.exit(0);
