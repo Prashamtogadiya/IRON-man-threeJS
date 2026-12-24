@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { MATLIB, NORMAL_OUT, tex, leaf } from '../core/assets.js';
 import { farPatch, far } from './sunshadow.js';
 import { mood } from './mood.js';
+import { bays, WALL, WALL_PARS } from './wall.js';
 
 export const NOISE = /* glsl */`
 float h21(vec2 p){ p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
@@ -32,7 +33,7 @@ export function facadeMaterial(def, round, detail) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0 });
   const lit = [...def.litColors]; while (lit.length < 4) lit.push(lit[lit.length % def.litColors.length]);
   m.onBeforeCompile = (s) => {
-    farPatch(s); Object.assign(s.uniforms, tex, {
+    farPatch(s); Object.assign(s.uniforms, tex, detail ? bays : null, {
       uGlass: { value: col(def.glass) }, uLit: mood.lit, uGlow: mood.glow, uSnow: { value: def.snow ?? 0 }, uDay: mood.day, uNight: mood.night,
       uHit: hits.uHit, uHot: hits.uHot, uShop: { value: def.shops ?? 0 }, uNames: { value: nameStrip() }, uTrim: { value: def.glow }, uLitC: { value: lit.map(col) },
     });
@@ -42,7 +43,7 @@ export function facadeMaterial(def, round, detail) {
       vP=position; vNb=normal; vS=iSize; vD=iData; vU=uv.x; vWp=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vP; varying vec3 vNb; varying vec3 vS; varying vec3 vD; varying float vU; varying vec3 vWp;
-      uniform vec3 uGlass; uniform float uLit,uGlow,uSnow,uDay,uShop,uNight; uniform vec3 uLitC[4]; uniform sampler2D uNames; uniform float uTrim; uniform vec4 uHit[8]; uniform vec4 uHot[8]; ${NOISE} ${MATLIB} ${SHARD} float gRg;
+      uniform vec3 uGlass; uniform float uLit,uGlow,uSnow,uDay,uShop,uNight; uniform vec3 uLitC[4]; uniform sampler2D uNames; uniform float uTrim; uniform vec4 uHit[8]; uniform vec4 uHot[8]; ${NOISE} ${MATLIB} ${SHARD} float gRg; ${detail ? WALL_PARS : ''}
       float gWin; vec3 gGlow; float gGlassMetal; vec3 gNg;
       /** Trace the view ray into a box-shaped room behind the window. */
       vec3 room(vec2 f, vec2 size, vec3 dir, float seed, vec3 lamp, float on){
@@ -60,21 +61,22 @@ export function facadeMaterial(def, round, detail) {
         return r;
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      gWin=0.; gGlow=vec3(0.); gGlassMetal=.65; gNk=0.; gRg=.8; gNg=vec3(0.,1.,0.);
+      gWin=0.; gGlow=vec3(0.); gGlassMetal=.65; gNk=0.; gRg=.8; gNg=vec3(0.,1.,0.);${detail ? ' gMt=0.;' : ''}
       if(abs(vNb.y)<.5){
         bool fx=abs(vNb.x)>.5;
         float width=${round ? '3.1416*vS.x' : '(fx?vS.z:vS.x)'};
         float u=${round ? 'vU' : '(fx?vP.z:vP.x)+.5'};
         float face=${round ? '0.' : '(fx?1.:2.)+sign(vNb.x+vNb.z)*4.'};
         float cw=vD.y<1.?3.1:(vD.y<2.?6.4:1.7);
+        ${detail ? WALL(round ? 'vec3(N.z,0.,-N.x)' : '(fx?vec3(0.,0.,1.):vec3(1.,0.,0.))') : `
         vec2 lo=vD.y<1.?vec2(.2,.24):(vD.y<2.?vec2(.03,.3):vec2(.07,.05));
         vec2 hi=vD.y<1.?vec2(.8,.84):(vD.y<2.?vec2(.97,.87):vec2(.93,.95));
         float mU=u*width, mV=vP.y*vS.y; vec2 fw=fwidth(vec2(mU,mV)); float px=max(fw.x,fw.y);
-        vec2 cnt=vec2(max(1.,floor(width/cw+.5)),max(1.,floor(vS.y/3.6+.5)));
-        vec2 g=vec2(u,vP.y)*cnt; vec2 cell=vec2(width,vS.y)/cnt;
-        bool shop=uShop>0.&&vWp.y<4.4&&vS.y>9.; // street level: tall glass bays under a sign band
-        if(shop){ cnt.x=max(1.,floor(width/5.5+.5)); g=vec2(u*cnt.x,vWp.y/4.4); cell=vec2(width/cnt.x,4.4); lo=vec2(.05,.09); hi=vec2(.95,.72); }
-        vec2 w=max(fwidth(g),vec2(1e-4)); vec2 f=fract(g), id=floor(g)+(shop?vec2(0.,-9.):vec2(0.));
+        float b0=(uShop>0.&&vS.y>9.&&vWp.y-mV<.5)?4.4:0.; vec2 cnt=vec2(max(1.,floor(width/cw+.5)),max(1.,floor((vS.y-b0)/3.6+.5)));
+        vec2 cell=vec2(width,vS.y-b0)/cnt; vec2 g=vec2(mU,mV-b0)/cell;
+        bool shop=b0>0.&&mV<4.4; // street level: tall glass bays under a sign band
+        if(shop){ cnt.x=max(1.,floor(width/5.5+.5)); g=vec2(u*cnt.x,mV/4.4); cell=vec2(width/cnt.x,4.4); lo=vec2(.05,.09); hi=vec2(.95,.72); }
+        vec2 w=max(fw/cell,vec2(1e-4)); vec2 f=fract(g), id=floor(g)+vec2(0.,shop?-9.:(b0>0.?1.:0.));
         vec2 a=smoothstep(lo-w,lo+w,f)*(1.-smoothstep(hi-w,hi+w,f));
         float avg=(hi.x-lo.x)*(hi.y-lo.y);
         float far_=clamp(max(w.x,w.y)*1.5-.35,0.,1.);
@@ -85,36 +87,22 @@ export function facadeMaterial(def, round, detail) {
 
         // ---- wall
         float near_=1.-smoothstep(.02,.09,px); vec3 base=diffuseColor.rgb;
-        float grime=.84+.16*vn(vec2(mU*.35,mV*.12)+vD.x*40.); ${detail ? 'grime*=.93+.07*vn(vec2(mU*1.7,mV*.25)+vD.x*9.);' : ''}
+        float grime=.84+.16*vn(vec2(mU*.35,mV*.12)+vD.x*40.); 
         base*=grime*mix(.7,1.,smoothstep(0.,7.,mV));
         // scanned surface: brick or stone blocks, plaster, concrete or metal panels, chosen per building
         float LY=vD.y<1.?(vD.x<.62?3.:5.):(vD.y<2.?(vD.x<.5?4.:2.):(vD.x<.45?6.:2.)), sc=LY==3.?.86:(LY==5.?.42:(LY==6.?.24:.2)); vec2 muv=vec2(mU,-mV)*sc, mdx=dFdx(muv), mdy=dFdy(muv);
-        base*=mix(vec3(1.),matC(muv,mdx,mdy,LY),LY==6.?.35:(LY==3.||LY==5.?.92:.6)); ${detail ? `{ vec3 mn=matN(muv,mdx,mdy,LY); vec3 Nn=normalize(vNb), Tt=${round ? 'vec3(Nn.z,0.,-Nn.x)' : '(fx?vec3(0.,0.,1.):vec3(1.,0.,0.))'}; gNw=normalize(Nn+(Tt*mn.x-vec3(0.,1.,0.)*mn.y)*1.15); gNk=near_; gRg=mn.z; }` : ''}
+        base*=mix(vec3(1.),matC(muv,mdx,mdy,LY),LY==6.?.35:(LY==3.||LY==5.?.92:.6));
         if(vD.y>=1.){ float jx=1.-smoothstep(0.,.03+fw.x,abs(f.x-.5)*cell.x-cell.x*.5+.05), jy=1.-smoothstep(.0,.04+fw.y,min(f.y,1.-f.y)*cell.y); base*=1.-.3*jy*(1.-far_); base*=.94+.1*h21(id+vD.x); }
         float rim=1.-smoothstep(0.,.16,max(max(lo.x-f.x,f.x-hi.x)*cell.x,max(lo.y-f.y,f.y-hi.y)*cell.y)); base*=1.-.22*rim*(1.-far_); float ledge=smoothstep(lo.y-.07-w.y,lo.y-.07+w.y,f.y)*(1.-smoothstep(lo.y-w.y,lo.y,f.y))*a.x; base*=1.+.35*ledge*(1.-far_);
         if(shop){ float band=smoothstep(.76-w.y,.76+w.y,f.y)*(1.-smoothstep(.95-w.y,.95+w.y,f.y))*step(.03,f.x)*step(f.x,.97); vec3 sg=.5+.5*cos(6.283*(r2+vec3(0.,.33,.62))); sg=mix(vec3(dot(sg,vec3(.33))),sg,.45)*(r2>.62?.75:.13)+.015;
           base=mix(base*.6,sg*.55,band); vec2 tu=vec2((f.x-.5)*(vNb.x>.5||vNb.z<-.5?-1.:1.)*cell.x/3.6+.5,(f.y-.775)/.155); float txt=0.; if(tu.x>0.&&tu.x<1.&&tu.y>0.&&tu.y<1.) txt=textureGrad(uNames,vec2(tu.x,(floor(r2*97.)-16.*floor(floor(r2*97.)/16.)+tu.y)/16.),vec2(dFdx(mU)/3.6,0.),vec2(0.,dFdy(mV)/11.)).r; vec3 ink=r2>.62?vec3(.03):vec3(.92,.88,.78); base=mix(base,ink,txt*band); gGlow+=(sg*.12+ink*txt*1.6)*band*max(uGlow,uNight*.7); }
 
         // ---- glass
-        vec3 glass=uGlass*(.6+.4*r2); ${detail ? 'vec3 inside=lc*on;' : 'vec3 inside=lc*on*mix(.62,1.,uGlow)*(.3+.75*f.y)*(1.-.55*step(f.y,.2+.25*h21(vec2(floor(f.x*5.),r*50.)))*(1.-far_));'} // low tier: gradient and furniture silhouettes only
-        ${detail ? `
-        vec3 V=normalize(vWp-cameraPosition); vec3 N=normalize(vNb); vec3 T=${round ? 'vec3(N.z,0.,-N.x)' : '(fx?vec3(0.,0.,1.):vec3(1.,0.,0.))'};
-        vec3 dir=vec3(dot(V,T),V.y,max(dot(V,-N),.02));
-        float roomK=(1.-smoothstep(.12,.42,max(w.x,w.y)))*a.x*a.y;
-        if(roomK>.01){
-          vec3 rm=room(f,cell,dir,r2+vD.x,lc,on);
-          float blind=shop?0.:step(.45,r2)*(hi.y-(hi.y-lo.y)*fract(r2*7.)*.8); // roller blinds, some half down
-          if(blind>0.){ float bl=smoothstep(blind-w.y,blind+w.y,f.y); rm=mix(rm,mix(vec3(.55,.52,.46)*uDay*1.5,lc*.55,on)*(.85+.15*step(.5,fract(f.y*cell.y*7.))),bl); }
-          inside=mix(inside,rm,roomK); glass*=1.-.5*roomK;
-        }
-        vec2 e=min((f-lo)*cell,(hi-f)*cell); // frame, mullion and the shadow of the recess
-        float frame=1.-smoothstep(.055,.055+max(px,.004),min(min(e.x,e.y),abs(f.x-.5)*cell.x+(cw>3.||shop?.02:9.)));
-        gWin*=1.-frame*(1.-far_)*.95; base=mix(base,vec3(.07,.075,.08),frame*a.x*a.y*(1.-far_));
-        inside*=mix(1.,smoothstep(0.,.5,(hi.y-f.y)*cell.y)*.6+.4,1.-far_);` : ''}
+        vec3 glass=uGlass*(.6+.4*r2); vec3 inside=lc*on*mix(.62,1.,uGlow)*(.3+.75*f.y)*(1.-.55*step(f.y,.2+.25*h21(vec2(floor(f.x*5.),r*50.)))*(1.-far_)); // low tier: gradient and furniture silhouettes only
         float fr=pow(max(0.,1.-abs(dot(normalize(vWp-cameraPosition),normalize(vNb)))),3.);
         gGlassMetal=mix(.72,.95,fr); glass=mix(uGlass*(.75+.5*r2),vec3(.82,.88,.92),.18+.6*fr); { vec3 Nn=normalize(vNb); vec2 tl=vec2(h21(id+3.7),h21(id+9.1))-.5; vec2 wv=vec2(vn(vec2(mU*.9,mV*.7)+id*7.)-.5,vn(vec2(mU*.7,mV*.9)+id*3.)-.5); vec3 Tg=vec3(Nn.z,0.,-Nn.x); gNg=normalize(Nn+Tg*(tl.x*.035+wv.x*.02)+vec3(0.,1.,0.)*(tl.y*.03+wv.y*.02)); } if(gWin>.5){ gNw=gNg; gNk=1.-far_; } else gNk*=1.-gWin;
         gGlow+=inside*gWin*(1.-fr*.8)*mix(.75,1.9,uGlow*on);
-        diffuseColor.rgb=mix(base,glass,gWin); gGlow+=base*(1.-gWin)*vec3(1.,.66,.36)*uNight*exp(-vWp.y*.17)*.42; // street light climbing the wall
+        diffuseColor.rgb=mix(base,glass,gWin); gGlow+=base*(1.-gWin)*vec3(1.,.66,.36)*uNight*exp(-vWp.y*.17)*.42; // street light climbing the wall`}
         ${WOUND(detail)}
         float ey=(1.-vP.y)*vS.y, ex=min(u,1.-u)*width; // neon trim on roof line and corners
         float trim=max(step(ey,.4),${round ? '0.' : 'step(ex,.22)*step(.55,vD.z)'});
@@ -125,10 +113,10 @@ export function facadeMaterial(def, round, detail) {
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(clamp(gRg*1.1,.25,1.),.14,gWin);')
       .replace('#include <normal_fragment_maps>', NORMAL_OUT)
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=mix(metalnessFactor,gGlassMetal,gWin);')
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor=mix(${detail ? 'gMt' : 'metalnessFactor'},gGlassMetal,gWin);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gGlow;');
   };
-  m.customProgramCacheKey = () => 'facade2' + round + detail;
+  m.customProgramCacheKey = () => 'facade3' + round + detail;
   return m;
 }
 

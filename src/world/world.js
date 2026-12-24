@@ -149,7 +149,7 @@ export class World {
       if (b.ghost || b.y !== 0 || b.round || b.sy < 14) continue; const i = Math.floor((b.x + HALF) / PITCH), j = Math.floor((b.z + HALF) / PITCH), cx = -HALF + (i + 0.5) * PITCH, cz = -HALF + (j + 0.5) * PITCH;
       for (const [nx, nz] of [[Math.sign(b.x - cx) || 1, 0], [0, Math.sign(b.z - cz) || 1]]) {
         if (r() > def.signs * 0.62) continue; const w = nx ? b.sz : b.sx, k = Math.floor(r() * SIGNS), blade = r() < 0.5, h = blade ? 6 : 3.2 + r() * 2.2, sw = blade ? 1.5 : h * 2, y = 6.4 + h / 2 + r() * Math.max(0, Math.min(b.sy - h - 9, 14)), t = (r() - 0.5) * (w - sw - 3);
-        const off = blade ? 0.95 : 0.16, x = b.x + nx * (b.sx / 2 + off) + (nx ? 0 : t), z = b.z + nz * (b.sz / 2 + off) + (nz ? 0 : t); list.push({ x, y, z, sw, h, k, blade, ry: Math.atan2(nx, nz) + (blade ? Math.PI / 2 : 0) });
+        const off = blade ? 1.05 : b.style === 2 ? 0.55 : 0.46,  x = b.x + nx * (b.sx / 2 + off) + (nx ? 0 : t), z = b.z + nz * (b.sz / 2 + off) + (nz ? 0 : t); list.push({ x, y, z, sw, h, k, blade, ry: Math.atan2(nx, nz) + (blade ? Math.PI / 2 : 0) });
       }
     }
     const geo = new THREE.BoxGeometry(1, 1, 1), at = new Float32Array(list.length * 3), m = this.instanced(geo, signMaterial(this.atlas = signAtlas(), def), list.length, false);

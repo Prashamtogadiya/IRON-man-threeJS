@@ -74,6 +74,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/enemies/vael.js`: the main villain and the three stages of a boss fight
 - `src/world/hours.js`, `mood.js`: time of day, rain and storms
 - `src/world/people.js`, `cars.js`, `street.js`: people, traffic, street furniture
+- `src/world/wall.js`: walls with real depth: windows, frames, ledges and shopfronts stand out and cast shadows (all settings but Low)
 - `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
 - `src/world/base.js`: the hall with the suits
 - `src/game/events.js`: escape pods and the courier drone
@@ -97,7 +98,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/gpu/glsl.js`: translates the game's shaders from GLSL to WGSL, so both versions share one set of shaders
 - `src/gpu/compat.js`: plugs translated shaders into three.js's WebGPU materials
 - `src/gpu/quality.js`: WebGPU renderer, fog and screen effects. The two Ultra extras (clouds to fly through and bounce light) are only in the normal version
-- `vite.webgpu.config.js`: builds it into `dist/webgpu`. Set `GPU=1` to run any test against it.
+- `vite.webgpu.config.js`: builds it into `dist/webgpu`. Set `GPU=1` to run any test against it (run `npm run build:webgpu` first; a plain build removes this version).
 
 ## Tests
 `npm test` builds the game and checks movement, collisions, weapons, monsters, rewards and world loading in headless Chrome.
@@ -106,6 +107,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 ## Tools
 `tools/` holds the scripts that made the suit, crowd, props, leaves and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
 - `hero.py`: builds the hero suit with [Blender](https://www.blender.org) 5 (free, works offline). The armour is described in `blender/suit.py`: change a line there, run `python tools/hero.py`, build the game. `blender/kit.py` makes the plates, `blender/bake.py` turns the fine detail into textures, `blender/make.py` renders previews. `blender/form.py` holds the body under the armour, measured from a real one by `blender/human.py`. `sculpt.py`: basic shapes
+- `facade.py`: models the thirteen kinds of wall in `public/assets/wall`: windows, frames, sills and shopfronts, as heights the game reads as depth
 - `moves.py`: packs the recorded body movement
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `props.mjs`, `leaves.py`: street furniture and tree leaves
