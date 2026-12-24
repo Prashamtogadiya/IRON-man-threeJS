@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-/** Where buildings have been hit. The wall shader reads this list and draws broken glass, soot and glowing edges there; the oldest hit is repaired when a new one needs its place. */
-export const N = 8, hits = { uHit: { value: Array.from({ length: N }, () => new THREE.Vector4(0, -999, 0, 0)) }, uHot: { value: Array.from({ length: N }, () => new THREE.Vector4()) } };
+/** Where buildings have been hit. The wall shader reads this list and draws broken glass, soot and glowing edges there; the hit furthest away is repaired when a new one needs its place. */
+export const N = 12, hits = { uHit: { value: Array.from({ length: N }, () => new THREE.Vector4(0, -999, 0, 0)) }, uHot: { value: Array.from({ length: N }, () => new THREE.Vector4()) } };
 const v = new THREE.Vector3(), n = new THREE.Vector3();
-let next = 0;
-export function heal() { next = 0; for (const h of hits.uHit.value) h.set(0, -999, 0, 0); for (const h of hits.uHot.value) h.set(0, 0, 0, 0); }
+export function heal() { for (const h of hits.uHit.value) h.set(0, -999, 0, 0); for (const h of hits.uHot.value) h.set(0, 0, 0, 0); }
 /** Finds the wall nearest to a blast and leaves a mark on it. Returns the place and which way it faces. */
 export function wound(world, p, r, power) {
   let best = r * 0.95, hit = null; for (const b of world.buildings) {
@@ -11,7 +10,7 @@ export function wound(world, p, r, power) {
     let d, X = p.x, Z = p.z; if (b.round) { const l = Math.hypot(dx, dz) || 1; d = Math.abs(l - hx); n.set(dx / l, 0, dz / l); X = b.x + n.x * hx; Z = b.z + n.z * hx; } else { const ex = Math.abs(Math.abs(dx) - hx), ez = Math.abs(Math.abs(dz) - hz), side = Math.abs(dz) > hz ? false : Math.abs(dx) > hx ? true : ex < ez; if (side) { d = Math.abs(Math.abs(dx) - hx); n.set(Math.sign(dx) || 1, 0, 0); X = b.x + n.x * hx; } else { d = Math.abs(Math.abs(dz) - hz); n.set(0, 0, Math.sign(dz) || 1); Z = b.z + n.z * hz; } }
     if (d < best) { best = d; hit = { b, p: new THREE.Vector3(X, Math.max(b.y + 1, Math.min(b.y + b.sy - 0.5, p.y)), Z), n: n.clone() }; }
   }
-  if (!hit) return null; const R = Math.min(6.5, 1.6 + power * 0.42); const near = hits.uHit.value.findIndex((h) => v.set(h.x, h.y, h.z).distanceToSquared(hit.p) < 9); let i = near; if (i < 0) { i = next; next = (next + 1) % N; }
+  if (!hit) return null; const R = Math.min(6.5, 1.6 + power * 0.42); const near = hits.uHit.value.findIndex((h) => v.set(h.x, h.y, h.z).distanceToSquared(hit.p) < 9); let i = near; if (i < 0) i = hits.uHit.value.findIndex((h) => h.w <= 0); if (i < 0) { const P = world.game?.player.pos ?? p; let far = -1; hits.uHit.value.forEach((h, k) => { const d = v.set(h.x, h.y, h.z).distanceToSquared(P); if (d > far) { far = d; i = k; } }); } // the hole furthest from the player is the one that gets repaired
   const h = hits.uHit.value[i]; h.set(hit.p.x, hit.p.y, hit.p.z, near >= 0 ? Math.min(7.5, h.w + 1.2) : R); hits.uHot.value[i].set(1, (hit.p.x * 7.3 + hit.p.z * 3.1) % 50, 0, 0); hit.r = h.w; hit.i = i; return hit;
 }
 /** Hot edges cool down; the worst holes keep smoking for a while. */

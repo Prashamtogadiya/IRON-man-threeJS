@@ -26,11 +26,13 @@ import { Street, props } from './street.js';
 import { Grove, restPlants } from './plants.js';
 import { Skylight } from './skylight.js';
 import { Scatter } from './scatter.js';
+import { Breakables } from './breakables.js';
+import { Breach } from './breach.js';
 
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF;
 const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan: neonPlan, build: buildNeon } };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
-const BLOCK = { tower: 0, mid: 1, park: 2, plaza: 3 };
+const UPV = new THREE.Vector3(0, 1, 0), BLOCK = { tower: 0, mid: 1, park: 2, plaza: 3 };
 
 export class World {
   constructor(id, scene, physics, quality, photo) {
@@ -39,10 +41,10 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0;
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
-    if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
+    this.breaks = new Breakables(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
     this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set(this.groves.map((g) => g.K)));
-    if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this);
+    if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
     physics.step(); // builds the query structures before the first ray cast
   }
@@ -220,9 +222,9 @@ export class World {
     const head = new THREE.BoxGeometry(0.85, 0.1, 0.28); head.translate(1.6, 6.32, 0);
     const on = def.lit > 0.08, pm = this.instanced(pole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.5 }), list.length, false);
     const hm = this.lampHeads = this.instanced(head, new THREE.MeshBasicMaterial({ color: C.set(def.litColors[0]).clone().multiplyScalar(on ? 3 : 0.75) }), list.length, false);
-    list.forEach(([x, z, ry], i) => {
-      M.compose(V.set(x, 0, z), Q.setFromEuler(E.set(0, ry, 0)), S.set(1, 1, 1)); pm.setMatrixAt(i, M); hm.setMatrixAt(i, M);
-      this.physics.post(x, 3.2, z, 3.2, 0.12);
+    hm.setColorAt(0, C.set(0xffffff)); list.forEach(([x, z, ry], i) => {
+      const home = new THREE.Matrix4().compose(V.set(x, 0, z), Q.setFromEuler(E.set(0, ry, 0)), S.set(1, 1, 1)); pm.setMatrixAt(i, home); hm.setMatrixAt(i, home);
+      this.physics.post(x, 3.2, z, 3.2, 0.12); this.breaks.add({ x, y: 0, z, ry, hx: 0.12, hh: 3.2, hz: 0.12, mass: 130, need: 3.4, kind: 'lamp', move: (m) => { pm.setMatrixAt(i, m ?? home); hm.setMatrixAt(i, m ?? home); hm.setColorAt(i, C.setScalar(m ? 0.02 : 1)); pm.instanceMatrix.needsUpdate = hm.instanceMatrix.needsUpdate = hm.instanceColor.needsUpdate = true; } });
     });
   }
   buildCars() { const d = this.detail, dead = this.id === 'cinder' || this.id === 'cryon'; this.traffic = new Cars(this, d ? 60 : 34, dead ? 0 : d ? 52 : 22); this.cars = this.traffic.list; if (!dead) this.lights = signals(this, buildParts, part); }
@@ -266,7 +268,7 @@ export class World {
   /** Run just before the main picture. */
   reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), this.flora_, this.gateBase], this.time); }
   render(dt, camera, focus, player) {
-    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
+    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.breaks.render(); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
     this.time += dt; this.wind.value = this.time; if (this.beacon) this.beacon.visible = this.time % 1.6 < 0.9;
     const gu = this.grass?.material.userData.u; if (gu) { this.grass.visible = camera.position.y - this.land.at(camera.position.x, camera.position.z) < 32; gu.uTime.value = this.time; gu.uCam.value.copy(camera.position); }
     this.sky.position.copy(camera.position); this.sky.material.uniforms.time.value = this.time;
@@ -284,12 +286,14 @@ export class World {
     this.sun.position.copy(t).addScaledVector(this.sunDir, 330);
   }
   /** One game tick: traffic, people and weather. */
-  step(dt, game) { const foes = game.enemies.list; this.live?.(dt, game); if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
+  step(dt, game) { const foes = game.enemies.list; this.live?.(dt, game); if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); this.breaks.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
   /** People for a mission in a world that has no crowds. */
   crew() { if (!this.people && crowd.ready) this.people = new People(this, 0); }
-  blast(p, radius, force) { this.game?.story?.strike(p, Math.min(radius, 6), Math.abs(force) * 20); this.traffic?.blast(p, radius, force); if (force > 3) this.people?.alarm(p, radius * 3.2); if (force >= 6.5 && this.game) this.scar(p, radius, force); }
+  blast(p, radius, force) { this.game?.story?.strike(p, Math.min(radius, 6), Math.abs(force) * 20); this.traffic?.blast(p, radius, force); this.breaks.blast(p, radius, force); this.game?.fx.debris.push(p, radius, force * 0.8); if (force > 3) this.people?.alarm(p, radius * 3.2); if (force >= 6.5 && this.game) { this.scar(p, radius, force); if (force >= 8) this.crater(p, radius); } }
+  /** Heavy blows on open ground break it up. */
+  crater(p, radius) { const y = this.physics.height(p.x, p.z), R = clamp(radius * 0.62, 2.2, 7.5); if (Math.abs(p.y - y) > 1.8 || Math.abs((this.span?.(p.x, p.z) ?? y) - y) > 0.3 || y < (this.def.land?.sea ?? -4)) return; if (!this.breach.crater(p.x, p.z, R, !this.wild)) return; const fx = this.game.fx; V.set(p.x, y + 0.5, p.z); fx.crack(V, R * 1.5); fx.debris.burst(V, UPV, Math.ceil(R * 3 * fx.scale), 6 + R, 0.1 + R * 0.02, 'stone', this.breach.tint ?? 0x8a7f70, 1); }
   /** A blast against a wall: broken windows, soot, and pieces of the building coming down. */
-  scar(p, radius, force) { const G = this.game, h = wound(this, p, radius * 0.75, Math.min(12, force)); if (!h) return; const k = G.fx.scale; G.fx.debris.burst(h.p, h.n, Math.ceil(12 * k), 8, 0.42); G.fx.debris.burst(h.p, h.n, Math.ceil(9 * k), 10, 0.22, 'glass'); G.fx.debris.burst(h.p, h.n, Math.ceil(3 * k), 7, 0.4, 'metal'); G.sound.play('glass', G.near(h.p, 170), h.p); }
+  scar(p, radius, force) { const G = this.game, h = wound(this, p, radius * 0.75, Math.min(12, force)); if (!h) return; const k = G.fx.scale; this.breach.tear(h); const big = Math.min(1.5, h.r / 4); G.fx.debris.burst(h.p, h.n, Math.ceil(16 * k * big), 7, 0.3 + 0.3 * big, 'stone', h.b.color); G.fx.debris.burst(h.p, h.n, Math.ceil(10 * k), 10, 0.22, 'glass'); G.fx.debris.burst(h.p, h.n, Math.ceil(4 * k * big), 6, 0.45, 'metal'); G.fx.fall(h.p, h.n, h.r); if (big > 0.8) G.sound.play('stone', G.near(h.p, 150), h.p); G.sound.play('glass', G.near(h.p, 170), h.p); }
   /** Nearest street crossing to a point. */
   crossing(x, z) {
     if (this.wild) return { x: x + (Math.random() - 0.5) * 14, z: z + (Math.random() - 0.5) * 14 };

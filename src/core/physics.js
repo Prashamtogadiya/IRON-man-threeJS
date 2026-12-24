@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { STEP } from '../config.js';
 
-export const G = { WORLD: 1, PLAYER: 2, ENEMY: 4, PROP: 8, GROUND: 16 };
+export const G = { WORLD: 1, PLAYER: 2, ENEMY: 4, PROP: 8, GROUND: 16, RUBBLE: 32 };
 const SOLID = G.WORLD | G.GROUND; // what rays, shots and the camera hit
 export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -9,7 +9,7 @@ const Q_ID = { x: 0, y: 0, z: 0, w: 1 };
 
 export class Physics {
   static async init() { await RAPIER.init(); return new Physics(); }
-  constructor() { this.reset(1); }
+  constructor() { this.R = RAPIER; this.reset(1); }
   reset(gravityScale) {
     this.height = this.land = () => 0; this.posts = new Map(); this.live = new Map(); this.pc = null;
     this.world?.free();
@@ -44,6 +44,10 @@ export class Physics {
   }
   /** Small round things (bins, poles, trunks) are only solid near the player: thousands of them would slow every tick. */
   post(x, y, z, hh, r) { const k = `${Math.floor(x / 24)},${Math.floor(z / 24)}`; let l = this.posts.get(k); if (!l) this.posts.set(k, (l = [])); l.push([x, y, z, hh, r]); }
+  /** Takes a broken post away for good. */
+  unpost(x, z) { const k = `${Math.floor(x / 24)},${Math.floor(z / 24)}`, l = this.posts.get(k), i = l ? l.findIndex((a) => Math.abs(a[0] - x) < 0.01 && Math.abs(a[2] - z) < 0.01) : -1; if (i < 0) return null; const [a] = l.splice(i, 1), L = this.live.get(k); if (L) this.world.removeCollider(L.splice(i, 1)[0], false); return a; }
+  /** And puts it back when the street has been repaired. */
+  repost(a) { const k = `${Math.floor(a[0] / 24)},${Math.floor(a[2] / 24)}`; let l = this.posts.get(k); if (!l) this.posts.set(k, (l = [])); l.push(a); this.live.get(k)?.push(this.cylinder(...a)); }
   solidNear(x, z) {
     const cx = Math.floor(x / 24), cz = Math.floor(z / 24); if (this.pc === cx * 1000 + cz) return; this.pc = cx * 1000 + cz; const keep = new Set();
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const k = `${cx + i},${cz + j}`, l = this.posts.get(k); if (!l) continue; keep.add(k); if (!this.live.has(k)) this.live.set(k, l.map((a) => this.cylinder(...a))); } for (const [k, l] of this.live) if (!keep.has(k)) { for (const c of l) this.world.removeCollider(c, false); this.live.delete(k); }
@@ -60,7 +64,7 @@ export class Physics {
     const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z)
       .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setLinearDamping(0.25).setAngularDamping(0.6).setCcdEnabled(true));
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setMass(mass).setFriction(0.75).setRestitution(0.1)
-      .setCollisionGroups(groups(G.PROP, SOLID | G.PLAYER | G.PROP)), b);
+      .setCollisionGroups(groups(G.PROP, SOLID | G.PLAYER | G.PROP | G.RUBBLE)), b);
     return b;
   }
   /** Kinematic capsule moved by a swept character controller, so it cannot tunnel at any speed. */

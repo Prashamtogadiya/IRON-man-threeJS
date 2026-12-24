@@ -59,7 +59,7 @@ function streaks() { const n = 170, p = new Float32Array(n * 6), e = new Float32
 
 export class FX {
   constructor(scene, physics) {
-    this.scene = scene; this.scale = 1; this.physics = physics; this.debris = new Debris(scene, physics);
+    this.scene = scene; this.scale = 1; this.physics = physics; this.debris = new Debris(scene, physics, this);
     this.hot = new Particles(scene, 5000, true); this.hot.floor = (x, z) => physics.height(x, z); this.puffs = new Puffs(scene); this.streak = new Sparks(scene); this.plumes = new Plumes(scene); this.flying = []; this.vents = [];
     this.smoke = { emit: (p, vx, vy, vz, r, g, b, life, size, grav) => this.puffs.emit(p, vx, vy, vz, { size: size * 0.28, to: size * 1.05, life: life * 1.3, a: 0.62, color: [r, g, b], lift: grav * 0.6, floor: this.ground(p) }) };
     this.jets = []; this.waits = []; this.rings = this.pool(16, () => new THREE.CircleGeometry(1, 56), ringMaterial); this.balls = this.pool(16, () => new THREE.PlaneGeometry(2, 2), boomMaterial); this.balls.forEach((o) => (o.m.frustumCulled = false)); this.bolts = this.pool(30, boltGeometry, boltMaterial); this.bolts.forEach((o) => (o.m.frustumCulled = false)); this.zones = this.pool(8, () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), zoneMaterial); this.lanes = this.pool(5, () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.translate(0, 0, 0.5); return g; }, laneMaterial); this.trails = new Trails(scene); this.aimLine = new Line(scene); this.chain = new Line(scene); this.sunC = new THREE.Color(1, 1, 1); this.px = new PowerFX(scene); this.flashes = this.pool(16, () => new THREE.PlaneGeometry(2, 2), flashMaterial);
@@ -92,6 +92,14 @@ export class FX {
   flash(p, r, color, d = 0.12) { const o = this.fire(this.flashes, p, r, color, d); o.c.multiplyScalar(this.flashK ?? 1); o.m.material.uniforms.seed.value = Math.random() * 6.283; }
   /** Burnt mark on whatever surface is nearest below, optionally still glowing. */
   scorch(p, r, color = 0xff6a20) { const h = this.physics.castNormal({ x: p.x, y: p.y + 0.6, z: p.z }, { x: 0, y: -1, z: 0 }, r * 0.7 + 1.6); if (!h) return; w.set(p.x, p.y + 0.6 - h.t, p.z).addScaledVector(h.n, 0.05); this.decals.add(w, h.n.x, h.n.y, h.n.z, r, C.set(color), 26); }
+  /** A hit on something alive: chips of hide and glowing droplets fly off the far side of the blow. d: the way the blow went. */
+  wound(p, d, color, k) { C.set(color); const f = this.ground(p); for (let i = 0, n = Math.ceil((3 + 9 * k) * this.scale); i < n; i++) { v.randomDirection().multiplyScalar(rand(2, 6)).addScaledVector(d, -rand(1, 6)); v.y += rand(1, 4); const g = i % 3 === 0 ? 0.9 : 0.12; this.streak.emit(p, v.x, v.y, v.z, C.r * g, C.g * g, C.b * g, rand(0.4, 0.9), rand(0.02, 0.05), -17, f); } if (k > 0.4) this.puffs.emit(p, -d.x * 1.5, 0.8, -d.z * 1.5, { size: 0.15, to: 0.6 + k * 0.7, life: rand(0.5, 0.9), a: 0.4, color: [C.r * 0.25 + 0.05, C.g * 0.25 + 0.05, C.b * 0.25 + 0.05], lift: -1, floor: f }); }
+  /** Cracks that run outward over the ground. */
+  crack(p, r) { const h = this.physics.castNormal({ x: p.x, y: p.y + 0.6, z: p.z }, { x: 0, y: -1, z: 0 }, 3); if (!h) return; w.set(p.x, p.y + 0.6 - h.t, p.z).addScaledVector(h.n, 0.04); this.decals.add(w, h.n.x, h.n.y, h.n.z, r, C.set(0x000000), 90, 2); }
+  /** Broken masonry runs down a wall in a curtain of dust. n: which way the wall faces, r: size of the hole. */
+  fall(p, n, r) { const c = C.set(0xa39c8f), y0 = this.ground(p), cr = c.r, cg = c.g, cb = c.b; for (let i = 0, k = Math.ceil((5 + r * 2.4) * this.scale); i < k; i++) { const s = (Math.random() - 0.5) * r * 0.9, d = Math.random(); w.set(p.x - n.z * s + n.x * 0.5, p.y - d * Math.min(10, p.y - y0) * 0.35, p.z + n.x * s + n.z * 0.5); const g = rand(0.75, 1.05); this.puffs.emit(w, n.x * rand(0.6, 3.4) + rand(-0.7, 0.7), -rand(0.5, 5), n.z * rand(0.6, 3.4) + rand(-0.7, 0.7), { size: 0.35 + r * 0.06, to: rand(0.35, 0.7) * r + 0.6, life: rand(2.2, 4.8), a: 0.5, color: [cr * g, cg * g, cb * g], lift: -0.7, floor: y0 }); } }
+  /** A heavy piece knocks on the ground. */
+  knock(p, k) { if (k > 0.35) this.g?.sound.play('stone', this.g.near(p, 60) * k * 0.6, p); }
   /** Where a shot or the beam touched a wall: a small burn, or a molten patch that cools down. dir: the way the shot was going. */
   burn(p, dir, color, size, melt = 0) { w.copy(p).addScaledVector(dir, -0.5); const h = this.physics.castNormal(w, dir, 1.6); if (!h) return; const n = h.n; w.addScaledVector(dir, h.t).addScaledVector(n, 0.03); this.decals.add(w, n.x, n.y, n.z, melt ? size : 0.3 + size * 1.6, C.set(color), melt ? 7 : 5, melt); return n; }
   bolt(a, b, color, d = 0.45) { const o = this.fire(this.bolts, a, 1, color, d), u = o.m.material.uniforms; u.a.value.copy(a); u.b.value.copy(b); u.seed.value = Math.random() * 99; }
@@ -152,7 +160,7 @@ export class FX {
     }
     if (dt > 0) { for (const o of this.waits) if ((o.t -= dt) <= 0) o.fn(); this.waits = this.waits.filter((o) => o.t > 0); this.aftermath(dt); } air.time.value += dt; air.flash.value.w *= Math.exp(-7 * dt); const W = this.world; if (W) { camera.updateMatrixWorld(); air.sunV.value.copy(W.sunDir).transformDirection(camera.matrixWorldInverse); air.sun.value.copy(this.sunC).multiplyScalar(1.12); air.sky.value.copy(W.hemi.color).multiplyScalar(Math.min(0.62, 0.2 * W.hemi.intensity)); }
     this.hot.flush(dt); this.puffs.flush(); this.streak.flush(); this.decals.flush();
-    this.debris.step(Math.min(dt, 0.05)); this.debris.render(dt); this.dt = dt; for (const pool of [this.balls, this.flashes, this.shells, this.bolts, this.zones, this.lanes]) for (const o of pool) {
+    this.debris.step(Math.min(dt, 0.05), player); this.debris.render(dt); this.dt = dt; for (const pool of [this.balls, this.flashes, this.shells, this.bolts, this.zones, this.lanes]) for (const o of pool) {
       if (!o.m.visible) continue; o.t += dt; const k = Math.max(0, o.t / o.d); if (k >= 1) { o.m.visible = false; o.t = o.d = 1; continue; }
       const u = o.m.material.uniforms; u.k.value = k; u.c.value.copy(o.c); o.m.scale.setScalar(o.r * (pool === this.balls ? (o.t < 0 ? 0.001 : 0.9 + 0.2 * k) : pool === this.shells ? 0.12 + 0.88 * (1 - (1 - k) ** 3) : pool === this.flashes ? 0.7 + 0.5 * k : 1)); if (pool === this.flashes) o.m.quaternion.copy(camera.quaternion); if (o.lw) o.m.scale.set(o.lw[0], 1, o.lw[1]);
     }
