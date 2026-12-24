@@ -3,6 +3,7 @@ import { CITY } from '../config.js';
 import { clamp, ease, rand } from '../core/util.js';
 import { store } from '../core/save.js';
 import { glowOf } from '../enemies/models.js';
+import { MISSIONS } from './missions/index.js';
 const v = new THREE.Vector3(), w = new THREE.Vector3(), DOWN = { x: 0, y: -1, z: 0 };
 const PODS = 5, POD_PAY = 60, RUN_PAY = 320, RUN_TIME = 55;
 
@@ -12,17 +13,21 @@ const PODS = 5, POD_PAY = 60, RUN_PAY = 320, RUN_TIME = 55;
  */
 export class Events {
   constructor(game) {
+    this.more = []; this.old = [];
     this.g = game; this.kind = null; this.last = null; this.quiet = 0; this.group = new THREE.Group(); game.scene.add(this.group); this.glow = new THREE.MeshBasicMaterial({ color: 0xffc46a });
     const shell = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.35, metalness: 0.4 }), dark = new THREE.MeshStandardMaterial({ color: 0x23272d, roughness: 0.5, metalness: 0.6 }), mk = (geo, mat, y = 0, p) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; p.add(m); return m; };
     const cap = new THREE.CapsuleGeometry(0.85, 1.1, 6, 18), belt = new THREE.CylinderGeometry(0.9, 0.9, 0.16, 20), nose = new THREE.ConeGeometry(0.62, 0.7, 18), fin = new THREE.BoxGeometry(0.1, 0.7, 2.3), win = new THREE.BoxGeometry(0.5, 0.42, 1.76);
     this.pods = Array.from({ length: PODS }, () => { const o = new THREE.Group(); mk(cap, shell, 0, o); mk(belt, dark, -0.35, o); mk(belt, this.glow, 0.42, o).scale.set(0.97, 0.5, 0.97); mk(nose, dark, -1.45, o).rotation.x = Math.PI; mk(fin, dark, 1.1, o); mk(win, this.glow, 0.02, o).scale.set(1, 0.6, 1); o.visible = false; this.group.add(o); return { o, p: new THREE.Vector3(), v: new THREE.Vector3(), on: false, wait: 0 }; });
-    const d = this.drone = new THREE.Group(); mk(new THREE.OctahedronGeometry(0.75, 0).scale(1, 0.45, 1.7), dark, 0, d); mk(new THREE.OctahedronGeometry(0.42, 0).scale(1, 0.6, 1.9), this.glow, 0.16, d); mk(new THREE.BoxGeometry(2.9, 0.06, 0.55), shell, 0, d); mk(new THREE.BoxGeometry(0.06, 0.6, 0.6), shell, 0.2, d).position.z = -1; d.visible = false; this.group.add(d); this.dp = new THREE.Vector3(); this.dv = new THREE.Vector3(); this.way = [];
+    const d = this.drone = new THREE.Group(); mk(new THREE.OctahedronGeometry(0.75, 0).scale(1, 0.45, 1.7), dark, 0, d); mk(new THREE.OctahedronGeometry(0.42, 0).scale(1, 0.6, 1.9), this.glow, 0.16, d); mk(new THREE.BoxGeometry(2.9, 0.06, 0.55), shell, 0, d); mk(new THREE.BoxGeometry(0.06, 0.6, 0.6), shell, 0.2, d).position.z = -1; d.visible = false; this.group.add(d); this.dp = new THREE.Vector3(); this.dv = new THREE.Vector3(); this.way = []; this.more = MISSIONS.map((M) => new M(this));
   }
   get active() { return !!this.kind; }
-  clear() { this.kind = null; this.drone.visible = false; for (const p of this.pods) { p.on = false; p.o.visible = false; } }
+  /** The mission from src/game/missions that is running, if any. */
+  get own() { return this.kind && this.more.find((m) => m.id === this.kind); }
+  get mood() { return this.own?.mood ?? 'tense'; }
+  clear() { this.own?.clear(); this.kind = null; this.drone.visible = false; for (const p of this.pods) { p.on = false; p.o.visible = false; } }
   /** Called by the director whenever a rift is due. Returns true when an event takes its place. */
-  offer() { const { g } = this; if (g.save.wins < 1 || this.quiet-- > 0 || Math.random() > 0.55) return false; this.quiet = 1; const k = this.last === 'pods' ? 'runner' : 'pods'; return this.start(k); }
-  start(k) { this.clear(); const ok = k === 'pods' ? this.startPods() : this.startRunner(); if (ok) { this.kind = this.last = k; this.g.sound.play('alert', 0.7); } return ok; }
+  offer() { const { g } = this; if (g.save.wins < 1 || this.quiet-- > 0 || Math.random() > 0.55) return false; this.quiet = this.more.length ? 0 : 1; const l = [['pods', 1], ['runner', 1], ...this.more.filter((m) => !m.worlds || m.worlds.includes(g.world.id)).map((m) => [m.id, m.weight ?? 1])], keep = Math.min(5, l.length - 1); for (let n = 0; n < 4; n++) { const o = l.filter(([k]) => !this.old.slice(-keep).includes(k)); let r = rand(o.reduce((a, [, x]) => a + x, 0)); const k = (o.find(([, x]) => (r -= x) <= 0) ?? o[0])[0]; this.old.push(k); if (this.start(k)) return true; } return false; }
+  start(k) { this.clear(); const m = this.more.find((q) => q.id === k), ok = m ? m.start() : k === 'pods' ? this.startPods() : this.startRunner(); if (!ok) m?.clear(); if (ok) { this.kind = this.last = k; this.g.sound.play('alert', 0.7); } return ok; }
 
   // ---------------------------------------------------------------- falling pods
   startPods() {
@@ -72,15 +77,16 @@ export class Events {
     if (ok) { g.sound.play('win'); g.hud.banner(text, pay ? 'Bonus paid' : 'Every one counts', pay); g.voice.say('done'); } else { g.sound.play('deny'); g.hud.banner(text, 'There will be another'); g.voice.say('fail'); }
   }
 
-  step(dt) { if (!this.kind) return; if (this.g.player.dead > 0 && this.kind === 'runner') { this.end(false, 0, 'The courier drone got away'); return; } if (this.kind === 'pods') this.stepPods(dt); else this.stepRunner(dt); }
+  step(dt) { if (!this.kind) return; if (this.own) { this.own.step(dt); return; } if (this.g.player.dead > 0 && this.kind === 'runner') { this.end(false, 0, 'The courier drone got away'); return; } if (this.kind === 'pods') this.stepPods(dt); else this.stepRunner(dt); }
   /** What the HUD should point at. */
   get marker() {
+    if (this.own) return this.own.marker ?? null;
     if (this.kind === 'runner') return { p: this.dp, name: `Courier, ${Math.ceil(this.t)} s` }; if (this.kind !== 'pods') return null;
     let best = null; for (const p of this.pods) if (p.on && p.wait <= 0 && (!best || p.p.y - p.y < best.p.y - best.y)) best = p; return best && { p: best.p, name: `Pod, ${Math.max(0, Math.ceil((best.p.y - best.y) / Math.max(1, -best.v.y)))} s to impact` };
   }
-  get all() { return this.kind === 'runner' ? [this.dp] : this.kind === 'pods' ? this.pods.filter((p) => p.on && p.wait <= 0).map((p) => p.p) : []; }
+  get all() { if (this.own) return this.own.all ?? []; return this.kind === 'runner' ? [this.dp] : this.kind === 'pods' ? this.pods.filter((p) => p.on && p.wait <= 0).map((p) => p.p) : []; }
   render(dt, t) {
-    if (!this.kind) return; const { fx } = this.g, n = 1.6 + Math.sin(t * 9) * 0.6; this.glow.color.setRGB(2.6 * n, 1.5 * n, 0.5 * n);
+    if (!this.kind) return; if (this.own) { this.own.render?.(dt, t); return; } const { fx } = this.g, n = 1.6 + Math.sin(t * 9) * 0.6; this.glow.color.setRGB(2.6 * n, 1.5 * n, 0.5 * n);
     for (const p of this.pods) { p.o.visible = p.on && p.wait <= 0; if (!p.o.visible) continue; p.o.position.copy(p.p); p.o.rotation.set(Math.sin(t * 2.1 + p.y) * 0.16, t * 0.9, Math.cos(t * 1.7) * 0.16); if (dt > 0 && Math.random() < 34 * dt) { w.copy(p.p).setY(p.p.y + 1.6); fx.smoke.emit(w, rand(-1, 1), 3, rand(-1, 1), 0.16, 0.15, 0.15, rand(1.2, 2.2), rand(1.2, 2.2), 0.3); fx.hot.emit(w, rand(-2, 2), rand(1, 5), rand(-2, 2), 1, 0.45, 0.12, 0.6, 0.4, 0); } }
     if (this.kind === 'runner') { const d = this.drone; d.position.copy(this.dp); if (this.dv.lengthSq() > 1) d.lookAt(w.copy(this.dp).add(this.dv)); if (dt > 0) for (let i = 0; i < 3; i++) fx.hot.emit(w.copy(this.dp).addScaledVector(this.dv, -0.03 - i * dt * 0.33), rand(-1, 1), rand(-1, 1), rand(-1, 1), 0.5, 0.26, 0.08, 0.7, 0.7, 0); }
   }

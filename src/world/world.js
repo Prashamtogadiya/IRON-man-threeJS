@@ -28,6 +28,7 @@ import { Skylight } from './skylight.js';
 import { Scatter } from './scatter.js';
 import { Breakables } from './breakables.js';
 import { Breach } from './breach.js';
+import { PLACES } from './places/index.js';
 
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF;
 const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan: neonPlan, build: buildNeon } };
@@ -43,8 +44,8 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0; const [lo, hi] = GRADE[id]; mood.lo.value.set(...lo); mood.hi.value.set(...hi);
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
-    this.breaks = new Breakables(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
-    if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
+    this.breaks = new Breakables(this); this.claimed = new Uint8Array(N * N); const here = PLACES.filter((p) => p.worlds.includes(id)); for (const p of here) p.claim?.(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
+    this.places = here.map((p) => p.build(this)).filter(Boolean); if (id === 'prime' && !this.base) { const b = new Base(this); if (b.stands) this.base = b; }
     if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
@@ -59,7 +60,7 @@ export class World {
       let t = d < 0.62 ? BLOCK.tower : BLOCK.mid;
       const k = r();
       if (centre) t = BLOCK.park; else if (k < 0.09) t = BLOCK.park; else if (k < 0.15 || r() > def.density) t = BLOCK.plaza;
-      const own = centre ? 0 : MAPS[this.id]?.plan(i, j) ?? 0; this.blocks[j * N + i] = own || t;
+      const own = centre ? 0 : this.claimed[j * N + i] ? BLOCK.plaza : MAPS[this.id]?.plan(i, j) ?? 0; this.blocks[j * N + i] = own || t;
       if (t === BLOCK.park || t === BLOCK.plaza) continue;
       this.skip = !!own; this.fillBlock(cx, cz, d, t); this.skip = false; // a block with its own design still uses up the same random numbers, so its neighbours stay put
     }
@@ -274,9 +275,9 @@ export class World {
     s.shadow.mapSize.set(t.shadow, t.shadow); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.12;
   }
   /** Run just before the main picture. */
-  reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, ...(this.land.ranges ?? []), ...(this.woods?.meshes ?? []), this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), this.flora_, this.gateBase], this.time); }
+  reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, ...(this.land.ranges ?? []), ...(this.woods?.meshes ?? []), this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), ...this.places.flatMap((p) => p.hide ?? []), this.flora_, this.gateBase], this.time); }
   render(dt, camera, focus, player) {
-    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.breaks.render(); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
+    for (const p of this.places) p.render?.(dt, camera, player); this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.breaks.render(); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
     this.time += dt; this.wind.value = this.time; if (this.beacon) this.beacon.visible = this.time % 1.6 < 0.9;
     const gu = this.grass?.material.userData.u; if (gu) { this.grass.visible = camera.position.y - this.land.at(camera.position.x, camera.position.z) < 32; gu.uTime.value = this.time; gu.uCam.value.copy(camera.position); }
     this.sky.position.copy(camera.position); this.sky.material.uniforms.time.value = this.time;
@@ -294,7 +295,7 @@ export class World {
     this.sun.position.copy(t).addScaledVector(this.sunDir, 330);
   }
   /** One game tick: traffic, people and weather. */
-  step(dt, game) { const foes = game.enemies.list; this.live?.(dt, game); if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); this.breaks.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
+  step(dt, game) { const foes = game.enemies.list; this.live?.(dt, game); if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); for (const p of this.places) p.step?.(dt, game); this.breaks.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
   /** People for a mission in a world that has no crowds. */
   crew() { if (!this.people && crowd.ready) this.people = new People(this, 0); }
   blast(p, radius, force) { this.game?.story?.strike(p, Math.min(radius, 6), Math.abs(force) * 20); this.traffic?.blast(p, radius, force); this.breaks.blast(p, radius, force); this.game?.fx.debris.push(p, radius, force * 0.8); if (force > 3) this.people?.alarm(p, radius * 3.2); if (force >= 6.5 && this.game) { this.scar(p, radius, force); if (force >= 8) this.crater(p, radius); } }
@@ -338,5 +339,5 @@ export class World {
     for (const b of this.buildings) if (b.y === 0) { g.fillStyle = b.sy > 60 ? '#7d929d' : '#5b6d77'; g.fillRect(b.x - b.sx / 2, b.z - b.sz / 2, b.sx, b.sz); }
     return { canvas: c, k, half };
   }
-  dispose() { this.skylight?.dispose(); this.clouds?.dispose(); this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.pitch?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
+  dispose() { for (const p of this.places) p.dispose?.(); this.skylight?.dispose(); this.clouds?.dispose(); this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.pitch?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
 }

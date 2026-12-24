@@ -7,6 +7,8 @@ import { mood } from '../world/mood.js';
 import { beasts } from './beasts.js';
 import { duel } from './vael.js';
 import { react } from './react.js';
+import { join } from './packs.js';
+import './roster.js';
 import { clamp, ease, rand, angDiff, segSphere } from '../core/util.js';
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), c = new THREE.Vector3(), end = new THREE.Vector3();
@@ -14,7 +16,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(),
 export class Enemies {
   constructor(game) { this.g = game; this.list = []; this.t = 0; this.rigs = new Rigs(); this.tether = null; this.sky = []; this.bodies = []; }
   /** physicsGone: the whole world is being replaced, so the models go too. */
-  clear(physicsGone) { this.sky = []; this.cutTether(); this.g.fx.aimLine.hide(); for (const e of this.list) { if (e.char && !physicsGone) e.char.remove(); this.g.fx.trails.drop(e.tr); this.rigs.give(e.rig); } for (const o of this.bodies) this.rigs.give(o.R); this.bodies.length = 0; this.list.length = 0; if (physicsGone) this.rigs.clear(); }
+  clear(physicsGone) { this.sky = []; this.cutTether(); this.g.fx.aimLine.hide(); for (const e of this.list) { if (!e.ended) { e.ended = true; e.meta.end?.(e, this); } if (e.char && !physicsGone) e.char.remove(); this.g.fx.trails.drop(e.tr); this.rigs.give(e.rig); } for (const o of this.bodies) this.rigs.give(o.R); this.bodies.length = 0; this.list.length = 0; if (physicsGone) this.rigs.clear(); }
   spawn(type, x, z, y = 0) {
     const { g } = this, B = META[type]; if (!B.fly) y = this.floor(x, z); else if (B.up) y = Math.max(y, g.physics.height(x, z) + B.up); const base = ENEMY[type], th = g.world.def.threat, lvl = 1 + Math.min(g.save.wins, 40) * 0.025;
     const rig = this.rigs.take(type, g.world.id);
@@ -25,7 +27,7 @@ export class Enemies {
     };
     if (!e.fly) { e.off = B.r + B.hh + 0.02; e.char = g.physics.character(x, y + e.off, z, B.r, B.hh, G.ENEMY, G.WORLD); e.cp = new THREE.Vector3(x, y + e.off, z); }
     if (type === 'leviathan') this.trailBody(e); if (e.solid) e.onStep = () => { const n = g.near(e.pos, type === 'titan' ? 150 : 70); g.sound.play('slam', n * (type === 'titan' ? 0.35 : 0.2), e.pos); g.player.shake = Math.max(g.player.shake, n * (type === 'titan' ? 0.42 : 0.12)); if (type === 'titan' || type === 'brute') g.world.blast(e.pos, e.radius + 2.5, 4); };
-    this.center(e); g.scene.add(rig.root); rig.root.scale.setScalar(0.01); this.list.push(e); return e;
+    B.begin?.(e, this); this.center(e); g.scene.add(rig.root); rig.root.scale.setScalar(0.01); this.list.push(e); return e;
   }
   /** Height of whatever low surface is underfoot (street or gate platform). */
   floor(x, z) { const over = this.g.world.span?.(x, z); if (over !== undefined) return over; const h = this.g.physics.height(x, z); return h + Math.max(0, 3 - this.g.physics.cast({ x, y: h + 3, z }, { x: 0, y: -1, z: 0 }, 3)); }
@@ -48,7 +50,7 @@ export class Enemies {
   strikeTarget(p, max) { const e = p.target; if (e && !e.dead && e.center.distanceTo(p.pos) < max + e.radius) return e; return this.ranked(p, max + 3)[0]; }
 
   damage(e, n, at, kind) {
-    if (e.dead) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } if (e.type === 'vael' && e.guard > 0 && kind === 'strike') { e.guard = 0; e.stun = 1.6; e.open = 1.6; this.g.fx.ring(e.center, 5, 0xff5a40); this.g.sound.play('snap', 1, e.center); this.g.hud.toast('Shield broken', true); }
+    if (e.dead) return 0; if (e.meta.hurt && !((n = e.meta.hurt(e, n, at, kind, this)) > 0)) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } if (e.type === 'vael' && e.guard > 0 && kind === 'strike') { e.guard = 0; e.stun = 1.6; e.open = 1.6; this.g.fx.ring(e.center, 5, 0xff5a40); this.g.sound.play('snap', 1, e.center); this.g.hud.toast('Shield broken', true); }
     const step = e.boss && e.stage < 3 && n < e.max ? e.max * (1 - e.stage / 3) : 0; let turnOver = false; if (step && e.hp - n <= step) { n = Math.max(1, e.hp - step); turnOver = true; } const real = Math.min(n, e.hp); e.hp -= n; e.hitT = 1; this.flinch(e, n, at); this.g.hud.number(at, n, kind); this.g.hud.mark(e.hp <= 0, kind === 'crit'); this.g.sound.play('hit', 0.8, at); if (n > 40 && e.hp > 0) this.call(e, 'hurt');
     if (turnOver && e.hp > 0) { this.stageUp(e); this.onStage?.(e); }
     if (e.hp <= 0) this.kill(e); return real;
@@ -58,7 +60,7 @@ export class Enemies {
   call(e, kind) { this.g.sound.creature(e.type, kind, this.g.near(e.center, e.boss ? 320 : e.solid || e.radius > 1.4 ? 130 : 75), e.center); }
   kill(e) {
     const { g } = this, glow = glowOf(g.world.id); e.hp = 0; e.dead = 1e-4; e.char?.remove(); e.char = null;
-    const body = this.fall(e); e.body = body; g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); if (e.boss) g.lens.kill(e); } this.call(e, 'die');
+    const own = e.meta.die?.(e, this), body = own ? null : this.fall(e); e.body = body; if (!own) g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); if (e.boss) g.lens.kill(e); } this.call(e, 'die');
     g.director.onKill(e); g.goals.bump('kills'); g.goals.bump(e.type); g.fx.flash(e.center, e.radius * 4, 0xffffff, 0.14); g.fx.ring(e.center, e.radius * 5, glow, undefined, 0.7);
   }
   stun(e, t) { if (e.broken > 0) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
@@ -77,7 +79,7 @@ export class Enemies {
       e.cd3 -= dt; if (e.state === 'leap') this.leaping(e, dt); else this[e.type === 'titan' ? 'brute' : e.type](e, dt, P);
       this.center(e);
     }
-    const gone = this.list.filter((e) => e.dead > 0.7); for (const e of gone) if (!e.body) this.rigs.give(e.rig); if (gone.length) this.list = this.list.filter((e) => e.dead <= 0.7);
+    const gone = this.list.filter((e) => e.dead > (e.meta.wake ?? 0.7)); for (const e of gone) if (!e.ended) { e.ended = true; e.meta.end?.(e, this); } for (const e of gone) if (!e.body) this.rigs.give(e.rig); if (gone.length) this.list = this.list.filter((e) => e.dead <= (e.meta.wake ?? 0.7));
   }
   /** Thrown by the player: it flies until it meets a wall or one of its own. */
   flying(e, dt) {
@@ -216,4 +218,4 @@ export class Enemies {
     }
   }
 }
-Object.assign(Enemies.prototype, beasts, duel, react);
+Object.assign(Enemies.prototype, beasts, duel, react); join(Enemies);

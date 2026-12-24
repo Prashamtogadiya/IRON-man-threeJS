@@ -5,24 +5,25 @@ import { glowOf } from './models.js';
 import { store } from '../core/save.js';
 
 import { SQUADS, TRAITS } from '../config.js';
-const SURGE = ['Rift surge', 'Three waves, each a different squad', [], 150, 9], squad = (t) => (t === 'surge' ? SURGE : SQUADS[t] ?? [t, '', [[t, 1]], 60, 7]), FLYING = { drake: 30, stinger: 14, wraith: 6, warden: 14, leviathan: 45, vael: 9 };
+import { META } from './forms.js';
+const SURGE = ['Rift surge', 'Three waves, each a different squad', [], 150, 9], squad = (t) => (t === 'surge' ? SURGE : SQUADS[t] ?? [t, '', [[t, 1]], 60, 7]), FLYING = { drake: 30, stinger: 14, wraith: 6, warden: 14, leviathan: 45, vael: 9 }, high = (t) => FLYING[t] ?? META[t]?.drop;
 /** Opens rifts at random crossings, tracks the fight and pays out. */
 export class Director {
   constructor(game) { this.g = game; this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), portalMaterial(0xb45cff)); this.mesh.visible = false; game.scene.add(this.mesh); this.reset(); }
   reset(delay = 7) { this.state = 'calm'; this.t = delay; this.foes = []; this.total = 0; this.mesh.visible = false; }
   get label() { return this.type ? squad(this.type)[0] : 'Monsters'; }
   /** For the music. */
-  get mood() { return this.state === 'fight' ? (this.big ? 'boss' : 'fight') : this.state === 'warn' || this.g.events.active ? 'tense' : 'calm'; }
+  get mood() { return this.state === 'fight' ? (this.big ? 'boss' : 'fight') : this.state === 'warn' ? 'tense' : this.g.events.active ? this.g.events.mood : 'calm'; }
   get marker() { return this.state === 'warn' ? this.pos : null; }
   get hp() { let h = 0, m = 0; for (const e of this.foes) { h += e.hp; m += e.max; } return m ? h / m : 0; }
-  /** Every fifth rift is a boss; the two bosses take turns. The same squad never comes twice in a row. */
+  /** Every fifth rift is a boss; the bosses take turns. A squad does not come back until four others have been. */
   roll() {
-    const { bias, boss } = this.g.world.def, n = this.g.save.wins + 1; if (n % 5 === 0) return boss[(n / 5 - 1) % boss.length]; const pool = Object.entries(bias).filter(([k]) => k !== this.last && !(k === 'surge' && n < 3)); let r = rand(pool.reduce((a, [, x]) => a + x, 0));
+    const { bias, boss } = this.g.world.def, n = this.g.save.wins + 1; if (n % 5 === 0) return boss[(n / 5 - 1) % boss.length]; const old = this.recent ??= [], left = Object.entries(bias).filter(([k]) => !(k === 'surge' && n < 3)), pool = left.filter(([k]) => k !== this.last && !old.slice(-Math.min(4, left.length - 2)).includes(k)); let r = rand(pool.reduce((a, [, x]) => a + x, 0));
     for (const [k, x] of pool) if ((r -= x) <= 0) return k; return pool[0][0];
   }
   open(type = this.roll()) {
-    const { g } = this; this.type = this.last = type; const q = squad(type), size = q[4], lead = q[2][0]?.[0], s = g.world.spawnPoint(g.player.pos, size > 10 ? 90 : 60, 150);
-    this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + (FLYING[lead] ? FLYING[lead] + 10 : size * 0.85), s.z); this.size = size; this.state = 'warn'; this.t = 3.2; this.mesh.material.uniforms.c.value.set(glowOf(g.world.id)); this.mesh.position.copy(this.pos); this.mesh.visible = true; this.grow = 0;
+    const { g } = this; this.type = this.last = type; (this.recent ??= []).push(type); if (this.recent.length > 6) this.recent.shift(); const q = squad(type), size = q[4], lead = q[2][0]?.[0], s = g.world.spawnPoint(g.player.pos, size > 10 ? 90 : 60, 150);
+    this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + (high(lead) ? high(lead) + 10 : size * 0.85), s.z); this.size = size; this.state = 'warn'; this.t = 3.2; this.mesh.material.uniforms.c.value.set(glowOf(g.world.id)); this.mesh.position.copy(this.pos); this.mesh.visible = true; this.grow = 0;
     g.sound.play('alert', 1, this.pos); const T = TRAITS[g.world.id], big = this.big = g.world.def.boss.includes(type) || type === 'vael'; if (big) g.hud.boss(q[0], q[1].replace(/^Boss\. /, '')); else g.hud.say(q[0], q[1], true); g.voice.say(big ? 'boss' : 'rift', big); if (this.told !== g.world.id && type !== 'surge') { this.told = g.world.id; g.hud.banner(`${T.name} monsters`, T.tip); }
     this.waves = type === 'surge' ? this.surge() : [this.grown(q[2])]; for (const w of this.waves) for (const [t, n] of w) g.enemies.rigs.warm(t, n);
   }
@@ -41,7 +42,7 @@ export class Director {
       if (!this.waves.length) this.win(); else if ((this.gap += dt) > 1.6) { this.gap = 0; const s = g.world.spawnPoint(g.player.pos, 40, 110); this.pos.set(s.x, g.physics.height(s.x, s.z) + 7, s.z); this.foes = []; this.release(this.pos); g.fx.explode(this.pos, 7, glowOf(g.world.id)); g.sound.play('roar', 1, this.pos); }
     }
   }
-  drop(type, n, p, k) { const { g } = this, R = n > 1 ? (type === 'skitter' || type === 'stinger' ? 4.5 : 9) : 0; for (let i = 0; i < n; i++) { const a = i * 2.4 + k * 2, x = p.x + Math.cos(a) * R + (k ? Math.sin(k * 2.1) * 9 : 0), z = p.z + Math.sin(a) * R + (k ? Math.cos(k * 2.1) * 9 : 0); g.enemies.add(type, x, z, FLYING[type] ? g.physics.height(x, z) + FLYING[type] + (i % 3) * 3 : 0); } }
+  drop(type, n, p, k) { const { g } = this, R = n > 1 ? (type === 'skitter' || type === 'stinger' ? 4.5 : 9) : 0; for (let i = 0; i < n; i++) { const a = i * 2.4 + k * 2, x = p.x + Math.cos(a) * R + (k ? Math.sin(k * 2.1) * 9 : 0), z = p.z + Math.sin(a) * R + (k ? Math.cos(k * 2.1) * 9 : 0); g.enemies.add(type, x, z, high(type) ? g.physics.height(x, z) + high(type) + (i % 3) * 3 : 0); } }
   release(p) { const w = this.waves.shift(); this.wave++; w.forEach(([t, n], k) => this.drop(t, n, p, k)); if (this.type === 'surge') this.g.hud.say(`Wave ${this.wave} of 3`, '', true); }
   onKill() { this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.05); }
   win() {
