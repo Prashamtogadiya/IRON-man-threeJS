@@ -1,8 +1,6 @@
 """Sculpting kit: armour as signed distance fields (metres, y up, z front, x = the wearer's left).
 A body form F is blended from simple solids. Each plate is a shell that floats over F, cut out by an outline."""
 import numpy as np
-from skimage.measure import marching_cubes
-import fast_simplification as fs
 f32 = np.float32
 A = lambda *v: np.array(v, f32)
 length = lambda q: np.sqrt((q * q).sum(-1))
@@ -72,6 +70,7 @@ def grad(fn, p, e):
 def grid(lo, hi, v): ax = [np.arange(lo[i], hi[i] + v, v, f32) for i in range(3)]; return np.stack(np.meshgrid(*ax, indexing='ij'), -1)
 def carve(pl, lo, hi, vox=.0022, tris=26000):
     """Mesh one plate: coarse search for its box, fine marching cubes, then an even simplification."""
+    from skimage.measure import marching_cubes; import fast_simplification as fs
     c = grid(lo, hi, .009); d = pl.field(c); w = np.argwhere(d < .008)
     if not len(w): raise SystemExit(f'{pl.name}: empty')
     a, b = c[tuple(w.min(0))] - .012, c[tuple(w.max(0))] + .012; v = pl.vox or vox; g = grid(a, b, v); f = np.concatenate([pl.field(s) for s in np.array_split(g, max(1, g.shape[0] // 24))])

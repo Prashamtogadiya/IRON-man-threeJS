@@ -3,6 +3,7 @@ import { SKINS, OTHERS } from '../config.js';
 import { Motion } from './motion.js';
 import { hero, limb } from './moves.js';
 import { crowd } from '../world/people.js';
+import { far } from '../world/sunshadow.js';
 import { ease, lerp, clamp, smooth } from '../core/util.js';
 
 const PILOT = { h: 0.278, y: -0.047, z: 0.096 };
@@ -14,13 +15,13 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3
 function armour(U) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U, { uAmb: far.uAmb });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aT; attribute vec4 aC; varying vec3 vL,vLn; varying vec4 vS; uniform float uBuild;`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vL=position; vLn=normal; vS=vec4(uv,aT);
       if(aC.w>=0.&&uBuild<1.){ float k=1.-smoothstep(0.,1.,clamp((uBuild*1.35-aC.w*.85)/.42,0.,1.)); vec3 o=normalize(vec3(aC.x,.15*aC.y,aC.z)+vec3(.001)); float a=k*(2.+aC.w*3.), c=cos(a), n=sin(a); vec3 q=(transformed-aC.xyz)*(k>.995?0.:1.); q.xz=mat2(c,n,-n,c)*q.xz; transformed=aC.xyz+q+o*k*(.35+aC.w*.6)+vec3(0.,k*(1.-k)*.5,0.); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut;
+      varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform vec3 uAmb; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut; vec3 gC;
       float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float ns(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -35,14 +36,18 @@ function armour(U) {
         vec3 wn=normalize((vec4(normalMatrix*vLn,0.)*viewMatrix).xyz); float burn=0.; for(int i=0;i<4;i++){ vec4 h=uScar[i]; burn=max(burn,smoothstep(.62,1.05,dot(wn,h.xyz)+(dn-.5)*1.1)*h.w); }
         float cut=0.; for(int i=0;i<2;i++){ float a=i==0?.62:2.3; vec2 q=vec2(vL.x*.8+vL.z*.6,vL.y); q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))*(i==0?31.:23.); float id=floor(q.y), y=abs(q.y-id-.5), w=fwidth(q.y), n=hh(vec3(id*.37+float(i)*5.1,2.7,1.3)); cut=max(cut,step(1.-uDmg*.34-burn*.3,n)*smoothstep(.62,.7,ns(vec3(q.x*.24+id*3.7,id*1.3,float(i)*7.)))*(1.-smoothstep(.05,.05+max(w,.05),y))*clamp(.35/max(w,.01),0.,1.)); }
         gCut=cut*(1.-under); base=mix(base,vec3(.62,.6,.57),gCut*.85); gR=mix(gR,.3,gCut); gM=mix(gM,1.,gCut); gSoot=max(gSoot,burn*.9*(1.-gCut*.7)); gEmber+=smoothstep(.55,.8,burn)*smoothstep(.7,.8,ns(vL*46.))*.3;
-        diffuseColor.rgb=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
+        diffuseColor.rgb=gC=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(gR+gSoot*.45,.06,1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=gM*(1.-gSoot*.6);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 d=texture2D(uSN,vS.xy).xyz*2.00787-1.00787; d*=abs(d); d.x*=vS.w; normal=normalize(normalMatrix*(normalize(vLn)+d)); }')
       .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\n vec3 clearcoatNormal=normal;\n#endif')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.);');
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { // soft light strips that turn with the camera, like the lamps around a car in a photo studio: they draw every edge and curve
+        vec3 r=reflect(-normalize(vViewPosition),normalize(normal)); float up=smoothstep(-.35,.35,r.y), k=smoothstep(.34,.46,-r.x)*smoothstep(.8,.68,-r.x)*up+.8*smoothstep(.7,.78,r.x)*smoothstep(.97,.9,r.x)*up+.55*smoothstep(.6,.72,r.y)*smoothstep(.95,.84,r.y);
+        totalEmissiveRadiance+=(gC*gM*1.5+vec3(.05))*dot(uAmb,vec3(.34))*k*(1.-smoothstep(.45,.75,gR))*(.25+.75*gAo)*(1.-gSoot*.8); }
+      totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.);`);
   };
-  m.customProgramCacheKey = () => 'armour5'; return m;
+  m.customProgramCacheKey = () => 'armour6'; return m;
 }
 const flameMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
