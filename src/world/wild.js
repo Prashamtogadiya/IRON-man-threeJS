@@ -1,3 +1,4 @@
+import { Grove } from './plants.js';
 import * as THREE from 'three';
 import { rng, part, buildParts, clamp } from '../core/util.js';
 import { rocks, pebbles, textured, MAT } from '../core/assets.js';
@@ -50,9 +51,10 @@ export function buildWild(w) {
     inst(new THREE.SphereGeometry(1, 24, 12, 0, 6.283, 0, 1.571), textured(matte(detail, { roughness: 0.9 }), { layer: MAT.plaster, scale: 0.2, detail }), domes, ([x, y, z, s, c], i, m) => { m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.identity(), S.set(s, s * 0.95, s))); m.setColorAt(i, C.set(c)); });
     inst(new THREE.BoxGeometry(1, 1, 0.08), new THREE.MeshStandardMaterial({ color: 0x1d130d, roughness: 0.7 }), doors, ([x, y, z, a, b, ry], i, m) => m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, ry), S.set(a, b, 1))), false);
     inst(new THREE.CylinderGeometry(0.1, 0.1, 0.9, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5a3d28, roughness: 0.9 }), poles, ([x, y, z, ry], i, m) => m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, ry), S.set(1, 1, 1))), false);
-    const cap = (R, h, p, rot) => part(new THREE.CapsuleGeometry(R, h, 2, 8), 0, p, rot), cactus = buildParts([cap(0.34, 3, [0, 1.6, 0]), cap(0.2, 0.7, [0.62, 1.5, 0], [0, 0, 1.4]), cap(0.21, 1.2, [0.98, 2.2, 0]), cap(0.18, 0.5, [-0.55, 2, 0], [0, 0, 1.5]), cap(0.19, 0.8, [-0.82, 2.5, 0])], [0xffffff]);
     const cs = []; for (let i = 0; i < 240; i++) { const p = spot(2, 50, 780); if (p && T.normal(p.x, p.z, V).y > 0.93) cs.push([p.x, p.z, 0.7 + r() * 0.9, r() * 6.283]); }
-    inst(cactus, textured(matte(detail, { roughness: 0.85 }), { layer: MAT.grass, scale: 0.8, tint: 0.6, detail }), cs, ([x, z, s, a], i, m) => { const y = T.at(x, z); m.setMatrixAt(i, M.compose(V.set(x, y - 0.1, z), Q.setFromAxisAngle(UPY, a), S.set(s, s, s))); m.setColorAt(i, C.set(0x5f7d45).multiplyScalar(0.8 + 0.5 * ((i * 7) % 10) / 10)); physics.cylinder(x, y + 1.7 * s, z, 1.7 * s, 0.36 * s); });
+    const at = (l, f) => l.map(([x, z, s], i) => [x, T.at(x, z) - 0.08, z, f(s, i)]), tall = cs.filter((_, i) => i % 5 < 2), low = cs.filter((_, i) => i % 5 > 1); // quiver trees, and scrub that takes the edge off the sand
+    for (const [x, y, z, h] of at(tall, (s) => s * 4.2)) physics.cylinder(x, y + h * 0.4, z, h * 0.4, h * 0.07);
+    w.groves.push(new Grove(w, 'quiver', at(tall, (s) => s * 4.2), { near: 0.8, time: w.wind }), new Grove(w, 'scrub', at(low, (s, i) => s * (0.8 + (i % 7) * 0.16)), { dye: 0.25, tint: 0xd8b878, near: 0.6, time: w.wind }));
     inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), textured(matte(detail, { roughness: 0.95 }), { layer: MAT.stone, scale: 0.22, detail }), boxes, ([x, y, z, sx, sy, sz, ry, c], i, m) => { m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, ry), S.set(sx, sy, sz))); m.setColorAt(i, C.set(c)); });
   } else {
     const G = def.land.glow, spires = []; veilPlaces(w, taken); for (let i = 0; i < 16; i++) { const p = spot(26, 110, 700); if (!p) continue; const y = T.at(p.x, p.z); T.level(p.x, p.z, 16, y); spires.push([p.x, p.z, 45 + r() * 95, 6 + r() * 6, r() * 6]); }

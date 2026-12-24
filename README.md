@@ -105,13 +105,14 @@ Every world has its own map. Travel with M, or Enter at the gate.
 `node tests/live.mjs 5301 prime` plays in real time and reports frame rate (build first). `node tests/audio.mjs` measures every sound; `node tests/profile.mjs 5302 dune low` shows GPU cost per feature.
 
 ## Tools
-`tools/` holds the scripts that made the suit, crowd, props, leaves and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
+`tools/` holds the scripts that made the suit, monsters, walls, plants, crowd, props and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
 - `hero.py`: builds the hero suit with [Blender](https://www.blender.org) 5 (free, works offline). The armour is described in `blender/suit.py`: change a line there, run `python tools/hero.py`, build the game. `blender/kit.py` makes the plates, `blender/bake.py` turns the fine detail into textures, `blender/make.py` renders previews. `blender/form.py` holds the body under the armour, measured from a real one by `blender/human.py`. `sculpt.py`: basic shapes
 - `facade.py`: models the thirteen kinds of wall in `public/assets/wall`: windows, frames, sills and shopfronts, as heights the game reads as depth
 - `foes.py`: sculpts the eleven monsters. Bodies are described in `foes/species.py` and `foes/species2.py` as muscles, plates, horns and cracks; the script turns that into a light mesh with bones and bakes the fine relief into pictures. The game puts them on their bones in `src/enemies/flesh.js`
 - `moves.py`: packs the recorded body movement
 - `people.mjs`, `crowd.py`: pack the people and their pictures
-- `props.mjs`, `leaves.py`: street furniture and tree leaves
+- `plants.py`: turns tree and shrub scans with millions of leaves into light plants: every clump of leaves is photographed onto two crossed cards, thick wood stays a real mesh. The game plants them in `src/world/plants.js`
+- `props.mjs`, `bark.py`: street furniture and palm bark
 - `voices.mjs`, `voices.py`: list the spoken lines and record them on this computer
 - `sounds.py`: mixes and packs the sound effects
 
@@ -124,6 +125,7 @@ CC0, free for any use, unless a line says otherwise.
 - The body under the hero's armour, and the skull and muscles some monsters are stretched from: [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio
 - Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
 - Voices: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence. The model itself is not part of the game
+- Trees and shrubs: Jacaranda, Tree Small 02, Fir Tree 01, Searsia Burchellii and Quiver Tree 01 from [Poly Haven](https://polyhaven.com/models)
 - Materials, skies, street furniture and rock scans: [Poly Haven](https://polyhaven.com); building fronts: [ambientCG](https://ambientcg.com)
 - **Sounds with a licence to respect:** missile, explosion, ability and world sounds come from the [Sonniss GDC audio bundles](https://sonniss.com/gdc-bundle-license/). They are free to use inside a game without credit, but may not be passed on as separate sound files or used to train AI. They are packed into one game file for that reason. Keep this repository private while it holds them
 - More sounds: [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [50 CC0 Sci-Fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx); [Space Sound Effects](https://opengameart.org/content/space-sound-effects)

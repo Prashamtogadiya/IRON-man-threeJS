@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng, clamp, smooth, lerp } from '../../core/util.js';
 import { Kit, Paint, walk } from '../kit.js';
 import { port } from './port.js';
+import { Grove } from '../plants.js';
 import { RAVINE, TOWN, coast, noise } from '../terrain.js';
 const ICE = 0x86c6e2, BASE = { x: 212, z: -84 }, V = new THREE.Vector3();
 
@@ -56,8 +57,8 @@ export function buildCryon(w) {
   const spot = (R, f) => { for (let i = 0; i < 60; i++) { const a = r() * 6.283, d = 70 + 700 * Math.sqrt(r()), x = Math.cos(a) * d, z = Math.sin(a) * d; if (f(x, z) && RAVINE(x, z) > 44 + R && taken.every((t) => Math.hypot(t[0] - x, t[1] - z) > t[2] + R)) return [x, z]; } return null; };
   for (let i = 0; i < 26; i++) { const s = 14 + r() ** 1.8 * 44, p = spot(s, (x, z) => z > 40 + s && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN.r + s && Math.hypot(x, z) > 150 + s); if (p) { taken.push([p[0], p[1], s * 0.8]); k.boulder('ice', p[0], T.at(p[0], p[1]) - s * 0.2, p[1], s, 1 + r() * 0.9, ICE, 0.95 + r() * 0.25, r()); } }
   for (let i = 0; i < 150; i++) { const s = 0.9 + r() ** 3 * 7, p = spot(s, (x, z) => Math.hypot(x, z) > 60 && Math.hypot(x - TOWN.x, z - TOWN.z) > 110); if (p) { const sea = p[1] > coast(p[0]) + 10; k.boulder(sea ? 'ice' : 'rock', p[0], T.at(p[0], p[1]) - s * 0.15, p[1], s, 0.8 + r() * 0.5, sea ? ICE : 0x7a828a, 0.9 + r() * 0.3, r()); } }
-  let trees = 0; for (let i = 0; i < 900 && trees < (w.detail ? 420 : 160); i++) { const a = r() * 6.283, d = 80 + 700 * Math.sqrt(r()), x = Math.cos(a) * d, z = Math.sin(a) * d, inTown = Math.hypot(x - TOWN.x, z - TOWN.z), high = z < coast(x) - 60; if (!(high && noise(x / 70, z / 70, 3) > 0.45) && !(inTown < TOWN.r + 60 && inTown > 40 && homes.every((q) => Math.hypot(q[0] - x, q[1] - z) > 11))) continue; if (RAVINE(x, z) < 42 || T.normal(x, z, V).y < 0.85 || lanes.some((L) => L.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8))) continue; const s = 6 + r() * 9, y = T.at(x, z) - 0.6; trees++; fir_(x, y, z, s); }
-  function fir_(x, y, z, s) { k.put('fir', 'fir', x, y, z, s * 0.85, s, s * 0.85, r() * 6, [0x3f5a48, 0x35503f, 0x4a6650][Math.floor(r() * 3)], 0.9 + r() * 0.3); physics.post(x, y + s * 0.4, z, s * 0.4, 0.3); }
-  k.build();
+  const firs = [[], []]; let trees = 0; for (let i = 0; i < 2000 && trees < (w.detail ? 640 : 200); i++) { const a = r() * 6.283, d = 80 + 700 * Math.sqrt(r()), x = Math.cos(a) * d, z = Math.sin(a) * d, inTown = Math.hypot(x - TOWN.x, z - TOWN.z), high = z < coast(x) - 60; if (!(high && noise(x / 70, z / 70, 3) > 0.45) && !(inTown < TOWN.r + 60 && inTown > 40 && homes.every((q) => Math.hypot(q[0] - x, q[1] - z) > 11))) continue; if (RAVINE(x, z) < 42 || T.normal(x, z, V).y < 0.85 || lanes.some((L) => L.some((q) => Math.hypot(q[0] - x, q[1] - z) < 8))) continue; const s = 6 + r() * 9, y = T.at(x, z) - 0.6; trees++; fir_(x, y, z, s); }
+  function fir_(x, y, z, s) { firs[trees % 3 ? 0 : 1].push([x, y - s * 0.34, z, s * 1.42]); physics.post(x, y + s * 0.4, z, s * 0.4, 0.3); }
+  k.build(); ['fir', 'fir2'].forEach((n, i) => w.groves.push(new Grove(w, n, firs[i], { snow: 0.95, time: w.wind, lean: 0.05 })));
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(2300, 2300).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0d3345, roughness: 0.07, metalness: 0.1 })); sea.position.y = -1.6; sea.renderOrder = 3; sea.receiveShadow = true; w.group.add(sea); w.tick = () => {};
 }

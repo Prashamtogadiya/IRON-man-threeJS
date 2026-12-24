@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { CITY, WORLDS } from '../config.js';
 import { rng, part, buildParts, disposeTree, clamp } from '../core/util.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { facadeMaterial, groundMaterial, grassMaterial, foliageMaterial, skyMaterial, bakeSky, portalMaterial, weatherMaterial } from './shaders.js';
+import { facadeMaterial, groundMaterial, grassMaterial, skyMaterial, bakeSky, portalMaterial, weatherMaterial } from './shaders.js';
 import { makeFog } from './atmosphere.js';
 import { signAtlas, signMaterial, SIGNS } from './signs.js';
 import { Terrain } from './terrain.js';
@@ -21,6 +21,7 @@ import { Cars, signals } from './cars.js';
 import { People, crowd } from './people.js';
 import { mood } from './mood.js';
 import { Street, props } from './street.js';
+import { Grove, restPlants } from './plants.js';
 
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF;
 const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan: neonPlan, build: buildNeon } };
@@ -33,10 +34,10 @@ export class World {
     this.id = id; this.def = WORLDS[id]; this.scene = scene; this.physics = physics; this.q = quality;
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0;
-    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
+    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
-    this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour);
+    this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); restPlants(new Set(this.groves.map((g) => g.K)));
     if (!this.wild && props.ready) this.street = new Street(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
     physics.step(); // builds the query structures before the first ray cast
@@ -183,7 +184,7 @@ export class World {
     }
     const { kind, colors, trunk } = def.flora; let geo;
     if (def.streetTrees) for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const o of [0.22, 0.42, 0.58, 0.78]) for (const s of [-1, 1]) for (const ax of [0, 1]) {
-      if (r() > def.streetTrees * 0.5) continue; const a = -HALF + i * PITCH + s * (ROAD / 2 - 2.6), b = -HALF + (j + o) * PITCH, x = ax ? a : b, z = ax ? b : a; if (Math.max(Math.abs(x), Math.abs(z)) > PITCH && this.land.at(x, z) > -3) spots.push([x, z, 0.72 + r() * 0.25]);
+      if (r() > def.streetTrees * 0.5) continue; const a = -HALF + i * PITCH + s * (ROAD / 2 - 2.6), b = -HALF + (j + o) * PITCH, x = ax ? a : b, z = ax ? b : a; if (Math.max(Math.abs(x), Math.abs(z)) > PITCH && this.land.at(x, z) > -3) spots.push([x, z, 0.8 + r() * 0.25, 1]);
     }
     if (kind === 'tree') { this.flora = spots; this.buildTrees(spots, colors, trunk); return; }
     if (kind === 'spire') geo = buildParts([part(new THREE.ConeGeometry(1.1, 6.5, 5), 1, [0, 3, 0], [0.08, 0, 0.1]), part(new THREE.ConeGeometry(0.8, 3.6, 5), 1, [1.1, 1.6, 0.4], [0, 1, -0.3]), part(new THREE.ConeGeometry(0.7, 2.8, 5), 1, [-0.8, 1.2, 0.7], [0.3, 0, 0.3])], [0, 0xffffff]);
@@ -197,30 +198,12 @@ export class World {
       this.physics.cylinder(x, y + 2 * s, z, 2 * s, 0.9 * s);
     });
   }
-  /** Trees: bark-covered limbs carrying cards of real, scanned leaves that fan out from them. */
+  /** Real trees from scans. In the neon city their leaves take the colours of that world. */
   buildTrees(spots, colors, trunk) {
-    const { r, detail } = this, mid = new THREE.Vector3(0, 4.35, 0), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(), nz = new THREE.Vector3(), B = new THREE.Matrix4(), kinds = detail ? 3 : 2, woodM = textured(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { layer: MAT.bark, scale: 0.55, detail }), leafM = foliageMaterial(this.wind);
-    const limb = (a, b, r0, r1) => { const g = new THREE.CylinderGeometry(r1, r0, a.distanceTo(b), detail ? 8 : 5, 1, true); d.subVectors(b, a); g.translate(0, d.length() / 2, 0); g.applyQuaternion(Q.setFromUnitVectors(up, d.normalize())); g.translate(a.x, a.y, a.z); return part(g, 0); }, at = (x, y, z) => new THREE.Vector3(x, y, z);
-    const form = (f, detail) => {
-      const wide = 1 + (f - 1) * 0.14, bend = at((r() - 0.5) * 0.3, 1.7, (r() - 0.5) * 0.3), fork = at(bend.x + (r() - 0.5) * 0.3, 2.7, bend.z + (r() - 0.5) * 0.3), wood = [limb(at(0, 0.3, 0), bend, 0.2, 0.165), limb(bend, fork, 0.165, 0.14), limb(at(0, -0.1, 0), at(0, 0.32, 0), 0.34, 0.2)]; const n1 = detail ? 6 : 3; for (let i = 0; i < n1; i++) { const a = (i / n1) * 6.283 + r(), l = 1.2 + r() * 0.7, e = at(fork.x + Math.cos(a) * l * 0.75, fork.y + 0.7 + r() * 1.2, fork.z + Math.sin(a) * l * 0.75); wood.push(limb(fork, e, 0.09, 0.04)); }
-      const cards = [], n = detail ? 46 : 19; for (let i = 0; i < n; i++) {
-        const y = 1 - (1.72 * (i + 0.5)) / n, a = i * 2.39996 + r() * 0.5, q = Math.sqrt(Math.max(0, 1 - y * y)); d.set(Math.cos(a) * q, y * 0.92 + 0.1, Math.sin(a) * q).normalize(); side.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(d).normalize(); nz.crossVectors(side, d);
-        const sz = (detail ? 2.0 : 2.7) + r() * 0.7, out = i % 5 > 1, inn = out ? 1.35 + r() * 0.65 : 0.25 + r() * 0.75, g = new THREE.PlaneGeometry(sz, sz); if (!out) g.translate(0, sz * 0.42, 0); { const u = g.attributes.uv, k = i % 2; for (let j = 0; j < 4; j++) u.setX(j, (u.getX(j) + k) / 2); }
-        // most cards face outward like a shell, the rest fan out from the limbs
-        if (out) { const z = d.clone().add(side.clone().multiplyScalar((r() - 0.5) * 0.9)).addScaledVector(nz, (r() - 0.5) * 0.9).normalize(), x = up.clone().addScaledVector(side, 0.3).cross(z).normalize(); B.makeBasis(x, z.clone().cross(x), z); } else B.makeBasis(side, d, nz); B.setPosition(mid.x + d.x * inn * wide, mid.y + d.y * inn * 0.8, mid.z + d.z * inn * wide); g.applyMatrix4(B); const p = g.attributes.position, nn = g.attributes.normal, cl = new Float32Array(12);
-        for (let k = 0; k < 4; k++) { side.fromBufferAttribute(p, k).sub(mid); const l = side.length(), sh = clamp(0.3 + 0.26 * l + 0.2 * (side.y / 2.2), 0.22, 1.05); side.normalize(); side.y += 0.3; side.normalize(); nn.setXYZ(k, side.x, side.y, side.z); cl.fill(sh, k * 3, k * 3 + 3); } g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); cards.push(g);
-      } const crown = mergeGeometries(cards); cards.forEach((g) => g.dispose()); return [buildParts(wood, [trunk]), crown];
-    }, forms = Array.from({ length: kinds }, (_, f) => (detail ? [...form(f, true), ...form(f, false)] : form(f, false)));
-    this.trees = forms.map(([wood, crown, wood2, crown2], f) => {
-      const L = spots.filter((_, i) => i % kinds === f), at2 = new Float32Array(L.length * 16), tint = new Float32Array(L.length * 3), pair = (w, c) => [this.instanced(w, woodM, L.length), this.instanced(c, leafM, L.length)], hi = pair(wood, crown), lo = wood2 && pair(wood2, crown2);
-      L.forEach(([x, z, s], i) => { const y = this.land.at(x, z); M.compose(V.set(x, y - 0.05, z), Q.setFromEuler(E.set((r() - 0.5) * 0.08, r() * 6.28, (r() - 0.5) * 0.08)), S.set(s, s * (0.9 + r() * 0.35), s)); M.toArray(at2, i * 16); C.set(colors[Math.floor(r() * colors.length)]).multiplyScalar(2 + r() * 0.7).toArray(tint, i * 3); hi[0].setMatrixAt(i, M); hi[1].setMatrixAt(i, M); hi[1].setColorAt(i, C); lo?.[1].setColorAt(i, C); this.physics.cylinder(x, y + 2 * s, z, 2 * s, 0.3 * s); }); if (lo) lo[0].count = lo[1].count = 0; return { at: at2, tint, hi, lo, n: L.length };
-    });
+    const odd = rng(41), kinds = { park: [], street: [], scrub: [] }, wild = this.id !== 'prime'; for (const [x, z, s, road] of spots) { const y = this.land.at(x, z) - 0.06, k = road ? 'street' : odd() < 0.42 ? 'park' : odd() < 0.62 ? 'street' : 'scrub', h = { park: 11, street: road ? 7.4 : 6.4, scrub: 2.1 }[k] * s; kinds[k].push([x, y, z, h, wild ? colors[Math.floor(odd() * colors.length)] : undefined]); if (k !== 'scrub') this.physics.cylinder(x, y + h * 0.22, z, h * 0.22, h * 0.03); }
+    for (const [k, L] of Object.entries(kinds)) if (L.length) this.groves.push(new Grove(this, k, L, { dye: wild ? 0.85 : k === 'scrub' ? 0.5 : 0, tint: wild ? new THREE.Color(4.5, 4.5, 4.5) : 0x8fae4e, trunk: wild ? trunk : 0xffffff, time: this.wind, near: k === 'scrub' ? 0.6 : 1 }));
   }
-  /** Trees near the camera get every limb and leaf card; the rest a light version that looks the same from there. */
-  showTrees(camera) {
-    const e = camera.matrixWorld.elements, x = e[12], z = e[14]; if (!this.trees?.[0]?.lo || (this.treeAt && Math.hypot(x - this.treeAt[0], z - this.treeAt[1]) < 9)) return; this.treeAt = [x, z];
-    for (const t of this.trees) { const k = [0, 0]; for (let i = 0; i < t.n; i++) { const o = i * 16, near = Math.hypot(t.at[o + 12] - x, t.at[o + 14] - z) < 88, D = near ? t.hi : t.lo, n = k[near ? 0 : 1]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = t.at[o + j]; for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = t.tint[i * 3 + j]; } [t.hi, t.lo].forEach((D, q) => { for (const m of D) { m.count = k[q]; m.instanceMatrix.needsUpdate = true; } D[1].instanceColor.needsUpdate = true; }); }
-  }
+  showTrees(camera) { const e = camera.matrixWorld.elements; mood.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); for (const g of this.groves) g.show(e[12], e[14]); }
   buildStreet() { // lamps
     const list = [], { def } = this;
     for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const o of [0.32, 0.68]) {

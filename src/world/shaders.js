@@ -1,6 +1,6 @@
 import { hits, WOUND, SHARD } from './wounds.js';
 import * as THREE from 'three';
-import { MATLIB, NORMAL_OUT, tex, leaf } from '../core/assets.js';
+import { MATLIB, NORMAL_OUT, tex } from '../core/assets.js';
 import { farPatch, far } from './sunshadow.js';
 import { mood } from './mood.js';
 import { bays, WALL, WALL_PARS } from './wall.js';
@@ -238,15 +238,6 @@ export function grassMaterial(def, blockTex, city, range, heights) {
 }
 // Two-sided leaves and blades keep their outward normal, otherwise half of them render black.
 const FLAT_UP = THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
-
-export function foliageMaterial(time) {
-  const m = new THREE.MeshStandardMaterial({ map: leaf.map, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.8 });
-  m.onBeforeCompile = (s) => { farPatch(s); s.uniforms.uTime = time; s.uniforms.uGust = mood.wind;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime,uGust;').replace('#include <begin_vertex>', '#include <begin_vertex>\n { float ph=instanceMatrix[3].x*.3+instanceMatrix[3].z*.2; transformed+=vec3(sin(uTime*1.3+ph+position.y),0.,cos(uTime*1.1+ph+position.x))*.035*uGust*max(0.,position.y-2.); transformed+=vec3(sin(uTime*5.+position.x*3.+ph),cos(uTime*4.3+position.z*3.),0.)*.012*uGust; }');
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { vec2 lf=fwidth(vMapUv)*vec2(2048.,1024.); diffuseColor.a*=1.+clamp(log2(max(lf.x,lf.y)+.001),0.,4.)*.32; vec3 fn=cross(dFdx(vViewPosition),dFdy(vViewPosition)); diffuseColor.a*=smoothstep(.1,.42,abs(dot(normalize(fn+vec3(1e-9)),normalize(vViewPosition)))); }').replace('#include <normal_fragment_begin>', FLAT_UP); };
-  m.customProgramCacheKey = () => 'foliage'; m.dispose = function () { this.dispatchEvent({ type: 'dispose' }); }; // texture is shared, keep it
-  return m;
-}
 
 /** Paints an expensive sky into one panorama, so weak GPUs only pay for a texture lookup. */
 export function bakeSky(def, R, low) {

@@ -1,2 +1,3 @@
+import { Vector3 } from 'three';
 // Shared, live values every city material reads: how dark it is, how wet, how much of the windows is lit.
-export const mood = { night: { value: 0 }, wet: { value: 0 }, lit: { value: 0 }, glow: { value: 0 }, day: { value: 0.3 }, time: { value: 0 }, storm: 0, wind: { value: 1 } };
+export const mood = { night: { value: 0 }, wet: { value: 0 }, lit: { value: 0 }, glow: { value: 0 }, day: { value: 0.3 }, time: { value: 0 }, storm: 0, sun: { value: new Vector3(0, 1, 0) }, wind: { value: 1 } };
