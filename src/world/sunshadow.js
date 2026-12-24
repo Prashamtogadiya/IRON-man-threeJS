@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // point where the ray from it toward the sun is still blocked; anything lower on that ray is in shade.
 export const far = { uFar: { value: null }, uFarP: { value: new THREE.Vector4(0, 0, 1, 1) }, uFarF: { value: new THREE.Vector4(0, 0, 0, -1) }, uAmb: { value: new THREE.Color(0) }, uNz: { value: null } };
 far.fast = false; Object.defineProperty(far, 'fast', { enumerable: false });
-{ const n = 256, d = new Uint8Array(n * n); let a = 9301; for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a >>> 24; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; far.uNz.value = t; }
+{ const n = 256, d = new Uint8Array(n * n); let a = 9301; for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a >>> 24; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; far.uNz.value = t; far.noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const a = (p, q) => d[((q & 255) << 8) | (p & 255)] / 255; return (a(i, j) * (1 - f) + a(i + 1, j) * f) * (1 - g) + (a(i, j + 1) * (1 - f) + a(i + 1, j + 1) * f) * g; }; Object.defineProperty(far, 'noise', { enumerable: false }); } // noise(): the same numbers the shaders see
 const C = THREE.ShaderChunk;
 C.lights_pars_begin += `
 #ifdef FAR_SHADOW

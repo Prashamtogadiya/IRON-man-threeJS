@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { farPatch } from './sunshadow.js';
 import { mood } from './mood.js';
+import { rng } from '../core/util.js';
+const SECT = 10;
 /** Trees and plants made from scans by tools/plants.py: photographed clumps of leaves on crossed cards, and real limbs. */
 export const plants = {};
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
@@ -56,6 +58,15 @@ export class Grove {
     if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7) return; this.seen = [x, z]; const { at, tint } = this, sets = [this.hi, this.lo], k = [0, 0];
     for (let i = 0; i < this.n; i++) { const o = i * 16, f = Math.hypot(at[o + 12] - x, at[o + 14] - z) < this.near ? 0 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
     sets.forEach((D, f) => { for (const m of D) { m.count = k[f]; m.visible = k[f] > 0; m.instanceMatrix.needsUpdate = true; } if (D[1]) D[1].instanceColor.needsUpdate = true; });
+  }
+}
+/** Woods on the far slopes, where nobody can walk: crowns only, never moved, drawn in sectors. share(x, z) says how likely a tree is at a place (0..1). kinds: [name, part of the wood, height]. */
+export class Woods {
+  constructor(w, n, [r0, r1], share, kinds, look = {}) {
+    const r = rng(77), at = kinds.map(() => Array.from({ length: SECT }, () => [])); let got = 0;
+    for (let t = 0; t < n * 14 && got < n; t++) { const a = r() * 6.2832, d = r0 + (r1 - r0) * r() ** 1.25, x = Math.cos(a) * d, z = Math.sin(a) * d; if (r() > share(x, z)) continue; let k = 0, q = r(); while (k < kinds.length - 1 && (q -= kinds[k][1]) > 0) k++; at[k][Math.floor((a / 6.2832) * SECT) % SECT].push([x, z, a]); got++; }
+    this.n = got; this.used = kinds.map(([k]) => plants[k]); this.meshes = []; kinds.forEach(([name, , tall], k) => { const K = plants[name]; if (!K?.maps[0]) return; const m = leaves(K, look), g = K.geo.lo[1]; for (const L of at[k]) if (L.length) {
+      const o = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, z], i) => { const s = (tall * (0.62 + 0.6 * r())) / K.tall; o.setMatrixAt(i, M.compose(V.set(x, w.land.raw(x, z) - 0.05 * tall, z), Q.setFromEuler(E.set(0, r() * 6.28, 0)), S.set(s * 1.25, s, s * 1.25))); C.setScalar(0.7 + r() * 0.45); C.r *= 0.88 + r() * 0.3; o.setColorAt(i, C); }); o.computeBoundingSphere(); o.castShadow = false; o.receiveShadow = true; o.userData.soft = true; w.group.add(o); this.meshes.push(o); } });
   }
 }
 /** Frees the graphics memory of pictures this world does not use. They come back on their own when needed. */

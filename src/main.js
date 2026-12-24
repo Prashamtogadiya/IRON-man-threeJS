@@ -37,7 +37,7 @@ class Game {
   async init() {
     this.physics = await Physics.init(); this.save = load(); this.state = 'title';
     const canvas = document.getElementById('view'); this.input = new Input(canvas); this.sound = new Sound(); this.sound.volume = this.save.opt.volume; this.sound.music = this.save.opt.music; this.sound.effects = this.save.opt.effects; this.input.opt = this.save.opt; this.input.setKeys(this.save.opt.keys); this.voice = new Voice(this);
-    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 2600); this.scene.add(this.camera);
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 7600); this.scene.add(this.camera);
     this.quality = new Quality(canvas); this.quality.opt = this.save.opt; await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
     await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); this.sizeUi(); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)]))); this.photo.prime = { day: this.photo.prime, dusk: await loadSky('belfast_sunset'), storm: await loadSky('overcast_soil') };

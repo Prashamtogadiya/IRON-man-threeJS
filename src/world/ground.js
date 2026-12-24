@@ -4,6 +4,7 @@ import { farPatch } from './sunshadow.js';
 import { NOISE, LAND } from './shaders.js';
 import { mood } from './mood.js';
 import { KERB_GLSL } from './pavement.js';
+import { CRAG, LAND_VERT } from './crag.js';
 const col = (h) => new THREE.Color(h);
 
 /** The city floor: streets, crossings, pavement, squares and parks, all from world position. Layers: see MAT in assets.js. */
@@ -12,11 +13,11 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
   m.onBeforeCompile = (s) => {
     const U = { uT: { value: blockTex }, uAO: { value: shadeTex }, uWet: mood.wet, uNight: { value: 0 }, uLeaf: { value: def.glow ? 0 : def.streetTrees ?? 0 } }; farPatch(s); Object.assign(s.uniforms, tex);
     if (def.lit > 0.08 || def.shops) U.uNight = mood.night;
-    for (const k of ['road', 'walk', 'lot', 'park', 'wild', 'line', 'edge']) U['c_' + k] = { value: col(g[k]) };
+    for (const k of ['road', 'walk', 'lot', 'park', 'wild', 'line', 'edge']) U['c_' + k] = { value: col(g[k]) }; U.c_rock = { value: col(g.rock ?? 0x6f6a62) }; U.uAlp = { value: new THREE.Vector2(g.snow ?? 1e4, g.wood ?? 0) };
     Object.assign(s.uniforms, U, mirror?.uniforms ?? {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec2 vW; varying vec4 vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=position.xz; vNw=vec4(normal,position.y);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec2 vW; varying vec4 vNw;' + LAND_VERT.head).replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=position.xz; vNw=vec4(normal,position.y);' + LAND_VERT.body);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vW; varying vec4 vNw; ${MATLIB} uniform sampler2D uT,uAO; uniform float uWet,uNight,uLeaf; uniform vec3 c_road,c_walk,c_lot,c_park,c_wild,c_line,c_edge; vec3 gE; float gR; ${NOISE} ${LAND(city)} ${KERB_GLSL} ${mirror ? `uniform sampler2D uRef; uniform mat4 uRM; uniform float uRk,uRT;
+      varying vec2 vW; varying vec4 vNw; varying vec2 vL; uniform vec3 c_rock; uniform vec2 uAlp; ${MATLIB} uniform sampler2D uT,uAO; uniform float uWet,uNight,uLeaf; uniform vec3 c_road,c_walk,c_lot,c_park,c_wild,c_line,c_edge; vec3 gE; float gR; ${NOISE} ${LAND(city)} ${KERB_GLSL} ${CRAG(detail)} ${mirror ? `uniform sampler2D uRef; uniform mat4 uRM; uniform float uRk,uRT;
       vec2 drops(vec2 q){ vec2 o=vec2(0.); for(int i=0;i<2;i++){ vec2 g=q*(i==0?1.7:2.9)+float(i)*7.3, c=floor(g), f=fract(g)-.5; float h=h21(c), t=fract(uRT*(.9+h*.5)+h*9.); vec2 d=f-(vec2(h21(c+3.),h21(c+8.))-.5)*.45; float r=length(d); o+=d/max(r,.01)*sin((r-t*.42)*70.)*smoothstep(.07,0.,abs(r-t*.42))*(1.-t); } return o; }` : ''}
       float lamps_(vec2 q){ float r=0.; for(int k=0;k<2;k++){ vec2 a=k==0?q:q.yx; float i=floor((a.x+H_)/P_+.5), j=floor((a.y+H_)/P_), f=fract((a.y+H_)/P_), s=mod(i+j,2.)>.5?1.:-1.; vec2 e=a-vec2(i*P_-H_+s*(R_-4.4),(j+(f<.5?.32:.68))*P_-H_); float d=dot(e,e); r+=exp(-d*.014)*.75+exp(-d*.12)*.5; } return r; }
       float band(float x,float c,float hw,float w){ return 1.-smoothstep(hw-w,hw+w,abs(x-c)); }
@@ -25,11 +26,19 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
       vec3 turf(vec3 c,vec2 q,float n,float fine){ float big=vn(q*.021+3.); vec3 dry=mix(c,vec3(dot(c,vec3(.4,.5,.1)))*vec3(1.25,1.12,.62),.45); c=mix(c,dry,smoothstep(.35,.8,big)); return c*(.66+.5*n)*(.8+.36*fine); }`)
       .replace('#include <color_fragment>', `
       gE=vec3(0.); gR=.95; vec2 q=vW; vec3 Nw=normalize(vNw.xyz); vec2 w2=fwidth(q); float w=max(max(w2.x,w2.y),.004), wa=max(length(dFdx(q)),length(dFdy(q)));
-      float L_=0.,SC=.2,TK=.85,leaf=0.,dent=0.,pool=0.; vec2 bump=vec2(0.); vec3 c; vec2 aq=abs(q); float m0=max(aq.x,aq.y);
+      float hill=0.; vec3 rock_=Nw; float L_=0.,SC=.2,TK=.85,leaf=0.,dent=0.,pool=0.; vec2 bump=vec2(0.); vec3 c; vec2 aq=abs(q); float m0=max(aq.x,aq.y);
       float nearK=clamp(1.-w*5.,0.,1.), n=vn(q*.09)*.6+vn(q*.7)*.4, fine=${D('mix(.5,vn(q*4.)*.55+vn(q*17.)*.45,clamp(1.-w*3.,0.,1.))', 'mix(.5,vn(q*4.),clamp(1.-w*3.,0.,1.))')};
       bool inPark=m0<P_-R_, town=m0<H_+R_, side=Nw.y<.5; float kd=town?kerb_(q):-9., stone=0.;
       vec2 rc=floor((q+H_)/P_+.5)*P_-H_, d=abs(q-rc); float dr=min(d.x,d.y); bool alongZ=d.x<d.y; vec2 a=alongZ?q-rc:(q-rc).yx; float al=abs(a.y), as=abs(a.x), cross=step(max(d.x,d.y),R_);
-      if(!town){ c=turf(c_wild,q,n,fine); L_=7.; SC=.17; float cl=smoothstep(.16,.32,1.-Nw.y+(n-.5)*.1); if(cl>.5){ L_=9.; SC=.06; } c=mix(c,vec3(.42,.4,.37)*(.7+.5*n),cl); c=mix(c,vec3(.86,.9,.95),smoothstep(150.,210.,vNw.w+n*40.)*(1.-cl*.7)); }
+      if(!town){ c=turf(c_wild,q,n,fine); L_=7.; SC=.17; 
+        // open land: meadow, woods, loose stone below the cliffs, bare rock, snow where it can lie
+        float hy=vNw.w, sl=1.-Nw.y, rough_=vn(q*.021+40.)*.55+vn(q*.083)*.3+vn(q*.31)*.15, up_=smoothstep(26.,80.,hy); c*=1.-.3*max(vL.x,0.)*up_;
+        float woods=uAlp.y*smoothstep(14.,34.,hy+rough_*22.)*smoothstep(uAlp.x*.86,uAlp.x*.6,hy+rough_*40.)*smoothstep(.3,.2,sl)*smoothstep(.34,.5,vn(q*.0062+2.)*.6+rough_*.4+vL.x*.25+vL.y*.12);
+        if(woods>.01){ float cr_=vn(q*.27)*.55+vn(q*.61+7.)*.45; vec3 wd=mix(vec3(.018,.034,.014),vec3(.052,.078,.026),smoothstep(.3,.75,mix(cr_,.5,smoothstep(1.2,5.,w))))*(.8+.5*vn(q*.03+9.)); c=mix(c,wd,woods*smoothstep(.3,.6,woods*.7+cr_*.5)); }
+        float scree=smoothstep(.09,.17,sl+(rough_-.5)*.12+vL.y*.05)*up_, bare_=smoothstep(.17,.29,sl+(rough_-.5)*.16-vL.x*.05)*smoothstep(4.,20.,hy);
+        c=mix(c,c_rock*vec3(1.12,1.1,1.06)*(.72+.5*rough_)*mix(1.,.55+.9*vn(q*.9),clamp(1.2-w,0.,1.)),scree*.85*(1.-woods));
+        if(bare_>.01){ vec3 rn, ck=crag(vec3(q.x,hy,q.y),Nw,vec3(dFdx(q.x),dFdx(hy),dFdx(q.y)),vec3(dFdy(q.x),dFdy(hy),dFdy(q.y)),9.,wa,rn); float st=strata(hy+dot(q,vec2(.12,.07)),q,wa); vec3 rk=c_rock*mix(vec3(.62,.6,.6),vec3(1.32,1.27,1.2),st)*ck*(1.+.35*max(-vL.x,0.)-.5*max(vL.x,0.)); c=mix(c,rk,bare_); vec3 sT=abs(Nw.x)>abs(Nw.z)?vec3(0.,0.,1.):vec3(1.,0.,0.); rock_=normalize(Nw+(sT*rn.x-vec3(0.,1.,0.)*rn.y)*bare_*.9); }
+        float white=smoothstep(uAlp.x,uAlp.x+70.,hy+(rough_-.5)*90.+vL.x*45.)*smoothstep(.4,.24,sl+(rough_-.5)*.1-vL.x*.1); c=mix(c,vec3(.74,.8,.88)*(.92+.12*rough_),white); rock_=mix(rock_,Nw,white*.7); gR=mix(.95,.7,white); TK*=1.-max(max(bare_,white),woods); hill=max(bare_,white); }
       else if(side||(kd<0.&&kd>-.3)){ // kerb stones
         float t=alongZ?q.y:q.x; stone=1.; L_=2.; SC=.55; c=c_walk*(1.02+.24*(h21(vec2(floor(t/.92),dr>7.?1.:2.))-.5)+.2*(fine-.5)); c*=1.-.55*band(fract(t/.92),0.,.012,w/.92)*clamp(1.-w*6.,0.,1.); c*=side?.6+.5*smoothstep(-.14,-.02,vNw.w):1.-.3*band(kd,-.3,.012,w); gR=.78;
       }
@@ -86,7 +95,7 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
         ${D(`mn=matN(mu,mx,my,L_); if(!tiled){ mat2 rt=mat2(.8,.6,-.6,.8)*.31; vec3 m2=matC(rt*mu,rt*mx,rt*my,L_); mc=L_==13.?mix(max(mc,vec3(.8)),mc,smoothstep(.45,.6,vn(q*.17+13.))):mix(mc,m2,.42); }
         if(w<.03&&!side){ vec2 nu=mu*4.7+.37; float DL=L_==13.||L_==19.||L_==14.||L_==17.?0.:L_; vec3 m3=matC(nu,mx*4.7,my*4.7,DL), n3=matN(nu,mx*4.7,my*4.7,DL); float k=1.-smoothstep(.008,.03,w); mc*=mix(vec3(1.),m3,.45*k); mn.xy+=n3.xy*.7*k; }`)}
         c*=mix(vec3(1.),mc,TK); ${D(`if(leaf>.02&&wa<.6){ vec2 lu=q*.42, lx=dFdx(q)*.42, ly=dFdy(q)*.42; vec3 lc=textureGrad(uMatC,vec3(lu,15.),lx,ly).rgb; float lum=dot(lc,vec3(.5,.4,.1)), on=smoothstep(.015,.045,lum-mix(.17,.02,min(leaf,1.))); lc*=mix(vec3(1.7,1.05,.55),vec3(1.2,1.1,.7),vn(q*2.7)); c=mix(c,lc*1.35,on*.94); mn=mix(mn,matN(lu,lx,ly,15.),on); gR=mix(gR,.8,on); dent*=1.-on; }`)}
-        gNw=Nw; gNk=0.; ${D(`gNw=normalize(gNw+vec3(mn.x+bump.x,0.,mn.y+bump.y)*(side?.35:1.15)); gNk=clamp(1.2-w*2.5,0.,1.); c*=1.-.25*dent;`)} gR*=.55+.55*mn.z; }
+        gNw=Nw; gNk=0.; ${D(`gNw=normalize(gNw+vec3(mn.x+bump.x,0.,mn.y+bump.y)*(side?.35:1.15)); gNk=clamp(1.2-w*2.5,0.,1.); c*=1.-.25*dent;`)} gR*=.55+.55*mn.z; if(hill>0.){ gNw=normalize(mix(gNw,rock_,hill)); gNk=max(gNk,hill*(1.-smoothstep(12.,40.,w))); } }
       // rain pools on streets and paving; they mirror the baked city
       if(uWet>0.&&!side){ float pud=smoothstep(.5,.62,vn(q*.16+9.)*.7+vn(q*.55)*.3+pool*1.2)*uWet; c*=mix(1.,.45,max(pud,uWet*.35)); gR=mix(mix(gR,.42,uWet),.03,pud); gNk*=1.-pud*.97;
         ${mirror ? `if(uRk>0.){ vec3 vd=cameraPosition-vec3(q.x,vNw.w,q.y); float ds=length(vd), fr=pow(1.-clamp(vd.y/ds,0.,1.),3.); vec2 rp=ds<38.?drops(q)*(1.-smoothstep(12.,38.,ds)):vec2(0.); vec4 h=uRM*vec4(q.x,vNw.w,q.y,1.); vec2 gt=vec2(h21(floor(q*40.)),h21(floor(q*40.)+3.)); vec2 ruv=h.xy/h.w+(rp*.012+(vec2(vn(q*2.3+uRT*.6),vn(q*2.3-uRT*.5+9.))-.5)*.01)*pud+(gt-.5)*.03*(1.-pud);
