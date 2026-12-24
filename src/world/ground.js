@@ -48,7 +48,7 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
         c=c_road*vec3(.96,.98,1.03)*(.7+.26*n+.34*(grit-.5)+.22*(age-.5)); L_=old>.5?13.:0.; gR=.86;
         ${D(`float far_=clamp(1.-wa*3.,0.,1.), line=0., tar=0.;
         if(wa<.35){ // cracks: long ones that were sealed with tar, fine ones that were not, and worn-out areas like dry mud
-          vec2 wq=q+vec2(vn(q*.9),vn(q*.9+7.))*.5; tar=vein(wq*.1+3.+age*9.,.028,wa)*smoothstep(.34,.5,vn(q*.045+age*7.)); line=vein(wq*.23+11.,.006,wa*.8)*smoothstep(.4,.6,vn(q*.11+4.))*(.35+.65*old);
+          vec2 wq=q+vec2(vn(q*.9),vn(q*.9+7.))*.5; tar=vein(wq*.1+3.+age*9.,.007,wa*.11+.001)*smoothstep(.34,.5,vn(q*.045+age*7.)); line=vein(wq*.23+11.,.005,wa*.25+.001)*smoothstep(.4,.6,vn(q*.11+4.))*(.35+.65*old);
           float bad=smoothstep(.7,.82,vn(q*.13+21.)*.7+vn(q*.9)*.3+old*.06); if(bad>0.&&wa<.12){ vec2 pl=plates_(q*4.3+vec2(vn(q*3.1),vn(q*3.1+5.))*1.1); line=max(line,(1.-smoothstep(.0,.035+wa*3.,pl.x))*bad*(.3+.7*vn(q*2.3+8.))); c*=1.+(pl.y-.5)*.16*bad; } }
         // repairs: squares and trenches of newer asphalt with a tar edge
         vec2 pc=vec2(a.x+7.,a.y+43.)/vec2(3.5,8.6), pi=floor(pc), pf=(pc-pi)*vec2(3.5,8.6); float ph=h21(pi+sec*3.+rc*.01); if(ph<.2&&cross<.5){ vec2 lo=vec2(.3+1.1*h21(pi+2.),.6+3.*h21(pi+4.)), hi=vec2(3.3-.8*h21(pi+6.),lo.y+1.2+3.6*h21(pi+8.)), e=min(pf-lo,hi-pf); float ed=min(e.x,e.y)+(vn(q*7.)-.5)*.03; float in_=smoothstep(-wa,wa,ed); c=mix(c,c_road*(.52+.3*ph*4.+.3*(grit-.5)),in_); line*=1.-in_; if(ed>0.) L_=0.; tar=max(tar*(1.-in_),band(ed,0.,.035,wa)); }
