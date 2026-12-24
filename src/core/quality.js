@@ -4,7 +4,7 @@ import { N8AOPostPass } from 'n8ao';
 import { clamp } from './util.js';
 import { TIERS } from '../gpu/tiers.js';
 import { SunRays, Sharpen } from './rays.js';
-import { Bounce, Rush } from './deep.js';
+import { Bounce, Rush, Steady } from './deep.js';
 import { Shutter } from './half.js';
 const sunC = new THREE.Color();
 
@@ -27,7 +27,7 @@ export class Quality {
     this.name = choice === 'auto' ? (this.integrated ? 'low' : 'high') : choice;
     const t = this.tier = TIERS[this.name];
     this.scene = scene; this.camera = camera;
-    this.composer?.dispose(); this.composer = this.rays = this.rush = this.bounce = null;
+    this.composer?.dispose(); this.composer = this.rays = this.rush = this.bounce = this.steady = null;
     const r = this.renderer;
     r.shadowMap.enabled = t.shadow > 0;
     if (t.bloom) {
@@ -36,7 +36,7 @@ export class Quality {
       c.addPass(new RenderPass(scene, camera));
       if (t.ao) { const ao = new N8AOPostPass(scene, camera, 64, 64), k = ao.configuration; k.aoRadius = 2.6; k.distanceFalloff = 1; k.intensity = 1.9; k.halfRes = true; k.depthAwareUpsampling = true; k.gammaCorrection = false; ao.setQualityMode(t.ao); c.addPass(ao); }
       if (t.bounce) c.addPass(this.bounce = new Bounce(camera));
-      if (t.blur) { this.rush = new Rush(); this.rushPass = new EffectPass(camera, this.rush); this.rushPass.enabled = false; c.addPass(this.rushPass); this.shutter ??= new Shutter(); }
+      this.shutter ??= new Shutter(); if (t.blur) { this.rush = new Rush(); this.rushPass = new EffectPass(camera, this.rush); this.rushPass.enabled = false; c.addPass(this.rushPass); }
       const bloom = this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.0, luminanceSmoothing: 0.25, intensity: 0.95, levels: 6 }), lm = bloom.luminanceMaterial, read = 'texture2D(inputBuffer,vUv);';
       // one invalid (NaN) pixel would be blurred into a black block; max() drops it before the blur
       if (lm.fragmentShader.includes(read)) lm.fragmentShader = lm.fragmentShader.replace(read, read + 'texel=min(max(texel,vec4(0.)),vec4(2000.));'); else console.warn('bloom guard not applied');
@@ -44,7 +44,7 @@ export class Quality {
         bloom,
         new VignetteEffect({ darkness: 0.42, offset: 0.28 }),
         new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.06 })));
-      c.addPass(new EffectPass(camera, new SMAAEffect())); c.addPass(new EffectPass(camera, new Sharpen()));
+      c.addPass(new EffectPass(camera, new SMAAEffect())); if (t.steady) { this.steady = new Steady(this.shutter); this.steady.eye = camera; c.addPass(this.steady); } c.addPass(new EffectPass(camera, new Sharpen()));
     } else r.toneMapping = THREE.ACESFilmicToneMapping;
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
     this.scale = this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
@@ -59,7 +59,7 @@ export class Quality {
   }
   aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.copy(world.hours.flare), world.hours.rays); }
   /** Speed blur: how far the camera moved since the last picture. */
-  motion(P, dt) { if (!this.rush) return; const S = this.shutter, k = S.aim(this.camera, P, this.opt?.blur ?? 1, dt), U = this.rush.uniforms; this.rushPass.enabled = k > 0.03; U.get('k').value = k; U.get('M').value.copy(S.M); U.get('hold').value = S.hold; }
+  motion(P, dt) { if (!this.rush && !this.steady) return; const S = this.shutter, k = S.aim(this.camera, P, this.opt?.blur ?? 1, dt); if (!this.rush) return; const U = this.rush.uniforms; this.rushPass.enabled = k > 0.03; U.get('k').value = k; U.get('M').value.copy(S.M); U.get('hold').value = S.hold; }
   tick(ms) {
     if (ms > 250) return; // tab switch
     this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg;
@@ -79,6 +79,6 @@ export class Quality {
     // The sharp shadow map is redrawn every other frame; its matrix and image stay a matched pair.
     this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this.tier.shadow > 0 && (this.odd = !this.odd);
     this.renderer.info.reset();
-    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.steady && !this.plain) { const c = this.camera; this.shutter.shake(c, this.steady.w, this.steady.h); this.composer.render(dt); this.shutter.still(c); } else if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

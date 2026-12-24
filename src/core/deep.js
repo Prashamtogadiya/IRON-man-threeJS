@@ -28,6 +28,35 @@ export class Bounce extends Pass {
   dispose() { this.a.dispose(); this.b.dispose(); for (const m of [this.gather, this.soft, this.mixer]) m.dispose(); super.dispose(); }
 }
 
+/** Calm edges: each frame looks through another point of every pixel, and the frames before it are added on top, moved to where things are now.
+ *  Old colours that no longer fit what is around the pixel are pulled back in, so nothing leaves a ghost. The suit is followed separately from the world. */
+export class Steady extends Pass {
+  constructor(shutter) {
+    super('Steady'); this.needsDepthTexture = true; this.S = shutter; this.a = half(); this.b = half(); const nf = (this.nf = { value: new THREE.Vector2(0.1, 1000) }), tD = (this.tD = { value: null });
+    this.mix = screenPass(`${DEEP} uniform sampler2D tC,tH; uniform mat4 M,N; uniform float hold,keep; uniform vec2 px;
+      vec3 to(vec3 c){ c=sqrt(clamp(c,0.,1.)); return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); }
+      vec3 back(vec3 c){ float t=c.x-c.z; vec3 r=max(vec3(t+c.y,c.x+c.z,t-c.y),0.); return r*r; }
+      vec3 past(vec2 v){ vec2 p=v/px, c=floor(p-.5)+.5, f=p-c, a=f*(-.5+f*(1.-.5*f)), b=1.+f*f*(-2.5+1.5*f), d=f*(.5+f*(2.-1.5*f)), e=f*f*(-.5+.5*f), g=b+d, m=(c+d/g)*px, l=(c-1.)*px, h=(c+2.)*px;
+        vec4 s=vec4(texture(tH,vec2(m.x,l.y)).rgb,1.)*g.x*a.y+vec4(texture(tH,vec2(l.x,m.y)).rgb,1.)*a.x*g.y+vec4(texture(tH,m).rgb,1.)*g.x*g.y+vec4(texture(tH,vec2(h.x,m.y)).rgb,1.)*e.x*g.y+vec4(texture(tH,vec2(m.x,h.y)).rgb,1.)*g.x*e.y; return max(s.rgb/s.a,0.); }
+      void main(){ vec3 m1=vec3(0.), m2=vec3(0.), c0=vec3(0.), lo=vec3(9.), hi=vec3(-9.); float z=1.; vec2 zo=vec2(0.);
+        for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(float(x),float(y))*px; vec3 c=to(texture(tC,u+o).rgb); m1+=c; m2+=c*c; lo=min(lo,c); hi=max(hi,c); if(x==0&&y==0) c0=c; float d=texture(tD,u+o).r; if(d<z){ z=d; zo=o; } }
+        float own=0.; vec3 mu=m1/9., sg=sqrt(max(m2/9.-mu*mu,0.))*1.1+.0015; lo=max(lo,mu-sg); hi=min(hi,mu+sg); mu=(lo+hi)*.5; sg=(hi-lo)*.5+.0008; vec4 q=vec4(vec3(u+zo,z)*2.-1.,1.), a=M*q; vec2 v=u+zo-(a.xy/a.w*.5+.5), h=u-v; vec3 o=to(past(h)), k=abs(o-mu)/sg; float far=max(k.x,max(k.y,k.z));
+        if(lin(z)<hold){ vec4 b=N*q; vec2 v2=u+zo-(b.xy/b.w*.5+.5); vec3 o2=to(past(u-v2)), k2=abs(o2-mu)/sg; float f2=max(k2.x,max(k2.y,k2.z)); if(f2<far){ o=o2; far=f2; v=v2; h=u-v2; } own=.13; }
+        if(far>1.) o=mu+(o-mu)/far; float w=max(own,mix(.075,.2,clamp(length(v/px)/30.,0.,1.))); w=own>0.?mix(w,.8,smoothstep(1.1,2.6,far)):mix(w,.3,smoothstep(1.5,5.,far)); /* swinging arms: trust the new picture */ if(keep<.5||h.x<0.||h.y<0.||h.x>1.||h.y>1.) w=1.;
+        gl_FragColor=vec4(back(mix(o,c0,w)),1.); }`, { tC: { value: null }, tH: { value: null }, tD, nf, M: { value: shutter.M }, N: { value: shutter.N }, hold: { value: 8 }, keep: { value: 0 }, px: { value: new THREE.Vector2() } });
+    this.copy = screenPass('uniform sampler2D tC; varying vec2 u; void main(){ gl_FragColor=texture2D(tC,u); }', { tC: { value: null } }); this.first = true;
+  }
+  setDepthTexture(t) { this.tD.value = t; }
+  getDepthTexture() { return this.tD.value; }
+  setSize(w, h) { if (this.w === w && this.h === h) return; this.w = w; this.h = h; this.a.setSize(w, h); this.b.setSize(w, h); this.mix.uniforms.px.value.set(1 / w, 1 / h); this.first = true; }
+  pass(r, m, to) { this.fullscreenMaterial = m; r.setRenderTarget(to); r.render(this.scene, this.camera); }
+  render(r, input, output) {
+    const U = this.mix.uniforms; this.nf.value.set(this.eye.near, this.eye.far); U.tC.value = input.texture; U.tH.value = this.b.texture; U.hold.value = this.S.hold ?? 8; U.keep.value = this.first || this.S.fresh ? 0 : 1; this.first = false;
+    this.pass(r, this.mix, this.a); this.copy.uniforms.tC.value = this.a.texture; this.pass(r, this.copy, this.renderToScreen ? null : output); const t = this.a; this.a = this.b; this.b = t;
+  }
+  dispose() { this.a.dispose(); this.b.dispose(); this.mix.dispose(); this.copy.dispose(); super.dispose(); }
+}
+
 /** Blur from the camera's own movement at high speed. Everything nearer than the suit stays sharp. */
 export class Rush extends Effect {
   constructor() {

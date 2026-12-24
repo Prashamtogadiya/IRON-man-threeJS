@@ -10,8 +10,13 @@ export const screenPass = (frag, uniforms, o = {}) => new THREE.ShaderMaterial({
 export const blurMaterial = () => screenPass(BLUR, { tC: { value: null }, tD: { value: null }, nf: { value: new THREE.Vector2(0.1, 1000) } });
 export const half = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 
-/** Works out how much to blur this frame, shared by both renderers. */
+/** Eight points spread evenly over one pixel. */
+const SPOTS = Array.from({ length: 8 }, (_, i) => [2, 3].map((b) => { let f = 1, r = 0, n = i + 1; while (n > 0) { f /= b; r += f * (n % b); n = Math.floor(n / b); } return r - 0.5; }));
+/** Works out how the camera and the suit moved since the last picture, shared by both renderers: how much to blur, and where every pixel was before. */
 export class Shutter {
-  constructor() { this.last = new THREE.Matrix4(); this.now = new THREE.Matrix4(); this.M = new THREE.Matrix4(); this.at = new THREE.Vector3(); this.k = 0; }
-  aim(camera, P, amount, dt) { camera.updateMatrixWorld(); const sp = P ? P.vel.length() : 0, jump = camera.position.distanceTo(this.at) > 14; this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.M.copy(this.now).invert().premultiply(this.last); this.last.copy(this.now); this.at.copy(camera.position); const s = Math.min(1, Math.max(0, (sp - 22) / 55)); this.k = jump ? 0 : s * s * (3 - 2 * s) * amount * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 0.55; this.hold = P?.fp ? 0.2 : P ? camera.position.distanceTo(P.rpos) + 1.4 : 8; return this.k; }
+  /** Look through a slightly different point of each pixel every frame. Undo it with still(). */
+  shake(camera, w, h) { const e = camera.projectionMatrix.elements, [x, y] = SPOTS[(this.n = ((this.n ?? 0) + 1) % SPOTS.length)]; this.e8 = e[8]; this.e9 = e[9]; e[8] += (2 * x) / w; e[9] += (2 * y) / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+  still(camera) { const e = camera.projectionMatrix.elements; e[8] = this.e8; e[9] = this.e9; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
+  constructor() { this.N = new THREE.Matrix4(); this.shift = new THREE.Matrix4(); this.hero = new THREE.Vector3(); this.fresh = true; this.last = new THREE.Matrix4(); this.now = new THREE.Matrix4(); this.M = new THREE.Matrix4(); this.at = new THREE.Vector3(); this.k = 0; }
+  aim(camera, P, amount, dt) { camera.updateMatrixWorld(); const sp = P ? P.vel.length() : 0, jump = camera.position.distanceTo(this.at) > 14; this.now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.M.copy(this.now).invert(); this.N.copy(this.M); if (P) { this.shift.makeTranslation(this.hero.x - P.rpos.x, this.hero.y - P.rpos.y, this.hero.z - P.rpos.z); this.N.premultiply(this.shift); this.hero.copy(P.rpos); } this.N.premultiply(this.last); this.M.premultiply(this.last); this.last.copy(this.now); this.fresh = jump; this.at.copy(camera.position); const s = Math.min(1, Math.max(0, (sp - 22) / 55)); this.k = jump ? 0 : s * s * (3 - 2 * s) * amount * Math.min(2, (1 / 60) / Math.max(dt, 1 / 240)) * 0.55; this.hold = P?.fp ? 0.2 : P ? camera.position.distanceTo(P.rpos) + 1.4 : 8; return this.k; }
 }
