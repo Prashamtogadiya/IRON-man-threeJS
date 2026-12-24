@@ -77,6 +77,21 @@ export function lavaMaterial(color, detail) {
   m.customProgramCacheKey = () => 'lava' + far.fast; return m;
 }
 
+/** River and sea: three sizes of moving waves, dark below, the sky and the sun on top. */
+export function waterMaterial(color, detail) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.09, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    farPatch(s); s.uniforms.uT = m.userData.time = { value: 0 }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vW; uniform float uT; ${NOISE} float gFoam,gFar; vec3 gWv;
+      float swell(vec2 p){ return vnx(p*.055+vec2(uT*.16,uT*.07))*2.1+vnx(p*.17-vec2(uT*.21,-uT*.13))*.85+vnx(p*.52+vec2(-uT*.34,uT*.4))*.3${detail ? '+(vnx(p*1.5-vec2(uT*.7,uT*.5))*.1+vnx(p*3.9+vec2(uT*1.1,-uT*.9))*.034)' : ''}; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 p=vW.xz; float fw=length(fwidth(p)); gFar=smoothstep(.25,5.,fw); float e=.12+fw*.6, h=swell(p); vec2 g=vec2(swell(p+vec2(e,0.))-h,swell(p+vec2(0.,e))-h)/e; gWv=normalize(vec3(-g.x,2.9+gFar*5.,-g.y));
+        gFoam=smoothstep(2.62,2.95,h+vnx(p*1.9+uT*.3)*.3)*(.35+.65*vn(p*4.3-uT*.2))*(1.-gFar)*.5; vec3 V=normalize(cameraPosition-vW); float thin=pow(1.-clamp(V.y,0.,1.),2.); diffuseColor.rgb=mix(diffuseColor.rgb*(.7+.25*h),vec3(.05,.13,.15),.35*thin); diffuseColor.rgb+=vec3(.012,.05,.05)*smoothstep(1.6,2.6,h); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.84,.86),gFoam); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.07,.3,max(gFar,gFoam));').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gWv,0.)).xyz);');
+  };
+  m.customProgramCacheKey = () => 'water' + far.fast + detail; return m;
+}
+
 /** Glowing shallow water for the alien world. */
 export function liquidMaterial(color, detail) {
   const m = new THREE.MeshStandardMaterial({ color: col(color).multiplyScalar(0.12), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86 });

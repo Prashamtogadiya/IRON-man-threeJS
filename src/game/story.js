@@ -35,7 +35,7 @@ export class Story {
   /** After a fall: the same step from its beginning. */
   retry() { if (!this.ch) return; this.g.director.reset(1e9); this.i--; this.pause = 1.5; this.tidy(); }
   spot(kind) {
-    const { g } = this, W = g.world, P = g.player.pos; if (kind === 'roof') { const l = W.buildings.filter((b) => !b.round && b.y + b.sy > 28 && b.y + b.sy < 75 && b.sx > 15 && b.sz > 15 && Math.hypot(b.x - P.x, b.z - P.z) > 90 && Math.hypot(b.x - P.x, b.z - P.z) < 330 && !W.buildings.some((o) => o !== b && o.y >= b.y + b.sy - 1 && Math.abs(o.x - b.x) < (o.sx + b.sx) / 2 - 1 && Math.abs(o.z - b.z) < (o.sz + b.sz) / 2 - 1)); const b = l[Math.floor(rand(l.length))]; if (b) return new THREE.Vector3(b.x, 300 - g.physics.cast({ x: b.x, y: 300, z: b.z }, DOWN, 299), b.z); }
+    const { g } = this, W = g.world, P = g.player.pos; if (kind === 'roof') { const l = W.buildings.filter((b) => !b.ghost && !b.round && b.y + b.sy > 28 && b.y + b.sy < 75 && b.sx > 15 && b.sz > 15 && Math.hypot(b.x - P.x, b.z - P.z) > 90 && Math.hypot(b.x - P.x, b.z - P.z) < 330 && !W.buildings.some((o) => o !== b && o.y >= b.y + b.sy - 1 && Math.abs(o.x - b.x) < (o.sx + b.sx) / 2 - 1 && Math.abs(o.z - b.z) < (o.sz + b.sz) / 2 - 1)); const b = l[Math.floor(rand(l.length))]; if (b) return new THREE.Vector3(b.x, 300 - g.physics.cast({ x: b.x, y: 300, z: b.z }, DOWN, 299), b.z); }
     const s = W.spawnPoint(P, kind === 'far' ? 160 : 70, kind === 'far' ? 300 : 150); return new THREE.Vector3(s.x, this.ground(s.x, s.z, 260), s.z);
   }
   ground(x, z, from = 60) { const h = this.g.physics.height(x, z); return h + from - Math.min(from, this.g.physics.cast({ x, y: h + from, z }, DOWN, from)); }

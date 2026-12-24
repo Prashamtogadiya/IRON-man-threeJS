@@ -27,7 +27,7 @@ export class Enemies {
     this.center(e); g.scene.add(rig.root); rig.root.scale.setScalar(0.01); this.list.push(e); return e;
   }
   /** Height of whatever low surface is underfoot (street or gate platform). */
-  floor(x, z) { const h = this.g.physics.height(x, z); return h + Math.max(0, 3 - this.g.physics.cast({ x, y: h + 3, z }, { x: 0, y: -1, z: 0 }, 3)); }
+  floor(x, z) { const over = this.g.world.span?.(x, z); if (over !== undefined) return over; const h = this.g.physics.height(x, z); return h + Math.max(0, 3 - this.g.physics.cast({ x, y: h + 3, z }, { x: 0, y: -1, z: 0 }, 3)); }
   center(e) { e.center.copy(e.pos); e.center.y += e.fly ? 0 : e.meta.mid ?? e.height * 0.62; if (e.type === 'leviathan') this.trailBody(e); }
   get alive() { return this.list.filter((e) => !e.dead); }
 

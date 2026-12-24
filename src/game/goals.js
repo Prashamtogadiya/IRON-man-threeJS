@@ -34,7 +34,7 @@ export class Goals {
   setWorld(world) {
     const { g } = this, id = world.id, r = rng(world.def.seed * 7 + 5), got = (g.save.shards[id] ??= []); this.run = null; this.visit(id); this.group = new THREE.Group(); world.group.add(this.group);
     // ten shards: roof tops in the city, high and awkward places elsewhere
-    this.shards = []; const tall = world.buildings.filter((b) => b.y + b.sy > 12).sort((a, b) => b.y + b.sy - a.y - a.sy); let guard = 0;
+    this.shards = []; const tall = world.buildings.filter((b) => (!b.ghost || world.wild) && b.y + b.sy > 12).sort((a, b) => b.y + b.sy - a.y - a.sy); let guard = 0;
     while (this.shards.length < 10 && guard++ < 900) {
       let x, y, z; if (!world.wild) { const b = tall[Math.floor(r() * tall.length)]; x = b.x; z = b.z; y = 303 - g.physics.cast({ x, y: 300, z }, { x: 0, y: -1, z: 0 }, 300); } else { const a = r() * 6.283, d = 70 + r() * 560; x = Math.cos(a) * d; z = Math.sin(a) * d; y = world.land.at(x, z) + 260; const h = g.physics.cast({ x, y, z }, { x: 0, y: -1, z: 0 }, 300); y = y - h + (r() < 0.5 ? 2.5 : 14 + r() * 40); }
       if (Math.hypot(x, z) > CITY.LIMIT - 60 || this.shards.some((o) => o.p.distanceTo(V.set(x, y, z)) < 70) || g.physics.castBall({ x, y: y + 0.01, z }, { x: 0, y: 1, z: 0 }, 6) < 4) continue; this.shards.push({ p: new THREE.Vector3(x, y, z), got: got.includes(this.shards.length) });

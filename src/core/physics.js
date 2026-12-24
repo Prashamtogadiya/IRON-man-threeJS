@@ -25,6 +25,8 @@ export class Physics {
   slab(x, y, z, hx, hy, hz, q) { return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8)); }
   /** Exact surface of a one-off shape: ships, cave roofs. */
   tri(points, index) { return this.world.createCollider(RAPIER.ColliderDesc.trimesh(points, index).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8)); }
+  /** Solid box that the game moves along by itself: boats, trains. */
+  mover(hx, hy, hz) { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setCollisionGroups(groups(G.WORLD, 0xffff)), b); return b; }
   /** Land. Rays, shots and cars use the height field; characters read the exact height in move(). */
   terrain(T) {
     this.height = (x, z) => T.at(x, z); const n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays
@@ -76,7 +78,7 @@ export class Physics {
         const sweep = (x, y, z) => { want.x = x; want.y = y; want.z = z; kcc.computeColliderMovement(collider, want, undefined, g); const m = kcc.computedMovement(); pos.x += m.x; pos.y += m.y; pos.z += m.z; hits += kcc.numComputedCollisions(); };
         // Cliffs: keep only the part of the step that runs along the slope.
         const len = Math.hypot(d.x, d.z);
-        if (len > 1e-6 && this.height(x0 + d.x, z0 + d.z) - this.height(x0, z0) > len * 1.35) {
+        const ahead = this.height(x0 + d.x, z0 + d.z); if (len > 1e-6 && ahead > y0 - foot + 0.01 && ahead - this.height(x0, z0) > len * 1.35) { // land below the feet (under a bridge) is no obstacle
           let gx = this.height(x0 + 0.6, z0) - this.height(x0 - 0.6, z0), gz = this.height(x0, z0 + 0.6) - this.height(x0, z0 - 0.6); const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl; const k = Math.max(0, d.x * gx + d.z * gz);
           if (grounded || y0 - foot - this.height(x0, z0) < 0.5) d = { x: d.x - gx * k, y: d.y, z: d.z - gz * k };
         }

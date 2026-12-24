@@ -7,10 +7,11 @@ export function noise(x, y, s) { const i = Math.floor(x), j = Math.floor(y); let
 export const fbm = (x, y, s, o = 4) => { let a = 0.5, t = 0, n = 0; for (let i = 0; i < o; i++) { t += a * noise(x, y, s + i); n += a; a *= 0.5; x = x * 2.03 + 17; y = y * 2.03 - 9; } return t / n; };
 const ridge = (x, y, s, o = 5) => { let a = 0.5, t = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let r = 1 - Math.abs(noise(x, y, s + i) * 2 - 1); r *= r; t += a * r * w; n += a; w = clamp(r * 1.6); a *= 0.5; x = x * 2.07 + 11; y = y * 2.07 + 5; } return t / n; };
 
-/** Distance from any point to a smooth path. */
+/** Distance from any point to a smooth path; 60 m and beyond all count as 60. */
 export function track(pts, n = 70) {
   const L = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z))).getPoints(n).map((p) => [p.x, p.z]);
-  const f = (x, z) => { let b = 1e9; for (let i = 0; i < n; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az; if (Math.abs(px) > 130 || Math.abs(pz) > 130) { b = Math.min(b, 99); continue; } const t = clamp((px * dx + pz * dz) / (dx * dx + dz * dz)), qx = px - dx * t, qz = pz - dz * t, d = qx * qx + qz * qz; if (d < b * b) b = Math.sqrt(d); } return b; }; f.points = L; return f;
+  const near = new Map(), W = 60; for (let i = 0; i < n; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1]; for (let u = Math.floor((Math.min(ax, bx) - 60) / W); u <= (Math.max(ax, bx) + 60) / W; u++) for (let v = Math.floor((Math.min(az, bz) - 60) / W); v <= (Math.max(az, bz) + 60) / W; v++) { const k = u * 4096 + v; near.has(k) ? near.get(k).push(i) : near.set(k, [i]); } }
+  const f = (x, z) => { const l = near.get(Math.floor(x / W) * 4096 + Math.floor(z / W)); if (!l) return 60; let b = 3600; for (const i of l) { const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az, t = clamp((px * dx + pz * dz) / (dx * dx + dz * dz)), qx = px - dx * t, qz = pz - dz * t; b = Math.min(b, qx * qx + qz * qz); } return Math.sqrt(b); }; f.points = L; return f;
 }
 /** Cinder Reach: a volcano, and two rivers of lava that leave it. */
 export const VOLCANO = { x: -470, z: -540, R: 350, H: 318, r: 46, floor: 214 };
@@ -23,6 +24,10 @@ export const TOWN = { x: -340, z: 170, r: 150 };
 /** Height in metres for each kind of land. The middle stays flat for the gate. */
 const SHAPES = {
   city(x, z, s) { const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14); if (m <= 0) return 0; const e = smooth(m / 150), far = smooth((Math.hypot(x, z) - 860) / 520); return e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); },
+  bay(x, z, s) { // the same city ground, with a river through it and the sea on one side
+    const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14), d = Math.abs(x - 215), wide = Math.abs(x) > 562, sea = wide ? smooth((z - 500) / 110) : z > 597 ? 1 : 0; if (sea >= 1) return -10.2; if (!wide && z > 533) return d < 31 ? -10.2 : -1.6; if (m <= 0) return d < 31 ? -10.2 : 0;
+    const e = smooth(m / 150), away = smooth((330 - z) / 420), far = smooth((Math.hypot(x, z) - 860) / 520) * away; let h = e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) * smooth((470 - z) / 200) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); if (z < -541) h = lerp(-10.2, h, smooth((d - 30) / 60)); return lerp(h, -10.2, sea);
+  },
   dunes(x, z, s) {
     const r = Math.hypot(x, z), wx = x + (fbm(x / 210, z / 210, s) - 0.5) * 170, wz = z + (fbm(x / 210 + 9, z / 210, s + 3) - 0.5) * 120;
     const dune = (u, len) => { const p = u / len - Math.floor(u / len); return p < 0.68 ? smooth(p / 0.68) : 1 - smooth((p - 0.68) / 0.32); }; // long windward side, steep lee

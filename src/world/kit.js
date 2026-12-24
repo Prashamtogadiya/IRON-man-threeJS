@@ -3,7 +3,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { rocks, pebbles, textured, MAT } from '../core/assets.js';
 import { part, buildParts, clamp } from '../core/util.js';
 import { matte } from './sunshadow.js';
-const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color(), I = new THREE.Matrix4(), CELL = 230;
+const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color(), I = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), CELL = 230;
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), join = (l) => { const n = l.map((g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (k !== 'position' && k !== 'normal') o.deleteAttribute(k); return o; }); return mergeGeometries(n); };
 /** Building pieces, one metre in size and standing on y = 0 unless noted. */
 const SHAPE = {
@@ -39,7 +39,10 @@ export class Kit {
   /** Collider only, in local space. */
   wall(x, y, z, sx, sy, sz, yaw = 0) { this.solid(M.multiplyMatrices(this.base, L.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, yaw, 0)), S.set(1, 1, 1))), sx, sy, sz); }
   /** Tells the map, the far shadows and the monsters that something big stands here. */
-  mass(x, y, z, sx, sy, sz, round = false) { P.set(x, y, z).applyMatrix4(this.base); this.w.buildings.push({ x: P.x, y: P.y, z: P.z, sx, sy, sz, round, plain: true }); }
+  mass(x, y, z, sx, sy, sz, round = false) { P.set(x, y, z).applyMatrix4(this.base); this.w.buildings.push({ x: P.x, y: P.y, z: P.z, sx, sy, sz, round, plain: true, ghost: true, trim: 0 }); }
+  /** Round bar from one point to another. */
+  link(mat, ax, ay, az, bx, by, bz, r, color = 0xffffff, solid = false) { const d = new THREE.Vector3(bx - ax, by - ay, bz - az), l = d.length(); if (l < 1e-3) return; const q = new THREE.Quaternion().setFromUnitVectors(UP, d.multiplyScalar(1 / l)), m = this.put('pipe', mat, ax, ay, az, r, l + r * 0.3, r, q, color, 1, r > 0.3); if (solid) this.solid(m, r * 0.86, l, r * 0.86); }
+  join(l) { return join(l); }
   /** One-off geometry in local space. solid: 'tri' follows the surface exactly, 'hull' wraps it. */
   mesh(mat, geo, solid = 'tri', shadow = true) { const g = geo.clone().applyMatrix4(this.base); (this.loose[`${mat}|${shadow}`] ??= { mat, shadow, l: [] }).l.push(g); const p = g.attributes.position.array; if (solid === 'hull') this.F.hull(new Float32Array(p)); else if (solid) this.F.tri(new Float32Array(p), g.index ? new Uint32Array(g.index.array) : Uint32Array.from({ length: p.length / 3 }, (_, i) => i)); return g; }
   /** Scanned boulder with a matching solid shape. */

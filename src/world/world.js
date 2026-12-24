@@ -9,6 +9,8 @@ import { makeFog } from './atmosphere.js';
 import { signAtlas, signMaterial, SIGNS } from './signs.js';
 import { Terrain } from './terrain.js';
 import { buildWild } from './wild.js';
+import { meridianPlan, buildMeridian } from './maps/meridian.js';
+import { neonPlan, buildNeon } from './maps/neon.js';
 import { landMaterial } from './land.js';
 import { Life, Mirror } from './life.js';
 import { bakeFar, far } from './sunshadow.js';
@@ -20,6 +22,7 @@ import { mood } from './mood.js';
 import { Street, props } from './street.js';
 
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF;
+const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan: neonPlan, build: buildNeon } };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 const BLOCK = { tower: 0, mid: 1, park: 2, plaza: 3 };
 
@@ -29,8 +32,8 @@ export class World {
     this.id = id; this.def = WORLDS[id]; this.scene = scene; this.physics = physics; this.q = quality;
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0;
-    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
-    if (this.wild) buildWild(this); else { this.layout(); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
+    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
+    if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
     this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); this.hours.start(quality.hour);
     if (!this.wild && props.ready) this.street = new Street(this);
@@ -46,9 +49,9 @@ export class World {
       let t = d < 0.62 ? BLOCK.tower : BLOCK.mid;
       const k = r();
       if (centre) t = BLOCK.park; else if (k < 0.09) t = BLOCK.park; else if (k < 0.15 || r() > def.density) t = BLOCK.plaza;
-      this.blocks[j * N + i] = t;
+      const own = centre ? 0 : MAPS[this.id]?.plan(i, j) ?? 0; this.blocks[j * N + i] = own || t;
       if (t === BLOCK.park || t === BLOCK.plaza) continue;
-      this.fillBlock(cx, cz, d, t);
+      this.skip = !!own; this.fillBlock(cx, cz, d, t); this.skip = false; // a block with its own design still uses up the same random numbers, so its neighbours stay put
     }
   }
   fillBlock(cx, cz, d, type) {
@@ -84,7 +87,7 @@ export class World {
   }
   add(x, y, z, sx, sy, sz, look = {}, round = false) {
     const { r } = this;
-    this.buildings.push({ x, y, z, sx, sy, sz, round, seed: look.seed ?? r(), style: look.style ?? 1, trim: look.plain ? 0 : r(), color: look.color ?? this.def.walls[Math.floor(r() * this.def.walls.length)] });
+    const b = { x, y, z, sx, sy, sz, round, seed: look.seed ?? r(), style: look.style ?? 1, trim: look.plain ? 0 : r(), color: look.color ?? this.def.walls[Math.floor(r() * this.def.walls.length)] }; if (this.skip) return; this.buildings.push(b);
     if (round) this.physics.cylinder(x, y + sy / 2, z, sy / 2, sx / 2); else this.physics.box(x, y + sy / 2, z, sx / 2, sy / 2, sz / 2);
   }
   instanced(geo, mat, count, shadow = true) {
@@ -93,7 +96,7 @@ export class World {
   }
   buildCity() {
     for (const round of [false, true]) {
-      const list = this.buildings.filter((b) => b.round === round); if (!list.length) continue;
+      const list = this.buildings.filter((b) => !b.ghost && b.round === round); if (!list.length) continue;
       const geo = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28) : new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
       const size = new Float32Array(list.length * 3), data = new Float32Array(list.length * 3);
       const mesh = this.instanced(geo, facadeMaterial(this.def, round, this.detail), list.length);
@@ -109,7 +112,7 @@ export class World {
   buildGround() {
     const px = new Uint8Array(N * N * 4); this.blocks.forEach((b, i) => { px[i * 4] = b; px[i * 4 + 3] = 255; });
     const tex = this.tex = new THREE.DataTexture(px, N, N); tex.needsUpdate = true;
-    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; this.land.build(groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror), this.group, false); this.physics.terrain(this.land); // drawn after buildings, so covered ground is skipped
+    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; this.land.build(groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror), this.group, false); this.physics.terrain(this.land); for (const [x0, z0, x1, z1] of this.decks ?? []) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), this.land.chunks[0].material); m.receiveShadow = true; m.renderOrder = 1; this.group.add(m); this.physics.box((x0 + x1) / 2, -0.4, (z0 + z1) / 2, (x1 - x0) / 2, 0.4, (z1 - z0) / 2); } // drawn after buildings, so covered ground is skipped
   }
   finishLand(paint) { this.landMat = landMaterial(this.def, this.detail, paint); this.land.build(this.landMat, this.group, true); this.physics.terrain(this.land); }
   /** Blurred building footprints: cheap contact shade that works on every graphics tier. */
@@ -142,7 +145,7 @@ export class World {
   buildSigns() { // blade signs and billboards facing the streets
     const { r, def } = this; if (!def.signs) return; const list = [];
     for (const b of this.buildings) {
-      if (b.y !== 0 || b.round || b.sy < 14) continue; const i = Math.floor((b.x + HALF) / PITCH), j = Math.floor((b.z + HALF) / PITCH), cx = -HALF + (i + 0.5) * PITCH, cz = -HALF + (j + 0.5) * PITCH;
+      if (b.ghost || b.y !== 0 || b.round || b.sy < 14) continue; const i = Math.floor((b.x + HALF) / PITCH), j = Math.floor((b.z + HALF) / PITCH), cx = -HALF + (i + 0.5) * PITCH, cz = -HALF + (j + 0.5) * PITCH;
       for (const [nx, nz] of [[Math.sign(b.x - cx) || 1, 0], [0, Math.sign(b.z - cz) || 1]]) {
         if (r() > def.signs * 0.62) continue; const w = nx ? b.sz : b.sx, k = Math.floor(r() * SIGNS), blade = r() < 0.5, h = blade ? 6 : 3.2 + r() * 2.2, sw = blade ? 1.5 : h * 2, y = 6.4 + h / 2 + r() * Math.max(0, Math.min(b.sy - h - 9, 14)), t = (r() - 0.5) * (w - sw - 3);
         const off = blade ? 0.95 : 0.16, x = b.x + nx * (b.sx / 2 + off) + (nx ? 0 : t), z = b.z + nz * (b.sz / 2 + off) + (nz ? 0 : t); list.push({ x, y, z, sw, h, k, blade, ry: Math.atan2(nx, nz) + (blade ? Math.PI / 2 : 0) });
@@ -175,11 +178,11 @@ export class World {
     }
     for (let k = 0; k < 420; k++) {
       const a = r() * 6.283, d = HALF + 20 + r() * 330, x = Math.cos(a) * d * 1.15, z = Math.sin(a) * d * 1.15;
-      if (Math.max(Math.abs(x), Math.abs(z)) > HALF + 18) spots.push([x, z, 0.8 + r() * 1.1]);
+      const s = 0.8 + r() * 1.1; if (Math.max(Math.abs(x), Math.abs(z)) > HALF + 18 && this.land.at(x, z) > -0.5 && !this.buildings.some((b) => b.ghost && Math.hypot(b.x - x, b.z - z) < b.sx * 0.72)) spots.push([x, z, s]);
     }
     const { kind, colors, trunk } = def.flora; let geo;
     if (def.streetTrees) for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const o of [0.22, 0.42, 0.58, 0.78]) for (const s of [-1, 1]) for (const ax of [0, 1]) {
-      if (r() > def.streetTrees * 0.5) continue; const a = -HALF + i * PITCH + s * (ROAD / 2 - 2.6), b = -HALF + (j + o) * PITCH, x = ax ? a : b, z = ax ? b : a; if (Math.max(Math.abs(x), Math.abs(z)) > PITCH) spots.push([x, z, 0.72 + r() * 0.25]);
+      if (r() > def.streetTrees * 0.5) continue; const a = -HALF + i * PITCH + s * (ROAD / 2 - 2.6), b = -HALF + (j + o) * PITCH, x = ax ? a : b, z = ax ? b : a; if (Math.max(Math.abs(x), Math.abs(z)) > PITCH && this.land.at(x, z) > -3) spots.push([x, z, 0.72 + r() * 0.25]);
     }
     if (kind === 'tree') { this.flora = spots; this.buildTrees(spots, colors, trunk); return; }
     if (kind === 'spire') geo = buildParts([part(new THREE.ConeGeometry(1.1, 6.5, 5), 1, [0, 3, 0], [0.08, 0, 0.1]), part(new THREE.ConeGeometry(0.8, 3.6, 5), 1, [1.1, 1.6, 0.4], [0, 1, -0.3]), part(new THREE.ConeGeometry(0.7, 2.8, 5), 1, [-0.8, 1.2, 0.7], [0.3, 0, 0.3])], [0, 0xffffff]);
@@ -326,6 +329,7 @@ export class World {
     }
     g.fillStyle = '#0d1418'; g.fillRect(0, 0, c.width, c.height); g.translate(half * k, half * k); g.scale(k, k);
     g.fillStyle = '#1a252b'; g.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
+    g.fillStyle = '#2b6480'; for (const [x, z, a, b] of this.water ?? []) g.fillRect(x, z, a, b);
     g.fillStyle = '#33424a'; for (let i = 0; i <= N; i++) { const a = -HALF + i * PITCH - ROAD / 2; g.fillRect(a, -HALF, ROAD, HALF * 2); g.fillRect(-HALF, a, HALF * 2, ROAD); }
     g.fillStyle = hex(this.def.flora.colors[0]); g.globalAlpha = 0.6;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (this.blocks[j * N + i] === BLOCK.park) g.fillRect(-HALF + i * PITCH + 11, -HALF + j * PITCH + 11, 64, 64);
@@ -333,5 +337,5 @@ export class World {
     for (const b of this.buildings) if (b.y === 0) { g.fillStyle = b.sy > 60 ? '#7d929d' : '#5b6d77'; g.fillRect(b.x - b.sx / 2, b.z - b.sz / 2, b.sx, b.sz); }
     return { canvas: c, k, half };
   }
-  dispose() { this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
+  dispose() { this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.pitch?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
 }
