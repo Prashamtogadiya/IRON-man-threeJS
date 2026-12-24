@@ -105,7 +105,8 @@ Every world has its own map. Travel with M, or Enter at the gate.
 
 ## Tools
 `tools/` holds the scripts that made the suit, crowd, props, leaves and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
-- `sculpt.py`, `suit.py`, `forge.py`: shape the armour and bake its surface
+- `hero.py`: builds the hero suit with [Blender](https://www.blender.org) 5 (free, works offline). The armour is described in `blender/suit.py`: change a line there, run `python tools/hero.py`, build the game. `blender/kit.py` makes the plates, `blender/bake.py` turns the fine detail into textures, `blender/make.py` renders previews
+- `suit.py`, `forge.py`: the earlier suit, made without Blender. `sculpt.py`: basic shapes used by both
 - `moves.py`: packs the recorded body movement
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `props.mjs`, `leaves.py`: street furniture and tree leaves
