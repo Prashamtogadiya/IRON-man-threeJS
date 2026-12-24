@@ -74,6 +74,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/enemies/vael.js`: the main villain and the three stages of a boss fight
 - `src/world/hours.js`, `mood.js`: time of day, rain and storms
 - `src/world/people.js`, `cars.js`, `street.js`: people, traffic, street furniture
+- `src/world/skylight.js`: soft light that knows where it is. A grid of points over the world stores how much sky each spot sees and how much sunlight reaches it from the walls and ground around it (all settings but Low)
 - `src/world/wall.js`: walls with real depth: windows, frames, ledges and shopfronts stand out and cast shadows (all settings but Low)
 - `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
 - `src/world/base.js`: the hall with the suits

@@ -98,6 +98,7 @@ export class Hours {
     if (this.cycle && w.life) for (const m of w.life.cards) { const u = m.material.uniforms; if (!u.c) continue; const b = (m.userData.c0 ??= u.c.value.clone()); u.c.value.copy(b).multiplyScalar(lum).multiply(D.setRGB(1, 1, 1).lerp(DUSK.fog, k.dusk * 0.7)).lerp(this.fog, s * 0.6); u.fogC?.value.copy(F.color); if (m === w.life.sky) { u.vis.value = (1 - sm(0.1, 0.6, s)) * (1 - k.night); m.visible = u.vis.value > 0.01 && !w.clouds; } } // the night and storm skies bring their own clouds
     if (this.w.game) this.w.game.fx.sunC.copy(sun.color).multiplyScalar(clamp(sun.intensity / 2.4, 0.1, 1.05));
     if (this.w.lampHeads) this.w.lampHeads.material.color.set(def.litColors[0]).multiplyScalar(this.cycle ? 0.5 + mood.night.value * 4 : def.lit > 0.08 ? 3 : 0.75);
+    if (now) w.skylight?.now();
   }
   render(dt, cam) {
     const { w } = this, s = this.storm; this.apply(dt); const W = w.weather; if (W) { const u = W.material.uniforms, d = w.def.particles; u.fall.value = 0; u.drift.value = d.drift * (1 + s * 0.6); this.fall = (this.fall ?? 0) + dt * d.fall * (1 + s * 1.2); u.lift.value = this.fall; this.blow = (this.blow ?? 0) + dt * s * 17; u.blow.value = this.blow; W.geometry.setDrawRange(0, Math.floor(this.base * (0.34 + 0.66 * s))); }

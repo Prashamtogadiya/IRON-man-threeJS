@@ -77,7 +77,7 @@ export class ShaderMaterial extends T.NodeMaterial {
   setupObserver(b) { const o = super.setupObserver(b); o.hasNode = true; return o; } // translated code has live inputs three cannot see: refresh every frame
   customProgramCacheKey() { for (const k in this.uniforms) if (this.uniforms[k].value === null) this.uniforms[k].value = BLANK; return 'sm' + (this._k ??= hash(this.vertexShader + this.fragmentShader)) + tag(); }
   setup(b) {
-    const defs = b.object.isInstancedMesh ? { USE_INSTANCING: '' } : {}, split = (s) => { const i = s.search(/void\s+main\s*\(\s*\)\s*\{/), j = s.lastIndexOf('}'); return [s.slice(0, i), s.slice(s.indexOf('{', i) + 1, j)]; }, inc = (s) => s.replace(/#include <[^>]*>/g, '');
+    const defs = b.object.isInstancedMesh ? { USE_INSTANCING: '', ...(b.object.instanceColor && { USE_INSTANCING_COLOR: '' }) } : {}, split = (s) => { const i = s.search(/void\s+main\s*\(\s*\)\s*\{/), j = s.lastIndexOf('}'); return [s.slice(0, i), s.slice(s.indexOf('{', i) + 1, j)]; }, inc = (s) => s.replace(/#include <[^>]*>/g, '');
     const [vc, vm] = split(inc(this.vertexShader)), [fc, fm] = split(inc(this.fragmentShader)), one = (c, m, d) => { const t = preprocess(`${c}\n$$main$$\n${m}\n$$end$$`, d); return [t.slice(0, t.indexOf('$$main$$')), t.slice(t.indexOf('$$main$$') + 8, t.indexOf('$$end$$'))]; };
     const [vC, vM] = one(vc, vm, defs), [fC, fM] = one(fc, fm, defs), vs = stageOf('vertex', vC, { main: vM }), fs = stageOf('fragment', fC, { main: fM }, vs.vary), U = this.uniforms, once = { once: true }, ext = {};
     for (const n of Object.keys(vs.vary)) ext[n] = varying(call(vs, 'vertex', 'v_' + n, ['main'], null, n, U, once), 'v_' + n);
@@ -115,6 +115,8 @@ const patched = (Base) => class extends Base {
     if (has('emissivemap_fragment')) this.emissiveNode = this.slot('emissivemap_fragment', 'totalEmissiveRadiance', materialEmissive); if (has('roughnessmap_fragment') && 'roughness' in this) this.roughnessNode = this.slot('roughnessmap_fragment', 'roughnessFactor', materialRoughness); if (has('metalnessmap_fragment') && 'metalness' in this) this.metalnessNode = this.slot('metalnessmap_fragment', 'metalnessFactor', materialMetalness);
     const r = super.setup(b); this.emissiveNode = this.roughnessNode = this.metalnessNode = null; return r;
   }
+  /** Light from the sky and walls around, as in WebGL. */
+  setupMaterialLightings(b) { const l = super.setupMaterialLightings(b); if (roomNode && this._patch().far && !this.isMeshLambertNodeMaterial) l.push(new RoomNode()); return l; }
   slot(name, v, input) { const { fs, U, ext } = this._s; return call(fs, 'fragment', name, [name], v, v, U, { ext, input }); }
   /** Same as three's own instancing, but sharing one matrix input with the translated code (WebGPU allows 16 vertex inputs). */
   setupPosition(b) {
@@ -141,7 +143,11 @@ export class Points extends T.Mesh {
 }
 
 /** The sun carries the whole-world shadow lookup, so every lit surface gets it. */
-let farNode = null; export const setFar = (far) => { const [s] = [ShaderChunk.lights_pars_begin], src = preprocess(s, { FAR_SHADOW: '' }); const u = Object.fromEntries(Object.entries(far)); farNode = () => { const st = stageOf('fragment', src + '\nfloat farOut;', { main: 'roughnessFactor=farSun();' }); return call(st, 'fragment', 'main', ['main'], null, 'roughnessFactor', u, { own: { id: 'far' } }); }; };
+let farNode = null; let roomNode = null; export const setFar = (far) => { const [s] = [ShaderChunk.lights_pars_begin], src = preprocess(s, { FAR_SHADOW: '' }); const u = Object.fromEntries(Object.entries(far)); farNode = () => { const st = stageOf('fragment', src + '\nfloat farOut;', { main: 'roughnessFactor=farSun();' }); return call(st, 'fragment', 'main', ['main'], null, 'roughnessFactor', u, { own: { id: 'far' } }); }; roomNode = () => { const st = stageOf('fragment', src + '\nfloat roomOut;', { main: 'diffuseColor=roomLight(normal);' }); return call(st, 'fragment', 'main', ['main'], null, 'diffuseColor', u, { own: { id: 'room' }, ext: { normal: normalView } }); }; };
+class RoomNode extends T.LightingNode {
+  static get type() { return 'RiftRoomNode'; }
+  setup(b) { const r = roomNode().toVar(), c = b.context; c.ambientOcclusion.mulAssign(r.a); c.irradiance.addAssign(r.rgb.div(max(r.a, float(0.05)))); }
+}
 export class DirectionalLight extends T.DirectionalLight {
   constructor(...a) { super(...a); const c = uniform(new T.Color()).setGroup(renderGroup).onRenderUpdate(({}, self) => self.value.copy(this.color).multiplyScalar(this.intensity)); this.colorNode = Fn((_, b) => (farNode && b.material._q?.far && b.shaderStage !== 'vertex' ? c.mul(farNode()) : c), 'color')(); }
 }
