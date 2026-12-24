@@ -93,11 +93,13 @@ export class Enemies {
     if (r.grounded && e.vy <= 0) { e.vy = -1; e.air = false; } else if (e.vy < -4) e.air = true;
     e.pos.set(e.cp.x, e.cp.y - e.off, e.cp.z); e.spd = Math.hypot(r.m.x, r.m.z) / dt; return r;
   }
+  /** Is there a river or a drop between the two? Then the way round is over a bridge. */
+  gap(e, P, d, L) { const f = this.g.world.span; if (!f || e.pos.y < -3 || P.pos.y < -3) return false; for (let t = 5; t < L; t += 5) if (f(e.pos.x + d.x * t, e.pos.z + d.z * t) < e.pos.y - 3) return true; return false; }
   /** Head straight for the player when the way is open; otherwise follow the street grid. */
   steer(e, P, dt) {
     if ((e.navT = (e.navT ?? 0) - dt) <= 0) {
       e.navT = 0.35; v.set(e.pos.x, e.pos.y + Math.min(2.5, e.height * 0.4), e.pos.z); w.set(P.pos.x, v.y, P.pos.z); const L = Math.hypot(w.x - v.x, w.z - v.z), d = u.copy(w).sub(v).normalize();
-      const side = e.radius * 0.95, open = [-side, side].every((s) => this.g.physics.cast({ x: v.x + d.z * s, y: v.y, z: v.z - d.x * s }, d, L) >= L - e.radius);
+      const side = e.radius * 0.95, open = [-side, side].every((s) => this.g.physics.cast({ x: v.x + d.z * s, y: v.y, z: v.z - d.x * s }, d, L) >= L - e.radius) && !this.gap(e, P, d, L);
       if (open || this.g.world.wild) e.goal = null;
       else {
         const at = this.g.world.crossing(e.pos.x, e.pos.z), near = Math.hypot(at.x - e.pos.x, at.z - e.pos.z) < 5; let best = at, bd = Infinity;
@@ -110,6 +112,7 @@ export class Enemies {
   /** Jump clear of obstacles when boxed in or left far behind. */
   hunt(e, P, moving, dt) {
     e.stuck = moving && e.spd < e.speed * 0.2 ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); e.far = e.dist > 190 ? e.far + dt : 0;
+    if (!moving || !e.mark) { e.mark = e.pos.clone(); e.markT = 0; } else if ((e.markT += dt) > 5) { if (e.mark.distanceTo(e.pos) < e.speed * 1.1) e.stuck = 9; e.mark.copy(e.pos); e.markT = 0; } // walking for five seconds and still in the same place
     if (e.stuck < 1.6 && e.far < 3) return false; e.stuck = e.far = 0;
     const s = e.dist > 120 ? this.g.world.spawnPoint(P.pos, 45, 110) : this.g.world.crossing(P.pos.x, P.pos.z); this.leap(e, s.x + rand(-3, 3), 0, s.z + rand(-3, 3)); return true;
   }
