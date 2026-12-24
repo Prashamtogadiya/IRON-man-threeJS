@@ -45,7 +45,7 @@ export function dart() {
 export const chaseFX = {
   /** Something fast has just hit a wall: fire, falling glass and masonry, a scar on the wall. */
   impact(p, n, r, color) {
-    this.explode(p, r, color); const o = this.fire(this.marks, b.copy(p).addScaledVector(n, 0.06), r * 0.9, color, 12); o.m.material.uniforms.seed.value = Math.random() * 9; o.m.quaternion.setFromUnitVectors(Z, a.copy(n));
+    this.explode(p, r, color, n); b.copy(p).addScaledVector(n, 0.06); this.decals.add(b, n.x, n.y, n.z, r * 0.95, C.set(color), 24);
     const k = Math.ceil((14 + r * 9) * this.scale); for (let i = 0; i < k; i++) { a.randomDirection().multiplyScalar(rand(2, 5 + r * 2)).addScaledVector(n, rand(3, 7 + r * 1.5)); const g = i % 2; this.hot.emit(p, a.x, a.y + 2, a.z, g ? 0.5 : 0.22, g ? 0.62 : 0.2, g ? 0.72 : 0.18, rand(0.7, 1.7), rand(0.08, 0.24), -19); }
     for (let i = 0; i < 5 * r * this.scale; i++) { a.randomDirection().multiplyScalar(rand(1, r * 1.6)).addScaledVector(n, rand(1, r * 1.4)); this.smoke.emit(p, a.x, a.y, a.z, 0.46, 0.44, 0.42, rand(1, 2.4), rand(0.6, 1.2) * r * 0.5, -1.5); }
   },

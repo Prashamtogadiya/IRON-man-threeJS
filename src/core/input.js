@@ -1,7 +1,7 @@
 /** Every action has a home key; the player can move any of them. The rest of the game only knows the home keys. */
 export const ACTIONS = [
   ['Move', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump, hover, climb'], ['KeyC', 'Descend'], ['ShiftLeft', 'Sprint and boost'], ['KeyF', 'Flight on or off'], ['KeyX', 'Dodge'], ['KeyZ', 'Look behind']]],
-  ['Fight', [['M0', 'Pulse shots'], ['M2', 'Nova beam'], ['KeyQ', 'Missiles'], ['KeyE', 'Slam'], ['KeyV', 'Strike and punch combo'], ['KeyG', 'Grab and throw'], ['KeyT', 'Aegis shield'], ['KeyR', 'Overdrive'], ['KeyN', 'Call Vesper']]],
+  ['Fight', [['M0', 'Pulse shots'], ['M2', 'Nova beam'], ['KeyQ', 'Missiles'], ['KeyY', 'Next missile type'], ['KeyE', 'Slam'], ['KeyV', 'Strike and punch combo'], ['KeyG', 'Grab and throw'], ['KeyT', 'Aegis shield'], ['KeyR', 'Overdrive'], ['KeyN', 'Call Vesper']]],
   ['Powers', [['Digit1', 'Power 1'], ['Digit2', 'Power 2'], ['Digit3', 'Power 3'], ['Digit4', 'Power 4'], ['Digit5', 'Power 5']]],
   ['View and menus', [['KeyH', 'Helmet view'], ['KeyJ', 'Faceplate up or down'], ['KeyO', 'Photo mode'], ['KeyB', 'Workshop'], ['KeyM', 'Multiverse']]],
 ];

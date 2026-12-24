@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HULL, TRAITS, SKINS, PLAYER as T, CITY, STEP } from '../config.js';
 import { G } from '../core/physics.js';
 import { Suit } from './suit.js';
+import { Racks } from './racks.js';
 import { Spring } from './motion.js';
 import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 
@@ -12,7 +13,7 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 export class Player {
   constructor(game) {
     this.g = game; this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.rpos = new THREE.Vector3(); this.vel = new THREE.Vector3();
-    this.suit = new Suit(game.save.skin); game.scene.add(this.suit.root);
+    this.suit = new Suit(game.save.skin); game.scene.add(this.suit.root); this.racks = new Racks(this.suit);
     this.suit.onStep = (r) => { game.sound.play('step', 0.85 + r * 0.65); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
     this.camDist = 5; this.camPos = new THREE.Vector3(); this.shake = 0; this.fov = 62; this.lag = new THREE.Vector3(); this.roll = 0; this.side = 0.6;
@@ -200,7 +201,7 @@ export class Player {
     this.vis += ((this.aimHold[1] > 0 ? 1 : 0) - this.vis) * ease(20, dt); this.visL = (this.visL ?? 0) + ((this.aimHold[0] > 0 ? 1 : 0) - (this.visL ?? 0)) * ease(20, dt);
     const hs = Math.hypot(v.x, v.z);
     this.suit.update(dt, { mode: this.mode, speed: this.g.abilities?.melee.active ? 0 : hs, brawl: !!this.g.abilities?.melee.active, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), v, yaw, ...this.gaze(yaw), launchT: this.launchT, evade: !!this.evade, alt: this.mode === 'air' ? this.altitude : 9, hurt: 1 - this.hp / this.st.hp, power: this.g.abilities?.overdrive > 0 ? 1 : 0, sole: p.y - 0.95, ground: this.under, thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
-    root.updateMatrixWorld(true);
+    this.racks.step(dt); root.updateMatrixWorld(true);
     this.camera(dt, cam, p, spd);
   }
   /** Where the head turns: the crosshair, a monster close by, or the person at the keyboard on the title screen. */

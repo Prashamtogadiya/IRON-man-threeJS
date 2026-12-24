@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { rand, clamp } from '../core/util.js';
 import { POWERS } from '../config.js';
 import { Melee } from './melee.js';
+import { MISSILES } from '../fx/missiles.js';
+import { shimmer } from '../fx/haze.js';
+const KINDS = Object.keys(MISSILES), V3 = new THREE.Vector3(), UP3 = new THREE.Vector3(0, 1, 0);
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), DOWN = { x: 0, y: -1, z: 0 };
 export const ABILITIES = [
@@ -10,6 +13,9 @@ export const ABILITIES = [
 ];
 export class Abilities {
   constructor(game) { this.g = game; this.melee = new Melee(game); this.reset(); }
+  /** Which missile Q fires. */
+  get kind() { return MISSILES[this.g.save.missile] ? this.g.save.missile : 'swarm'; }
+  swap(d = 1) { const { g } = this, i = (KINDS.indexOf(this.kind) + d + KINDS.length) % KINDS.length; g.save.missile = KINDS[i]; g.sound.play('select', 1, null, [1, 0.75, 1.25][i]); g.hud.toast(`${MISSILES[this.kind].name} missiles`); this.swapT = 1.6; }
   reset() {
     this.melee.reset();
     this.cd = { missiles: 0, slam: 0, strike: 0, shield: 0 }; for (const k in POWERS) this.cd[k] = 0;
@@ -45,21 +51,26 @@ export class Abilities {
     if (p.beam) {
       p.suit.core.getWorldPosition(v); const d = w.copy(p.aim).sub(v), l = d.length() || 1; d.multiplyScalar(1 / l);
       const wall = g.physics.cast(v, d, Math.min(l + 1, 160)), e = g.enemies.ray(v, d, wall + 0.1, 0.35), len = e ? e.t : wall; u.copy(v).addScaledVector(d, len);
-      this.beamEnd = (this.beamEnd ?? new THREE.Vector3()).copy(u); this.beamT = (this.beamT ?? 0) - dt;
-      g.shots.cut(v, u, 0.6); if (this.beamT <= 0) { this.beamT = 0.1; if (e) this.hit(e.enemy, 15 * this.mult('beam'), u, 'beam', e.weak); g.world.blast(u, 2.5, 1.4); if (len < 159) { g.fx.sparks(u, 7, color, 11); g.fx.flash(u, e ? 0.7 : 1.1, color, 0.14); if (!e) g.fx.scorch(u, 0.9); } g.fx.light(u, color, e ? 45 : 150); }
+      this.beamK = Math.min(1, (this.beamK ?? 0) + dt * 4); this.beamEnd = (this.beamEnd ?? new THREE.Vector3()).copy(u); this.beamT = (this.beamT ?? 0) - dt;
+      if (this.beamK < 1) { g.fx.flash(v, 0.35 + this.beamK * 0.6, color, 0.07); for (let i = 0; i < 2; i++) { q.randomDirection().multiplyScalar(rand(0.6, 1.2)); g.fx.streak.emit(q.clone().add(v), -q.x * 7, -q.y * 7, -q.z * 7, 0.6, 0.85, 1, 0.14, 0.012, 0, -1e4); } }
+      // melted stone: a patch every hand's width, and a growing one where the beam rests
+      if (!e && len < 159) { const M = this.melt ??= { p: new THREE.Vector3(), t: 0, still: 0 }; M.t -= dt; const far = M.p.distanceTo(u); if (far > 0.26) { const n = far < 3 ? Math.min(5, Math.ceil(far / 0.32)) : 1; for (let i = 1; i < n; i++) g.fx.burn(q.copy(M.p).lerp(u, i / n), d, color, 0.42, 1); M.p.copy(u); M.still = 0; M.t = 0.16; g.fx.melt(u, d, color, 0.46); } else { M.still += dt; if (M.t <= 0) { M.t = 0.22; g.fx.melt(u, d, color, 0.6 + Math.min(0.8, M.still * 0.5)); shimmer.add(u, 1.7, 'heat', 0.5); } } }
+      g.shots.cut(v, u, 0.6); if (this.beamT <= 0) { this.beamT = 0.1; if (e) this.hit(e.enemy, 15 * this.mult('beam'), u, 'beam', e.weak); g.world.blast(u, 2.5, 1.4); if (len < 159) { g.fx.sparks(u, e ? 12 : 7, color, 11); g.fx.flash(u, e ? 1 : 1.2, color, 0.14); if (e) shimmer.add(u, 1.6, 'heat', 0.25); } g.fx.light(u, color, e ? 45 : 150); }
     }
+    else this.beamK = 0;
     // Pulse: alternates hands and flies to the exact point under the crosshair
     if (i.down('M0') && !p.beam && !busy && this.fireT <= 0 && this.spend(2.2)) {
       this.fireT = this.overdrive > 0 ? 0.085 : 0.13; this.hand ^= 1; const heavy = g.skills.on('pierce') && (this.shotN = (this.shotN ?? 0) + 1) % 6 === 0; p.aimHold[this.hand] = 0.45;
       p.suit[this.hand ? 'palmR' : 'palmL'].getWorldPosition(v); v.lerp(p.pos, 0.15);
       if (p.target) this.lead(p.target, v, 190, w); else w.copy(p.aim); w.sub(v).normalize();
-      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse') * (heavy ? 4 : 1), life: 1.6, color: heavy ? 0xffffff : color, size: heavy ? 0.24 : 0.13, len: heavy ? 2.4 : 1.7 }); g.fx.light(q.copy(v).addScaledVector(p.aimDir, 1.6), color, 22); g.fx.flash(v, p.fp ? 0.2 : 0.34, color, 0.09); snd.play('pulse'); g.goals.bump('shots');
+      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse') * (heavy ? 4 : 1), life: 1.6, color: heavy ? 0xffffff : color, size: heavy ? 0.3 : 0.13, len: heavy ? 3.4 : 1.7, big: heavy }); g.fx.muzzle(v, q.copy(w).normalize(), color, heavy, p.fp); if (heavy) { p.punch.kick(4); p.dip.kick(0.35); } snd.play(heavy ? 'pulsebig' : 'pulse'); g.goals.bump('shots');
     }
-    if (i.hit('KeyQ')) { if (this.cd.missiles > 0) this.deny(); else if (this.spend(18)) { this.cd.missiles = 6; this.queue = 5 + g.save.up.missiles + (g.skills.on('volley') ? 2 : 0); this.qT = 0; } else this.deny('Not enough energy'); }
+    const turn = i.hit('KeyY') ? 1 : Math.sign(i.wheel) * (Math.abs(i.wheel) >= 1); i.wheel = 0; if (turn) this.swap(turn); this.swapT = Math.max(0, (this.swapT ?? 0) - dt);
+    if (i.hit('KeyQ')) { const M = MISSILES[this.kind]; if (this.cd.missiles > 0) { if (i.pad) this.swap(1); else this.deny(); } else if (this.spend(M.energy)) { this.cd.missiles = M.cd; this.load = this.kind; this.shot = 0; this.queue = this.load === 'swarm' ? M.n + g.save.up.missiles + (g.skills.on('volley') ? 2 : 0) : this.load === 'cluster' && g.skills.on('volley') ? 2 : 1; this.qT = 0.17; p.racks.open(this.load === 'heavy' ? 'rail' : 'pod', 0.75 + this.queue * M.gap); snd.play('rack', 1, p.pos); if (this.load === 'heavy') p.aimHold[0] = 0.8; } else this.deny('Not enough energy'); }
     if (this.queue > 0 && (this.qT -= dt) <= 0) {
-      this.qT = 0.07; this.queue--; const s = this.queue % 2 ? 1 : -1, t = g.enemies.pickTarget(p, this.queue);
-      v.set(Math.cos(p.yaw) * s * 0.35, 0.65, -Math.sin(p.yaw) * s * 0.35); w.copy(v).setY(0).multiplyScalar(26).addScaledVector(p.aimDir, 16); w.y += 15 + rand(8); v.add(p.pos);
-      g.shots.add({ own: true, p: v, v: w.add(u.copy(p.vel).multiplyScalar(0.6)), dmg: 42 * (1 + g.save.up.missiles * 0.1) * (this.overdrive > 0 ? 1.8 : 1), life: 5, color: 0xffb060, size: 0.15, len: 0.9, target: t, aim: t ? null : p.aim.clone(), turn: 7, speed: 95, blast: 5, smoke: true, delay: 0.16 }); snd.play('missile');
+      const M = MISSILES[this.load], up = g.save.up.missiles; this.qT = M.gap; this.queue--; const n = this.shot++, t = n === 0 && p.target && !p.target.dead ? p.target : g.enemies.pickTarget(p, n);
+      p.racks.muzzle(this.load, n, v, w); if (this.load === 'heavy') w.lerp(p.aimDir, 0.5); else { q.crossVectors(w, p.aimDir).multiplyScalar(rand(-0.35, 0.35)); w.add(q); w.x += rand(-0.3, 0.3); w.z += rand(-0.3, 0.3); w.y += 0.25; } w.normalize();
+      g.missiles.fire(this.load, v, w, { vel: p.vel, target: t, aim: t ? null : p.aim.clone(), up, dmg: M.dmg * (1 + up * (this.load === 'heavy' ? 0.24 : 0.1)) * (this.overdrive > 0 ? 1.8 : 1) }); if (this.load !== 'swarm') { p.dip.kick(0.5); p.punch.kick(5); } if (!this.queue) setTimeout(() => g.state === 'play' && g.sound.play('rackoff', 0.8), 800);
     }
     // Slam: a dive from the air, or a burst when standing
     if (i.hit('KeyE')) {
@@ -71,7 +82,7 @@ export class Abilities {
     }
     // Aegis: blocks everything for three seconds; raised at the last moment it sends shots back
     if (i.hit('KeyT')) { if (this.cd.shield > 0) this.deny(); else if (this.spend(20)) { this.cd.shield = 8; this.shield = g.skills.on('mirror') ? 4.5 : 3; this.parry = g.skills.on('mirror') ? 4.5 : 0.45; snd.play('shield'); g.fx.ring(p.pos, 3, color); g.goals.bump('shield'); } else this.deny('Not enough energy'); }
-    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = g.skills.on('surge') ? 14 : 9; snd.play('power'); g.voice.say('over', true); g.input.rumble(0.8, 260); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
+    if (i.hit('KeyR')) { if (this.charge >= 1) { this.charge = 0; this.overdrive = g.skills.on('surge') ? 14 : 9; snd.play('power'); g.voice.say('over', true); g.input.rumble(0.8, 260); g.fx.ring(p.pos, 9, color); g.fx.ring(p.pos, 6, 0xffffff, p.aimDir, 0.35); shimmer.add(p.pos, 12, 'ring', 0.5); p.punch.kick(-12); g.slow(0.12); for (let j = 0; j < 4; j++) g.fx.after(j * 0.09, () => g.fx.bolt(V3.randomDirection().multiplyScalar(0.7).add(p.pos).clone(), V3.randomDirection().multiplyScalar(2.6).add(p.pos).clone(), color, 0.25)); g.fx.sparks(p.pos, 60, color, 18, 0.25); g.hud.say('Overdrive', 'Damage up, energy unlimited'); } else this.deny('Overdrive is still charging'); }
     let n = 0; for (const id in POWERS) if (i.hit('Digit' + ++n)) this.power_(id);
   }
   power_(id) {
@@ -83,10 +94,11 @@ export class Abilities {
   arc(p) {
     const { g } = this, c = 0x9fd4ff; let from = p.suit.palmR.getWorldPosition(new THREE.Vector3()), e = p.target && !p.target.dead && p.target.center.distanceTo(p.pos) < 60 ? p.target : g.enemies.ranked(p, 60)[0], dmg = 95 * this.mult('lab'); const done = new Set(); p.aimHold[1] = 0.6;
     for (let k = 0; k < 7 && e; k++) {
-      done.add(e); const at = e.center.clone(); for (let j = 0; j < 2; j++) g.fx.bolt(from, at, c, 0.42 + j * 0.1); g.fx.flash(at, 1.1, c, 0.16); g.fx.sparks(at, 18, c, 13); g.enemies.stun(e, 1.6); this.hit(e, dmg, at, 'arc'); dmg *= 0.86;
+      done.add(e); const at = e.center.clone(), a = from, r = e.radius, foot = at.clone().setY(g.physics.height(at.x, at.z)); // the strike runs from one monster to the next, then into the ground
+      g.fx.after(k * 0.055, () => { for (let j = 0; j < 2; j++) g.fx.bolt(a, at, c, 0.34 + j * 0.16); g.fx.flash(at, 1.4 + r * 0.5, c, 0.2); g.fx.sparks(at, 22, c, 15); g.fx.light(at, c, 160); if (k) g.sound.play('zap', g.near(at, 120), at); if (at.y - foot.y < 12) { g.fx.bolt(at, foot.clone().add(V3.set(rand(-3, 3), 0, rand(-3, 3))), c, 0.3); g.fx.scorch(foot, 1.6, c); } }); g.enemies.stun(e, 1.6); this.hit(e, dmg, at, 'arc'); dmg *= 0.86;
       from = at; e = g.enemies.alive.filter((o) => !done.has(o) && o.center.distanceTo(at) < 26).sort((a, b) => a.center.distanceTo(at) - b.center.distanceTo(at))[0];
     }
-    g.fx.light(p.pos, c, 30); g.sound.play('arc'); p.shake = Math.max(p.shake, 0.35);
+    g.fx.flash(p.suit.palmR.getWorldPosition(v), 0.9, c, 0.16); g.sound.play('arc'); p.shake = Math.max(p.shake, 0.35); p.punch.kick(7); g.slow(0.05);
   }
   /** Singularity: a thrown well that drags monsters together, then bursts. */
   sing(p) { const at = p.aim.clone().addScaledVector(p.aimDir, -1.5), l = at.distanceTo(p.pos); if (l > 70) at.copy(p.pos).addScaledVector(p.aimDir, 70); at.y = Math.max(at.y, this.g.physics.height(at.x, at.z) + 3); this.well = { p: at, t: 3.4, tick: 0 }; p.aimHold[0] = 0.6; this.g.sound.play('well', 1, at); this.g.fx.ring(at, 14, 0xb07bff, undefined, 0.5); }
@@ -102,13 +114,14 @@ export class Abilities {
       W.t -= dt; const R = 21;
       for (const e of g.enemies.within(W.p, R)) { q.copy(W.p).sub(e.center); const d = q.length() || 1, k = e.type === 'titan' ? 0.6 : e.solid ? 5 : 20; e.vel.lerp(q.multiplyScalar(Math.min(d * 5, e.solid ? 12 : 22) / d), 1 - Math.exp(-k * dt)); // steered, not accelerated, so nothing swings past
         if (e.type === 'skitter' && W.p.y - e.pos.y > 2) { e.vy = Math.max(e.vy, 5); e.air = true; } }
-      if ((W.tick -= dt) <= 0) { W.tick = 0.25; for (const e of g.enemies.within(W.p, 9)) this.hit(e, 20 * this.mult('lab'), e.center, 'well'); g.world.blast(W.p, R, -2.2); g.shots.swallow(W.p, 9); for (let i = 0; i < 14 * g.fx.scale; i++) { v.randomDirection().multiplyScalar(rand(5, 13)); u.copy(v).multiplyScalar(-1.9); v.add(W.p); g.fx.hot.emit(v, u.x, u.y, u.z, 0.55, 0.25, 1, 0.55, 0.3, 0); } }
-      if (W.t <= 0) { this.well = null; for (const e of g.enemies.within(W.p, 12)) this.hit(e, 150 * this.mult('lab'), e.center, 'well'); g.fx.explode(W.p, 9, 0xa060ff); g.world.blast(W.p, 18, 13); g.sound.play('boom', g.near(W.p, 160), W.p); }
+      if ((W.tick -= dt) <= 0) { W.tick = 0.25; for (const e of g.enemies.within(W.p, 9)) this.hit(e, 20 * this.mult('lab'), e.center, 'well'); g.world.blast(W.p, R, -2.2); g.shots.swallow(W.p, 9); for (let i = 0; i < 14 * g.fx.scale; i++) { v.randomDirection().multiplyScalar(rand(5, 13)); u.copy(v).multiplyScalar(-1.9); v.add(W.p); g.fx.streak.emit(v, u.x * 1.5, u.y * 1.5, u.z * 1.5, 0.6, 0.32, 1, 0.55, 0.035, 0, -1e4); } for (let i = 0; i < 3 * g.fx.scale; i++) { v.randomDirection().multiplyScalar(rand(6, 10)); v.y = Math.abs(v.y) * 0.4; u.copy(v).multiplyScalar(-1.3); v.add(W.p); g.fx.puffs.emit(v, u.x, u.y, u.z, { size: 0.9, to: 0.3, life: 0.9, a: 0.5, color: [0.34, 0.3, 0.42], stretch: 0.9, lift: 0 }); } }
+      if (W.t <= 0) { this.well = null; for (const e of g.enemies.within(W.p, 12)) this.hit(e, 150 * this.mult('lab'), e.center, 'well'); const at = W.p.clone(); g.fx.explode(at, 9, 0xa060ff); g.fx.ring(at, 24, 0xb07bff, undefined, 0.6); for (let i = 0; i < 5; i++) g.fx.bolt(at, V3.randomDirection().multiplyScalar(rand(8, 14)).add(at), 0xb890ff, 0.45); g.world.blast(at, 18, 13); g.sound.play('wellpop', g.near(at, 200), at); const k = g.near(at, 70); p.shake = Math.max(p.shake, 0.7 * k); p.punch.kick(-14 * k); g.slow(0.09); }
     }
     if (L) {
       const was = L.t; L.t += dt; if (L.e && !L.e.dead && L.t < 1.3) L.p.lerp(v.copy(L.e.pos), 1 - Math.exp(-2.5 * dt));
-      if (was < 0 && L.t >= 0) { g.sound.play('lance', 1, L.p); g.fx.explode(L.p, 7, 0x8fe4ff); p.shake = Math.max(p.shake, 0.3 + g.near(L.p, 90) * 0.6); }
-      if (L.t >= 0 && (L.tick -= dt) <= 0) { L.tick = 0.15; for (const e of g.enemies.within(L.p, 6)) this.hit(e, 105 * this.mult('lab'), e.center, 'lance'); g.world.blast(L.p, 10, 5); g.fx.sparks(L.p, 26, 0x9fe8ff, 20, 0.26); g.fx.light(L.p, 0x8fe4ff, 700); g.fx.scorch(L.p, 6.5, 0x8fe4ff); }
+      if (L.t < 0) { const k = -L.t / 1.15; for (let i = 0; i < 6; i++) { const a = i * 1.047 + (1 - k) * 3.4, r = 7 * k; g.fx.jets.push([{ x: L.p.x + Math.cos(a) * r, y: L.p.y + 160, z: L.p.z + Math.sin(a) * r }, DOWN, 0.1 + 0.14 * (1 - k), 160, 0.35, 0.8, 1, 1]); } }
+      if (was < 0 && L.t >= 0) { g.sound.play('lance', 1, L.p); g.fx.explode(L.p, 8.6, 0x8fe4ff); g.fx.wave(L.p, 17); V3.copy(L.p).y += 1; g.fx.burn(V3, DOWN, 0x8fe4ff, 5.2, 1); g.fx.ring(L.p, 22, 0x8fe4ff, undefined, 0.7); g.world.blast(L.p, 12, 8); p.punch.kick(-16 * g.near(L.p, 90)); g.slow(0.08); p.shake = Math.max(p.shake, 0.3 + g.near(L.p, 90) * 0.6); }
+      if (L.t >= 0 && (L.tick -= dt) <= 0) { L.tick = 0.15; for (const e of g.enemies.within(L.p, 6)) this.hit(e, 105 * this.mult('lab'), e.center, 'lance'); g.world.blast(L.p, 10, 5); g.fx.sparks(L.p, 26, 0x9fe8ff, 20, 0.26); g.fx.light(L.p, 0x8fe4ff, 700); shimmer.add(L.p, 7, 'heat', 0.5); for (let i = 0; i < 2; i++) g.fx.puffs.emit(L.p, rand(-9, 9), rand(2, 7), rand(-9, 9), { size: 0.8, to: rand(2.4, 4), life: rand(1.4, 2.6), a: 0.55, color: [0.6, 0.66, 0.7], hot: 0, lift: 1.4, floor: L.p.y - 1 }); }
       if (L.t > 1.35) this.lance = null;
     }
     if (this.droneT > 0) {
@@ -128,12 +141,12 @@ export class Abilities {
     const { g } = this, p = g.player, R = 13 * Math.sqrt(this.power); this.cd.slam = 6;
     v.copy(p.pos); v.y -= 0.8; for (const e of g.enemies.within(v, R)) this.hit(e, 120 * this.power * this.mult('pulse'), e.center, 'slam');
     for (const e of g.enemies.within(v, R)) { w.copy(e.center).sub(v).setY(0).normalize(); g.enemies.shove(e, w, 16); }
-    g.fx.ring(v, R, p.suit.glowHex, undefined, 0.6); g.fx.ring(v, R * 0.6, 0xffffff, undefined, 0.35); g.fx.dust(p.pos, 50); g.fx.scorch(v, R * 0.75, p.suit.glowHex); g.fx.flash(v, R * 0.32, p.suit.glowHex, 0.3); g.fx.sparks(v, 50, p.suit.glowHex, 17, 0.2); g.fx.light(p.pos, p.suit.glowHex, 1800);
+    g.fx.ring(v, R, p.suit.glowHex, undefined, 0.6); g.fx.ring(v, R * 0.6, 0xffffff, undefined, 0.35); g.fx.wave(v, R); g.fx.debris.burst(v, UP3, Math.ceil(12 * g.fx.scale), 11, 0.3); shimmer.add(v, R * 2, 'ring', 0.5); g.fx.fire(g.fx.shells, v, R * 1.2, p.suit.glowHex, 0.34); g.fx.scorch(v, R * 0.75, p.suit.glowHex); g.slow(0.06 + 0.03 * this.power); g.fx.flash(v, R * 0.32, p.suit.glowHex, 0.3); g.fx.sparks(v, 50, p.suit.glowHex, 17, 0.2); g.fx.light(p.pos, p.suit.glowHex, 1800);
     g.world.blast(v, R * 1.1, 11); g.sound.play('slam'); p.shake = Math.max(p.shake, 0.75); g.input.rumble(1, 300); p.dip.kick(-3); p.vel.set(0, 0, 0);
-    if (g.skills.on('quake') && this.power > 1) { const at = v.clone(), k = this.power, W = g.world; setTimeout(() => { if (g.world !== W || g.state !== 'play') return; g.fx.ring(at, R * 1.6, p.suit.glowHex, undefined, 0.7); g.fx.dust(at, 60); g.sound.play('slam', 0.8, at); g.world.blast(at, R * 1.5, 9); for (const e of g.enemies.within(at, R * 1.5)) this.hit(e, 80 * k * this.mult('pulse'), e.center, 'slam'); }, 420); }
+    if (g.skills.on('quake') && this.power > 1) { const at = v.clone(), k = this.power, W = g.world; setTimeout(() => { if (g.world !== W || g.state !== 'play') return; g.fx.ring(at, R * 1.6, p.suit.glowHex, undefined, 0.7); g.fx.wave(at, R * 1.4); g.sound.play('slam', 0.8, at); g.world.blast(at, R * 1.5, 9); for (const e of g.enemies.within(at, R * 1.5)) this.hit(e, 80 * k * this.mult('pulse'), e.center, 'slam'); }, 420); }
   }
   render() {
-    const { g } = this, p = g.player; this.melee.render(); if (p.beam && this.beamEnd) { p.suit.core.getWorldPosition(v); g.fx.setBeam(v, this.beamEnd, p.suit.glowHex, this.overdrive > 0 ? 1.6 : 1); } else g.fx.beam.visible = false;
+    const { g } = this, p = g.player; this.melee.render(); if (p.beam && this.beamEnd) { p.suit.core.getWorldPosition(v); const k = this.beamK ?? 1; g.fx.setBeam(v, this.beamEnd, p.suit.glowHex, (this.overdrive > 0 ? 1.6 : 1) * (0.18 + 0.82 * k * k * (3 - 2 * k)) * (1 + 0.5 * Math.sin(Math.PI * k))); } else g.fx.beam.visible = false;
     g.fx.powers(this, p);
   }
 }

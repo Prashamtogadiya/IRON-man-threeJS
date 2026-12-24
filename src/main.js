@@ -15,6 +15,7 @@ import { Abilities } from './player/abilities.js';
 import { Enemies } from './enemies/enemies.js';
 import { Director } from './enemies/director.js';
 import { Shots } from './fx/shots.js';
+import { Missiles } from './fx/missiles.js';
 import { FX } from './fx/fx.js';
 import { Hud } from './ui/hud.js';
 import { Menu } from './ui/menu.js';
@@ -29,6 +30,7 @@ import { Photo } from './ui/photo.js';
 import { smooth } from './core/util.js';
 import { loadSheets } from './fx/sheets.js';
 
+const P0 = new THREE.Vector3();
 class Game {
   data = { SQUADS };
   async init() {
@@ -38,7 +40,7 @@ class Game {
     this.quality = new Quality(canvas); this.quality.opt = this.save.opt; await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
     await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); this.sizeUi(); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)]))); this.photo.prime = { day: this.photo.prime, dusk: await loadSky('belfast_sunset'), storm: await loadSky('overcast_soil') };
-    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.scale = this.quality.tier.particles; this.shots = new Shots(this); this.enemies = new Enemies(this); this.director = new Director(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
+    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.scale = this.quality.tier.particles; this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
     this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title');
     this.input.onLockLost = () => { if (this.state === 'play') this.menuPage('pause'); else if (this.state === 'photo') this.photo_.close(); };
     this.input.onKey = (c) => {
@@ -55,7 +57,7 @@ class Game {
   load(id) {
     if (!WORLDS[id]) id = 'prime';
     this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
-    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.sound.setWorld(id); this.fx.dustC = this.world.def.land?.type === 'sand' ? 0xd2a06c : this.world.def.land ? 0x6f66a0 : this.world.def.snow ? 0xe6eef4 : 0;
+    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = this.world.def.land?.type === 'sand' ? 0xd2a06c : this.world.def.land ? 0x6f66a0 : this.world.def.snow ? 0xe6eef4 : 0;
     this.fx.sunC.set(this.world.def.sky.sun).multiplyScalar(this.world.def.sun > 1.5 ? 1 : 0.32); this.player.spawn(); this.abilities.reset(); this.director.reset(); this.goals.setWorld(this.world); this.hud.setWorld(this.world); this.save.world = id; store(this.save);
     this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera); this.quality.renderer.compile(this.scene, this.camera);
   }
@@ -76,7 +78,7 @@ class Game {
   blendFrom(t) { const B = this.blend ??= { p: new THREE.Vector3(), q: new THREE.Quaternion(), t: 0 }; B.p.copy(this.camera.position); B.q.copy(this.camera.quaternion); B.t = B.d = t; }
   /** The suit stands in view behind the title and the workshop. */
   get showcase() { return this.state === 'title' || (this.state === 'menu' && this.menu?.page === 'shop'); }
-  menuPage(p) { if (this.state === 'play') this.view = [this.player.yaw, this.player.pitch]; const fromTitle = this.state === 'title'; this.state = fromTitle ? 'title' : 'menu'; this.input.active = false; this.input.clear(); this.hud.root.hidden = true; this.menu.show(p); this.input.unlock(); this.sound.loops(0, 0, false); if (this.sound.ctx) this.sound.setMood('calm'); }
+  menuPage(p) { if (this.state === 'play') this.view = [this.player.yaw, this.player.pitch]; const fromTitle = this.state === 'title'; this.state = fromTitle ? 'title' : 'menu'; this.input.active = false; this.input.clear(); this.hud.root.hidden = true; this.menu.show(p); this.input.unlock(); this.sound.loops(0, 0, false); this.sound.flights([], P0); if (this.sound.ctx) this.sound.setMood('calm'); }
   /** Change suit, paying for it first if it is new. */
   wear(id) { const s = this.save, X = SKINS[id], P = this.player; if (!s.skins.includes(id)) { if (X.earn || s.credits < X.cost) { this.sound.play('deny'); return false; } s.credits -= X.cost; s.skins.push(id); this.sound.play('buy'); this.hud.cash(); } s.skin = id; const was = P.st.hp; P.suit.setSkin(id); P.st = P.stats(); P.hp = Math.min(P.st.hp, P.hp * (P.st.hp / was)); P.suitUp(2.2); store(s); return true; }
   /** The base stands in Meridian; from anywhere else it takes a trip through the gate. */
@@ -108,7 +110,7 @@ class Game {
     this.events.render(dt, this.world.time); this.enemies.render(dt, alpha); this.shots.render(alpha); this.abilities.render(); this.director.render(dt, this.camera); this.goals.render(this.world.time); this.story.render(dt, this.world.time); this.ally.render(dt, alpha); this.voice.step();
     this.fx.render(dt, this.player, this.physics, this.camera, this.quality.renderer.domElement.height); this.world.render(animDt, this.camera, this.player.rpos, this.state === 'play' ? this.player : null);
     if (this.state === 'play') {
-      this.hud.render(dt, this.camera); const P = this.player, hk = P.hp / P.st.hp, m = this.director.mood; this.sound.loops(P.thrust, P.vel.length(), P.beam, m === 'calm' ? 0 : m === 'tense' ? 0.5 : 1, { turn: Math.min(1, Math.abs(P.bank)), near: P.nearK ?? 0, low: !P.dead && hk < 0.3 ? 1 - hk / 0.3 : 0 }); this.sound.setMood(m); this.sound.listen(this.camera); if ((this.ambN = (this.ambN ?? 0) + 1) % 5 === 0) { const H = this.world.hours, w = this.world, rainy = H.rain?.visible ? H.rain.material.uniforms.k.value * 1.3 - 0.5 : 0; this.sound.ambience(dt * 5, { rain: Math.max(0, Math.min(1, rainy)), storm: H.storm, high: P.altitude, city: w.wild || w.id === 'cinder' ? 0 : 1, night: w.id === 'neon' ? 1 : H.k.night * (w.id === 'prime'), near: P.nearK ?? 0, speed: P.vel.length() }); }
+      this.hud.render(dt, this.camera); const P = this.player, hk = P.hp / P.st.hp, m = this.director.mood; this.sound.loops(P.thrust, P.vel.length(), P.beam, m === 'calm' ? 0 : m === 'tense' ? 0.5 : 1, { turn: Math.min(1, Math.abs(P.bank)), near: P.nearK ?? 0, low: !P.dead && hk < 0.3 ? 1 - hk / 0.3 : 0 }); this.sound.setMood(m); this.sound.listen(this.camera); this.sound.flights(this.shots.list.filter((o) => o.lit || (o.seek && !o.gone)), P.vel); if ((this.ambN = (this.ambN ?? 0) + 1) % 5 === 0) { const H = this.world.hours, w = this.world, rainy = H.rain?.visible ? H.rain.material.uniforms.k.value * 1.3 - 0.5 : 0; this.sound.ambience(dt * 5, { rain: Math.max(0, Math.min(1, rainy)), storm: H.storm, high: P.altitude, city: w.wild || w.id === 'cinder' ? 0 : 1, night: w.id === 'neon' ? 1 : H.k.night * (w.id === 'prime'), near: P.nearK ?? 0, speed: P.vel.length() }); }
       const g = Math.hypot(this.player.pos.x, this.player.pos.z) < 9 && this.player.altitude < 6; if (g !== this.atGate) { this.atGate = g; this.hud.hint(g ? 'Enter  Open the multiverse gate' : ''); }
     }
     shimmer.update(dt, this.camera, this.state === 'title' ? null : this.player, true); this.quality.aimRays(this.world); this.world.reflect(this.camera); this.quality.render(Math.max(dt, 1e-4)); this.photo_.after();

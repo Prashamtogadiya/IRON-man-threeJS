@@ -3,6 +3,7 @@ import { ABILITIES } from '../player/abilities.js';
 import { POWERS } from '../config.js';
 import { clamp } from '../core/util.js';
 import { icon } from './icons.js';
+import { MISSILES } from '../fx/missiles.js';
 const $ = (id) => document.getElementById(id), v = new THREE.Vector3(), TAU = Math.PI * 2;
 const set = (el, t) => { if (el._t !== t) { el._t = t; el.textContent = t; } };
 const bar = (el, k) => { k = Math.round(clamp(k) * 500) / 500; if (el._k !== k) { el._k = k; el.style.transform = `scaleX(${k})`; } };
@@ -47,7 +48,7 @@ export class Hud {
     set($('spd'), String(Math.round(p.vel.length() * 3.6 * (p.mode === 'ground' && p.vel.length() < 2.5 ? 0 : 1)))); set($('alt'), String(Math.max(0, Math.round(p.altitude))));
     if (this.keysFor !== g.input.custom) this.labels(); const pad = g.input.pad; for (const s of [...this.sk, ...this.pw]) {
       const pow = POWERS[s.id], own = !pow || ab.owns(s.id), full = pow ? ab.cool(s.id) : s.cd, left = ab.cd[s.id] ?? 0; let k = full ? left / full : 0, act = false, ready = false, txt = left > 0 ? (left > 9.5 ? String(Math.round(left)) : left.toFixed(1)) : '';
-      if (s.id === 'over') { k = ab.overdrive > 0 ? 0 : 1 - ab.charge; act = ab.overdrive > 0; ready = ab.charge >= 1; txt = act ? ab.overdrive.toFixed(0) : ready ? '' : `${Math.floor(ab.charge * 100)}%`; } else if (s.id === 'beam') act = !!p.beam; else if (s.id === 'shield') act = ab.shield > 0; else if (s.id === 'drones') act = ab.droneT > 0; else if (s.id === 'fracture') act = ab.timeT > 0; else if (s.id === 'sing') act = !!ab.well; else if (s.id === 'orbit') act = !!ab.lance;
+      if (s.id === 'over') { k = ab.overdrive > 0 ? 0 : 1 - ab.charge; act = ab.overdrive > 0; ready = ab.charge >= 1; txt = act ? ab.overdrive.toFixed(0) : ready ? '' : `${Math.floor(ab.charge * 100)}%`; } else if (s.id === 'missiles') { act = ab.queue > 0 || ab.swapT > 0; if (s.kind !== ab.kind) { s.kind = ab.kind; s.el.querySelector('span').textContent = MISSILES[ab.kind].name; s.el.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(icon(ab.kind))); } } else if (s.id === 'beam') act = !!p.beam; else if (s.id === 'shield') act = ab.shield > 0; else if (s.id === 'drones') act = ab.droneT > 0; else if (s.id === 'fracture') act = ab.timeT > 0; else if (s.id === 'sing') act = !!ab.well; else if (s.id === 'orbit') act = !!ab.lance;
       if (s.was > 0 && left <= 0) { s.el.classList.remove('back'); void s.el.offsetWidth; s.el.classList.add('back'); } s.was = left; k = Math.round(k * 100) / 100; if (s.k !== k) { s.k = k; s.i.style.transform = `scaleY(${k})`; } set(s.n, txt); set(s.kb, pad ? PAD[s.key] ?? s.lab : s.lab); cls(s.el, 'act', act); cls(s.el, 'ready', ready); cls(s.el, 'off', !own);
     }
     // crosshair opens with movement and fire, and closes on a target

@@ -72,7 +72,7 @@ export class Enemies {
       e.grow = Math.min(1, e.grow + dt * 1.1); e.st += dt; e.cd -= dt; e.cd2 -= dt;
       if (e.grow < 1) { e.spd = 0; if (!e.fly) this.ground(e, 0, 0, dt); this.center(e); continue; }
       const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z; e.dist = Math.hypot(dx, dz); e.toYaw = Math.atan2(dx, dz);
-      if (e.stun > 0 && e.state !== 'leap') { e.stun -= dt; e.cd = Math.max(e.cd, 0.4); if (Math.random() < 0.25 * this.g.fx.scale) this.g.fx.sparks(e.center, 2, 0x9fd4ff, 6 + e.radius); if (e.fly) { e.vel.multiplyScalar(Math.exp(-3 * dt)); e.vel.y -= 9 * dt; const drop = this.g.physics.cast(e.pos, { x: 0, y: -1, z: 0 }, 40) - e.radius; e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt; e.pos.y += Math.max(e.vel.y * dt, -Math.max(0, drop)); } else this.ground(e, 0, 0, dt); this.center(e); continue; }
+      if (e.stun > 0 && e.state !== 'leap') { e.stun -= dt; e.cd = Math.max(e.cd, 0.4); if (Math.random() < 0.13 * this.g.fx.scale) { const r = e.radius * 1.1, a = v.randomDirection().multiplyScalar(r).add(e.center).clone(); this.g.fx.bolt(a, v.randomDirection().multiplyScalar(r).add(e.center), 0x9fd4ff, 0.2); this.g.fx.sparks(a, 3, 0x9fd4ff, 6 + e.radius); } if (e.fly) { e.vel.multiplyScalar(Math.exp(-3 * dt)); e.vel.y -= 9 * dt; const drop = this.g.physics.cast(e.pos, { x: 0, y: -1, z: 0 }, 40) - e.radius; e.pos.x += e.vel.x * dt; e.pos.z += e.vel.z * dt; e.pos.y += Math.max(e.vel.y * dt, -Math.max(0, drop)); } else this.ground(e, 0, 0, dt); this.center(e); continue; }
       e.cd3 -= dt; if (e.state === 'leap') this.leaping(e, dt); else this[e.type === 'titan' ? 'brute' : e.type](e, dt, P);
       this.center(e);
     }

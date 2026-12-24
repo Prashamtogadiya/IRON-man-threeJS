@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { ease, segSphere, rand, clamp } from '../core/util.js';
 import { TRAITS } from '../config.js';
+import { MISSILES } from './missiles.js';
 import { dart } from './chase.js';
+import { turnTo } from './turn.js';
+export { turnTo };
 const MAX = 220, Z = new THREE.Vector3(0, 0, 1), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), C = new THREE.Color(), want = new THREE.Vector3(), n_ = new THREE.Vector3();
-/** Rotate unit vector d towards unit vector w by at most max radians. */
-export function turnTo(d, w, max) { const c = clamp(d.dot(w), -1, 1), a = Math.acos(c); if (a <= max || a < 1e-4) return d.copy(w); if (a > 3.1) { d.x += 0.02; d.z -= 0.02; d.normalize(); } const s = Math.sin(a), k = max / a; return d.multiplyScalar(Math.sin((1 - k) * a) / s).addScaledVector(w, Math.sin(k * a) / s).normalize(); }
 
 /** All projectiles. Each step sweeps the full path travelled, so fast shots cannot skip a target. */
 export class Shots {
@@ -17,7 +18,7 @@ export class Shots {
     this.darts = new THREE.InstancedMesh(dart(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.6, roughness: 0.4, flatShading: true }), 40); this.darts.count = 0; this.darts.frustumCulled = false; game.scene.add(this.darts); this.hunters = []; this.pools = []; this.beep = 0;
     this.halo.setColorAt(0, C); this.halo.count = 0; this.halo.frustumCulled = false; this.halo.renderOrder = 6; game.scene.add(this.halo);
   }
-  add(o) { if (this.list.length >= MAX) this.g.fx.trails.drop(this.list.shift().tr); this.list.push({ ...o, p: o.p.clone(), prev: o.p.clone(), v: o.v.clone(), t: 0 }); }
+  add(o) { if (this.list.length >= MAX) this.g.fx.trails.drop(this.list.shift().tr); (this.born ?? this.list).push({ ...o, p: o.p.clone(), prev: o.p.clone(), v: o.v.clone(), t: 0 }); }
   clear() { for (const o of this.list) this.g.fx.trails.drop(o.tr); this.list.length = 0; this.pools.length = 0; this.hunters.length = 0; }
   /** A hunter: a little faster than the suit, but it turns wider, so a tight corner makes it hit the building. */
   hunter(p, v, dmg, o = {}) { const { g } = this, T = TRAITS[g.world.id], sand = T.id === 'sand'; this.add({ own: false, seek: true, hp: 1, p, v, dmg, life: 12, rise: 0.7, rate: sand ? 0.88 : 1.02, quick: sand ? 1.16 : 1.07, lock: true, near: 1e9, blast: 3.6, color: T.glow, size: 0.3, tr: g.fx.trails.get(T.glow, 0.34), ...o }); g.sound.play('launch', g.near(p, 170), p); }
@@ -42,12 +43,13 @@ export class Shots {
   }
   step(dt) {
     const { g } = this, P = g.player, ab = g.abilities, slow = ab.timeT > 0 ? 0.22 : 1, full = dt;
-    this.spawned = []; const prey = this.list.filter((o) => !o.own && o.hp && !o.gone);
+    this.spawned = []; this.born = []; const prey = this.list.filter((o) => !o.own && o.hp && !o.gone);
     this.list = this.list.filter((o) => {
       if (o.gone) { g.fx.trails.drop(o.tr); if (!o.quiet) { g.fx.explode(o.p, o.seek ? 2.6 : 2.2, o.color); g.sound.play('boom', g.near(o.p, 130) * 0.5, o.p); } return false; }
       dt = o.own ? full : full * slow; o.prev.copy(o.p); o.t += dt; if (o.t > o.life) { if (o.blast) this.boom(o); g.fx.trails.drop(o.tr); return false; }
       if (o.gravity) o.v.y -= o.gravity * dt;
-      if (o.seek) this.steer(o, dt);
+      if (o.k !== undefined) { const r = g.missiles.fly(o, dt); if (r === 'gone') return false; if (r === 'fuse') { this.boom(o); return false; } }
+      else if (o.seek) this.steer(o, dt);
       else if (o.turn && o.t > (o.delay ?? 0)) { // homing
         if (o.target?.dead) o.target = g.enemies.pickTarget(P, 0);
         const goal = o.own ? o.target?.center ?? o.aim : P.pos;
@@ -59,21 +61,21 @@ export class Shots {
         const e = g.enemies.ray(o.p, d, l * t, o.size + 0.15); if (e) { t = e.t / l; who = e.enemy; hit = 'enemy'; o.weak = e.weak; } }
       else if (!(o.seek && (P.evade || !o.lock))) { s.copy(P.pos); const k = segSphere(o.p, a, s, (ab.shield > 0 ? 1.5 : 0.75) + o.size * 0.7); if (k >= 0 && k <= t) { t = k; hit = 'player'; } }
       if (!o.own && (o.seek || o.rock) && o.t > 1.1 && hit !== 'player') { const e = g.enemies.ray(o.p, d, l * t, 0.3); if (e && e.enemy !== o.from) { o.p.addScaledVector(d, e.t); g.enemies.damage(e.enemy, 260, o.p, 'crit'); g.hud.toast('Hit its own side', true); g.goals.bump('shaken'); this.boom(o); g.fx.trails.drop(o.tr); return false; } }
-      if (!hit) { o.p.copy(a); if (o.smoke) { if (Math.random() < 0.9 * g.fx.scale) g.fx.hot.emit(o.p, rand(-1, 1), rand(-1, 1), rand(-1, 1), 0.9, 0.38, 0.1, 0.22, 0.42, 0); if (Math.random() < 0.6 * g.fx.scale) { const k = rand(0.35, 0.55); g.fx.smoke.emit(o.p, rand(-0.6, 0.6), rand(-0.3, 0.8), rand(-0.6, 0.6), k, k, k * 1.02, rand(0.7, 1.3), rand(0.35, 0.6), 0.3); } } return true; }
+      if (!hit) { o.p.copy(a); if (o.lit) g.missiles.smoke(o); return true; }
       o.p.addScaledVector(d, l * Math.max(0, t));
       if (hit === 'player' && ab.shield > 0) { // blocked, or sent back if the shield has only just gone up
-        g.fx.px.hitT = 1; g.fx.sparks(o.p, 12, P.suit.glowHex, 9); if (ab.parry <= 0) { g.sound.play('block'); return false; }
+        g.fx.px.struck(o.p); g.fx.sparks(o.p, 12, P.suit.glowHex, 9); if (ab.parry <= 0) { g.sound.play('block'); return false; }
         const t = g.enemies.pickTarget(P, 0) ?? g.enemies.alive[0]; if (t) d.copy(t.center).sub(o.p).normalize(); else d.copy(P.aimDir); o.own = true; o.v.copy(d).multiplyScalar(110); o.dmg = Math.max(60, o.dmg * 5); o.gravity = 0; o.turn = 0; o.t = 0; o.life = 3; o.color = P.suit.glowHex; o.rock = o.seek = o.hook = false; o.hp = 0; g.fx.trails.drop(o.tr); o.tr = null; g.sound.play('parry'); g.fx.ring(o.p, 3, P.suit.glowHex, d, 0.3); g.goals.bump('parry'); g.hud.toast('Returned'); g.slow(0.1); return true;
       }
       if (o.tr) g.fx.trails.drop(o.tr);
       if (hit === 'player' && o.hook) { P.damage(o.dmg, o.prev); g.enemies.latch(o.hook); return false; }
       if (o.seek && hit === 'wall') this.crashed(o, d.clone(), l);
-      else if (o.blast) this.boom(o);
-      else if (who) { g.abilities.hit(who, o.dmg, o.p, 'pulse', o.weak); g.fx.sparks(o.p, 6, o.color, 8); }
-      else { g.fx.sparks(o.p, 6, o.color, 7, 0.13); if (hit === 'player') P.damage(o.dmg, o.prev); if (o.own) g.world.blast(o.p, 1.8, 0.8); }
+      else if (o.blast) this.boom(o, hit === 'wall' ? g.physics.castNormal(s.copy(o.p).addScaledVector(d, -0.4), d, 2)?.n : null);
+      else if (who) { g.abilities.hit(who, o.dmg, o.p, 'pulse', o.weak); g.fx.sparks(o.p, o.dmg > 40 ? 22 : 8, o.color, o.dmg > 40 ? 15 : 10); g.fx.flash(o.p, o.dmg > 40 ? 1.3 : o.weak ? 0.75 : 0.45, o.color, 0.1); if (o.dmg > 40 && o.big) { g.fx.ring(o.p, 2.4, o.color, d.negate(), 0.25); g.slow(0.035); } }
+      else { g.fx.sparks(o.p, 7, o.color, 9, 0.13); if (hit === 'wall' && o.own && o.dmg > 9) g.fx.burn(o.p, d, o.color, o.size); if (hit === 'player') P.damage(o.dmg, o.prev); if (o.own) g.world.blast(o.p, 1.8, 0.8); }
       return false;
     });
-    for (const [o, vel] of this.spawned) this.hunter(o.p, vel, o.dmg * 0.6, { child: true, rise: 0.12, t: 0, size: 0.24, lesson: o.lesson, from: o.from });
+    this.list.push(...this.born); this.born = null; for (const [o, vel] of this.spawned) this.hunter(o.p, vel, o.dmg * 0.6, { child: true, rise: 0.12, t: 0, size: 0.24, lesson: o.lesson, from: o.from });
     // what is chasing the player right now, nearest first; the beep quickens as it closes in
     this.hunters = this.list.filter((o) => o.seek && o.lock && o.t > o.rise * 0.6 && !o.gone).sort((x, y) => x.p.distanceToSquared(P.pos) - y.p.distanceToSquared(P.pos));
     if (this.hunters.length > (this.had ?? 0) && !P.dead) g.voice.say('hunter'); this.had = this.hunters.length; if (this.hunters.length && !P.dead && (this.beep -= full) <= 0) { const k = clamp(this.hunters[0].p.distanceTo(P.pos) / 90); this.beep = 0.07 + 0.5 * k; g.sound.play('lock', 0.5 + 0.5 * (1 - k), null, 1.5 - 0.5 * k); }
@@ -86,20 +88,20 @@ export class Shots {
   }
   /** A singularity eats hostile shots. */
   swallow(p, r) { this.list = this.list.filter((o) => o.own || o.p.distanceTo(p) > r); }
-  boom(o) {
-    const { g } = this; g.fx.explode(o.p, o.blast, o.color); g.world.blast(o.p, o.blast * 1.4, 7); g.sound.play('boom', g.near(o.p, 160) * 0.8, o.p);
+  /** n: the way the wall it struck is facing, so the blast is thrown back off it. */
+  boom(o, n = null) {
+    const { g } = this, M = MISSILES[o.missile], big = o.missile === 'heavy'; g.fx.explode(o.p, o.blast, o.color, n); if (big && n) g.fx.impact(o.p, d.copy(n), 3.4, o.color); g.world.blast(o.p, o.blast * 1.4, big ? 12 : 7); g.sound.play(M?.boom ?? (o.bit ? 'pop' : 'boom'), g.near(o.p, big ? 330 : 220) * (big ? 1 : 0.85), o.p); if (big) { const k = g.near(o.p, 130); g.player.shake = Math.max(g.player.shake, 0.25 + 0.6 * k); g.player.punch.kick(-12 * k); g.input.rumble(0.9 * k, 320); if (g.enemies.within(o.p, o.blast).length) g.slow(0.1); }
     if (o.own) { for (const e of g.enemies.within(o.p, o.blast)) g.abilities.hit(e, o.dmg, o.p, 'missile'); }
     else { const k = 1 - Math.max(0, o.p.distanceTo(g.player.pos) - 1) / o.blast; if (k > 0 && g.player.damage(o.dmg * (0.4 + 0.6 * k), o.p, 9 * k)) g.player.afflict(); if (TRAITS[g.world.id].id === 'burn' && o.p.y - g.physics.height(o.p.x, o.p.z) < 3 && this.pools.length < 6) { this.pools.push({ p: o.p.clone(), r: 3.6, t: 4, k: 0.3 }); g.fx.scorch(o.p, 4, 0xff6a20); } }
   }
   render(alpha) {
-    let i = 0, h = 0, j = 0;
+    let i = 0, h = 0, j = 0; const F = this.g.fx.plumes, X = this.g.fx.jets; F.begin(); for (const o of X) F.add(...o); X.length = 0;
     for (const o of this.list) {
       a.lerpVectors(o.prev, o.p, alpha); q.setFromUnitVectors(Z, d.copy(o.v).normalize()); if (o.tr) o.tr.head.copy(a).addScaledVector(d, -0.6);
-      if (o.seek) { if (j < 40) this.darts.setMatrixAt(j++, m.compose(a, q, s.setScalar(o.child ? 1 : 1.35))); a.addScaledVector(d, -0.75); this.halo.setMatrixAt(h, m.compose(a, q, s.set(1, 1, 1.9))); this.halo.setColorAt(h++, C.set(o.color).multiplyScalar(1.6)); continue; }
-      this.mesh.setMatrixAt(i, m.compose(a, q, s.set(o.size, o.size, o.rock ? o.size : (o.len ?? o.size) * 0.5)));
-      this.mesh.setColorAt(i++, C.set(o.color).multiplyScalar(o.rock ? 0.8 : 3.6));
-      if (!o.rock) { this.halo.setMatrixAt(h, m.compose(a, q, s.set(o.size * 3.4, o.size * 3.4, (o.len ?? o.size) * 0.5 + o.size * 3))); this.halo.setColorAt(h++, C.set(o.color)); }
+      if (o.k !== undefined) continue; if (o.seek) { if (j < 40) this.darts.setMatrixAt(j++, m.compose(a, q, s.setScalar(o.child ? 1 : 1.35))); a.addScaledVector(d, -0.75); this.halo.setMatrixAt(h, m.compose(a, q, s.set(1, 1, 1.9))); this.halo.setColorAt(h++, C.set(o.color).multiplyScalar(1.6)); C.set(o.color); F.add(a, d.negate(), 0.3, 2.6 + 0.5 * Math.sin(o.t * 80), C.r, C.g, C.b); continue; }
+      if (o.rock) { this.mesh.setMatrixAt(i, m.compose(a, q, s.setScalar(o.size))); this.mesh.setColorAt(i++, C.set(o.color).multiplyScalar(0.8)); continue; }
+      const l = Math.min((o.len ?? o.size * 2) * 1.5, o.t * o.v.length() + 0.3); C.set(o.color); a.addScaledVector(d, -l); F.add(a, d, o.size * 2.1, l, C.r, C.g, C.b, 1); // a bolt of light with a bright head and a tail that thins out
     }
-    this.darts.count = j; this.darts.instanceMatrix.needsUpdate = true; this.halo.count = h; this.halo.instanceMatrix.needsUpdate = true; this.halo.instanceColor.needsUpdate = true; this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true;
+    this.g.missiles.render(this.list, alpha); F.end(); this.darts.count = j; this.darts.instanceMatrix.needsUpdate = true; this.halo.count = h; this.halo.instanceMatrix.needsUpdate = true; this.halo.instanceColor.needsUpdate = true; this.mesh.count = i; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true;
   }
 }
