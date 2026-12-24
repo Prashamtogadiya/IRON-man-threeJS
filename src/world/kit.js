@@ -8,7 +8,7 @@ const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).tra
 /** Building pieces, one metre in size and standing on y = 0 unless noted. */
 const SHAPE = {
   box: () => box(1, 1, 1, 0, 0.5, 0),
-  pipe: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 14).translate(0, 0.5, 0), cone: () => new THREE.ConeGeometry(0.5, 1, 14).translate(0, 0.5, 0), ball: () => new THREE.SphereGeometry(0.5, 20, 14), dome: () => new THREE.SphereGeometry(1, 28, 12, 0, 6.2832, 0, 1.5708), icicle: () => new THREE.ConeGeometry(0.5, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0),
+  pipe: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 14).translate(0, 0.5, 0), cone: () => new THREE.ConeGeometry(0.5, 1, 14).translate(0, 0.5, 0), bulb: () => new THREE.SphereGeometry(0.5, 8, 5), ball: () => new THREE.SphereGeometry(0.5, 20, 14), dome: () => new THREE.SphereGeometry(1, 28, 12, 0, 6.2832, 0, 1.5708), icicle: () => new THREE.ConeGeometry(0.5, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0),
   panel: () => join([box(0.2, 1, 1, -0.4, 0.5), box(0.2, 1, 1, 0.4, 0.5), box(0.6, 0.27, 1, 0, 0.135), box(0.6, 0.15, 1, 0, 0.925)]), // wall with a window hole
   beam: () => join([box(1, 0.16, 1, 0, 0.92), box(1, 0.16, 1, 0, 0.08), box(1, 0.68, 0.24, 0, 0.5)]), // steel girder lying along X
   gable: () => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); },
@@ -51,7 +51,8 @@ export class Kit {
   /** Scanned boulder with a matching solid shape. */
   boulder(mat, x, y, z, s, squash = 1, color = 0xffffff, shade = 1, seed = 0) { const k = Math.floor(seed * 2.999), big = s > 9, n = (big ? 'rock' : 'stone') + k, m = this.put(n, mat, x, y, z, s, s * squash, s, [(seed - 0.5) * 0.5, seed * 40, (seed * 7) % 1 * 0.4 - 0.2], color, shade); if (s > 1) { const p = (big ? rocks : pebbles)[k].attributes.position, st = big ? 5 : 1, out = new Float32Array(Math.ceil(p.count / st) * 3); for (let i = 0, j = 0; i < p.count; i += st) { P.fromBufferAttribute(p, i).applyMatrix4(m); out[j++] = P.x; out[j++] = P.y; out[j++] = P.z; } this.F.hull(out); } }
   build() {
-    const { group } = this.w; for (const { shape, mat, shadow, m, c } of this.sets.values()) { const n = m.length / 16, g = (this.geos[shape] ??= SHAPE[shape]()), o = new THREE.InstancedMesh(g, this.mats[mat], n); o.instanceMatrix.array.set(m); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c), 3); o.castShadow = shadow; o.receiveShadow = true; o.computeBoundingSphere(); group.add(o); }
+    const { group } = this.w; this.fine ??= []; const tiny = new Set(['trim', 'iron', 'steel', 'cloth', 'bare', 'leafy']); // too small to miss in a wet street's reflection
+    for (const { shape, mat, shadow, m, c } of this.sets.values()) { const n = m.length / 16, g = (this.geos[shape] ??= SHAPE[shape]()), o = new THREE.InstancedMesh(g, this.mats[mat], n); o.instanceMatrix.array.set(m); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c), 3); o.castShadow = shadow; o.receiveShadow = true; o.computeBoundingSphere(); group.add(o); if (tiny.has(mat)) this.fine.push(o); }
     for (const { mat, shadow, l } of Object.values(this.loose)) for (const g of l) { const o = new THREE.Mesh(g, this.mats[mat]); o.castShadow = shadow; o.receiveShadow = true; group.add(o); }
     this.sets.clear(); this.loose = {}; this.base = I;
   }
