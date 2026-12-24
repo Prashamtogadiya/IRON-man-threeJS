@@ -58,6 +58,7 @@ export class Motion {
   /** Heights of the ground under each foot, relative to the soles. */
   ground(dt, L, R) {
     const k = ease(20, dt), lim = (x) => clamp(x, -0.42, 0.42), p = (h) => clamp(Math.atan2(h.toe - h.heel, 0.22), -0.55, 0.55), l = L ? lim((L.toe + L.heel) / 2) : 0, r = R ? lim((R.toe + R.heel) / 2) : 0;
-    this.offL += (l - this.offL) * k; this.offR += (r - this.offR) * k; this.pitL += ((L ? p(L) : 0) - this.pitL) * k; this.pitR += ((R ? p(R) : 0) - this.pitR) * k; this.drop += (Math.min(l, r, 0) - this.drop) * ease(14, dt);
+    const fast = ease(48, dt); this.offL += (l - this.offL) * (l > this.offL ? fast : k); this.offR += (r - this.offR) * (r > this.offR ? fast : k); // up at once, down gently
+    this.pitL += ((L ? p(L) : 0) - this.pitL) * k; this.pitR += ((R ? p(R) : 0) - this.pitR) * k; this.drop += (Math.min(l, r, 0) - this.drop) * ease(14, dt);
   }
 }

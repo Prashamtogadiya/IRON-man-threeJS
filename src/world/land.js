@@ -25,7 +25,7 @@ export function landMaterial(def, detail, paint = null) {
         float sa=sin(ph)+.28*sin(2.*ph+.9); c*=1.+.07*sa*rk; float dh=(cos(ph)+.56*cos(2.*ph+.9))*rk;
         vec3 n2=N; n2.xz-=dir*dh*.27; float ph2=dot(q,normalize(vec2(.8,-.45)))*.9+vnx(q*.04)*7.; n2.xz-=normalize(vec2(.8,-.45))*cos(ph2)*.07*(1.-smoothstep(.8,2.4,fwidth(ph2)));
         ${detail ? `vec3 fn=matN(uv,qx*.22,qy*.22,8.); n2.xz+=fn.xy*.3; 
-        vec2 gc=floor(q*75.); vec3 V=normalize(cameraPosition-vW), Hh=normalize(V+uSun); vec3 gn=normalize(vec3(h21(gc)-.5,.55,h21(gc+7.3)-.5)+N*.3); float gl=pow(max(dot(gn,Hh),0.),220.)*(1.-smoothstep(.004,.02,w)); gE+=vec3(1.,.86,.62)*min(gl,1.)*1.1*max(dot(N,uSun)*3.,0.);` : ''}
+        vec2 gc=floor(q*150.); vec3 V=normalize(cameraPosition-vW), Hh=normalize(V+uSun); vec3 gn=normalize(vec3(h21(gc)-.5,.55,h21(gc+7.3)-.5)+N*.3); float gl=pow(max(dot(gn,Hh),0.),220.)*(1.-smoothstep(.002,.009,w))*smoothstep(.5,.2,length(fract(q*150.)-.5)); gE+=vec3(1.,.86,.62)*min(gl,1.)*.8*max(dot(N,uSun)*3.,0.);` : ''}
         float band=vn(vec2(h*.42+vn(q*.02)*5.,3.))*.6+vn(vec2(h*1.7+vn(q*.05)*3.,8.))*.4; vec3 rc=cR*(.6+.75*band)*side; c=mix(c,rc,rock); n2=mix(n2,normalize(N+(sT*sn.x-vec3(0.,1.,0.)*sn.y)),rock);
         gRg=mix(.97,.86,rock);` : ash ? `
         float rock=smoothstep(.17,.34,slope+(mid-.5)*.14), pt=texture2D(uPaint,q/1600.+.5).r; pt=smoothstep(.3,.62,pt+(mid-.5)*.3+(vn(q*1.1)-.5)*.16)*(1.-rock);
@@ -34,7 +34,8 @@ export function landMaterial(def, detail, paint = null) {
         vec2 av=q*.24; vec3 as=matC(av,qx*.24,qy*.24,0.)*vec3(.082,.078,.076)*(.6+.8*big)*(.8+.4*mid); vec2 ck=cells(q*.31+vn(q*.8)*.35); as*=1.-.8*(1.-smoothstep(.0,.05+w*.6,ck.x))*step(.35,vn(q*.07)); as=mix(as,c*.55,smoothstep(.55,.75,vn(q*.21+4.))*.6); c=mix(c,as,pt*.92);
         vec3 n2=normalize(mix(N+vec3(fn.x,0.,fn.y)*.8,N+(sT*sn.x-vec3(0.,1.,0.)*sn.y),rock));
         float vk=abs(vn(q*.04+7.)-.5)+abs(vn(q*.16)-.5)*.34+(vn(q*1.3)-.5)*.03, low=smoothstep(7.,-3.,h); float vein=(1.-smoothstep(0.,.045,vk))*low; c*=1.-.6*(1.-smoothstep(0.,.13,vk))*low;
-        float pulse=.6+.4*sin(uT*.8+vn(q*.02)*18.); gE+=cG*vein*vein*pulse*2.2; float shore=1.-smoothstep(0.,5.5,h+5.+mid*2.2); gE+=cG*(shore*shore*.9+(1.-smoothstep(0.,16.,h+5.))*.05); gE+=cG*smoothstep(.62,.9,vn(q*2.1+uT*.02))*shore*.7;
+        float up_=h+5., sh=up_+(mid-.5)*2.8+(vn(q*1.3)-.5)*1.1, slag=1.-smoothstep(1.4,6.5,sh); vein*=1.-slag; if(slag>.01){ vec2 cu=q*.19; vec3 k1=matC(cu,qx*.19,qy*.19,18.); ${detail ? 'vec3 kn=matN(cu,qx*.19,qy*.19,18.); n2=normalize(mix(n2,N+vec3(kn.x,0.,kn.y)*1.6,slag));' : ''} vec2 pl=cells(q*.62+vec2(vn(q*1.5),vn(q*1.5+6.))*.4+vec2(k1.r)*.05); c=mix(c,vec3(.03,.026,.025)*(.4+.75*k1.r)*(.65+.7*pl.y),slag); float gap=(1.-smoothstep(.0,.035+w*1.2,pl.x+(k1.r-1.)*.03))*smoothstep(.35,.7,vn(q*.35+uT*.03)+slag*.3), hot=smoothstep(3.6,.2,sh)*(.7+.3*sin(uT*.8+pl.y*20.)); gE+=mix(cG*vec3(.9,.3,.12),mix(cG,vec3(1.,.55,.12),.45),hot)*gap*hot*slag*1.7; float lip=1.-smoothstep(.0,.42,up_+(vn(q*2.1)-.5)*.55+(vn(q*.7)-.5)*.3); lip*=smoothstep(1.35,.7,k1.r); gE+=mix(cG,vec3(1.,.45,.08),.3)*lip*lip*1.1; }
+        float pulse=.6+.4*sin(uT*.8+vn(q*.02)*18.); gE+=cG*vein*vein*pulse*2.2; gE+=c*cG*exp(-max(up_,0.)*.16)*(1.6+.5*sin(uT*1.3+q.x*.05))*max(0.,1.15-N.y*.55);
         gRg=mix(.95,.7,max(rock,pt));` : ice ? `
         float face=smoothstep(.2,.42,slope+(mid-.5)*.16), pt=texture2D(uPaint,q/1600.+.5).r; pt=smoothstep(.35,.6,pt+(mid-.5)*.4);
         vec2 uv=q*.14; vec3 g=matC(uv,qx*.14,qy*.14,10.), fn=${detail ? 'matN(uv,qx*.14,qy*.14,10.)' : 'vec3(0.,0.,.9)'};
@@ -65,14 +66,14 @@ export function landMaterial(def, detail, paint = null) {
 export function lavaMaterial(color, detail) {
   const m = new THREE.MeshStandardMaterial({ color: 0x120a08, roughness: 0.85 });
   m.onBeforeCompile = (s) => {
-    farPatch(s); s.uniforms.uT = m.userData.time = { value: 0 }; s.uniforms.cG = { value: col(color) };
+    farPatch(s); Object.assign(s.uniforms, tex); s.uniforms.uT = m.userData.time = { value: 0 }; s.uniforms.cG = { value: col(color) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vW; uniform float uT; uniform vec3 cG; ${NOISE} float gHot;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vW; uniform float uT; uniform vec3 cG; ${NOISE} ${MATLIB} float gHot;
       vec2 plates(vec2 p){ vec2 i=floor(p),f=p-i; float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=.5+.42*sin(uT*.22+6.283*vec2(h21(i+g),h21(i+g+17.3))); float d=length(g+o-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return vec2(a,b-a); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      { vec2 q=vW.xz+vec2(vn(vW.xz*.12+uT*.03),vn(vW.xz*.12+9.-uT*.02))*5.+vec2(uT*.55,uT*.32); vec2 v=plates(q*.16), v2=plates(q*.55+3.); float heat=vn(q*.028+uT*.015); float e=1.-smoothstep(.02,.1+.26*heat,v.y), e2=(1.-smoothstep(.0,.09,v2.y))*smoothstep(.35,.75,heat+.12); float open_=smoothstep(.6,.78,heat+(vn(q*.4)-.5)*.25);
-        gHot=clamp(max(max(e,e2*.6),open_*(.72+.28*vn(q*1.3))),0.,1.)*(.86+.14*sin(uT*1.7+heat*20.)); diffuseColor.rgb*=.6+.9*vn(q*1.7); }`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=mix(cG*vec3(.9,.28,.1),mix(cG,vec3(1.,.55,.12),.5),smoothstep(.45,1.,gHot))*pow(gHot,1.7)*2.3+cG*.03;');
+      { vec2 q=vW.xz+vec2(vn(vW.xz*.12+uT*.03),vn(vW.xz*.12+9.-uT*.02))*5.+vec2(uT*.55,uT*.32); vec2 dq=vec2(vn(q*.8),vn(q*.8+5.))-.5, dr=vec2(uT*.55,uT*.32), lx=dFdx(vW.xz)*.11, ly=dFdy(vW.xz)*.11; vec3 cr=matC((vW.xz+dr)*.11,lx,ly,18.), ck=matC((vW.xz+dr)*.043,lx*.4,ly*.4,9.); float rag=(cr.r-1.)*.16+(ck.r-1.)*.07; ${detail ? 'vec3 cn=matN((vW.xz+dr)*.11,lx,ly,18.); gNw=normalize(vec3(cn.x*1.4,1.,cn.y*1.4)); gNk=.9;' : 'gNk=0.;'} vec2 v=plates(q*.16+dq*.5), v2=plates(q*.55+3.+dq*.9); v.y=max(0.,v.y-rag); v2.y=max(0.,v2.y-rag*1.2); float heat=vn(q*.028+uT*.015); float e=1.-smoothstep(.02,.1+.26*heat,v.y), e2=(1.-smoothstep(.0,.09,v2.y))*smoothstep(.35,.75,heat+.12); float open_=smoothstep(.6,.78,heat+(vn(q*.4)-.5)*.25);
+        gHot=clamp(max(max(e,e2*.6),open_*(.72+.28*vn(q*1.3))),0.,1.)*(.86+.14*sin(uT*1.7+heat*20.)); diffuseColor.rgb*=(.5+.9*vn(q*1.7))*(.5+1.1*cr.r*ck.r); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=mix(cG*vec3(.9,.28,.1),mix(cG,vec3(1.,.55,.12),.5),smoothstep(.45,1.,gHot))*pow(gHot,1.7)*2.3+cG*.018;').replace('#include <normal_fragment_maps>', NORMAL_OUT);
   };
   m.customProgramCacheKey = () => 'lava' + far.fast; return m;
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from '../config.js';
 import { clamp, smooth, lerp } from '../core/util.js';
+import { drop, SHEET } from './pavement.js';
 
 const h2 = (x, y, s) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 1274126177); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 export function noise(x, y, s) { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return lerp(lerp(h2(i, j, s), h2(i + 1, j, s), f), lerp(h2(i, j + 1, s), h2(i + 1, j + 1, s), f), g); }
@@ -64,7 +65,7 @@ const CACHE = new Map();
 export class Terrain {
   constructor(shape, seed) {
     seed = 7; // one landform per kind of world, so revisits are instant
-    this.flatInside = shape === 'city';
+    this.flatInside = shape === 'city'; this.streets = shape === 'city' || shape === 'bay';
     this.cell = 5; this.n = 600; this.half = 1500; const { n, cell, half } = this, w = n + 1, hit = CACHE.get(shape); if (hit) { this.h = hit.slice(); return; }
     const H = this.h = new Float32Array(w * w), fn = SHAPES[shape];
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) H[j * w + i] = fn(i * cell - half, j * cell - half, seed);
@@ -72,22 +73,23 @@ export class Terrain {
   }
   /** Raise or lower the land to a level around a structure. */
   level(x, z, r, y) { const { cell, half, n } = this, w = n + 1, o = r + 16; for (let j = Math.floor((z - o + half) / cell); j <= (z + o + half) / cell; j++) for (let i = Math.floor((x - o + half) / cell); i <= (x + o + half) / cell; i++) { if (i < 0 || j < 0 || i > n || j > n) continue; const d = Math.hypot(i * cell - half - x, j * cell - half - z); const k = 1 - smooth((d - r) / 16); this.h[j * w + i] = lerp(this.h[j * w + i], y, k); } }
-  /** Exactly the drawn triangle under (x, z), so feet meet the visible surface. */
-  at(x, z) {
+  /** Exactly the drawn surface under (x, z), so feet meet what is seen. Streets lie a little below the pavements. */
+  at(x, z) { const y = this.raw(x, z); return y === 0 && this.streets && Math.abs(x) < SHEET && Math.abs(z) < SHEET ? -drop(x, z) : y; }
+  raw(x, z) {
     const { cell, half, n, h } = this, w = n + 1, u = clamp((x + half) / cell, 0, n - 0.001), v = clamp((z + half) / cell, 0, n - 0.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, k = j * w + i;
     const a = h[k], d = h[k + 1], b = h[k + w], c = h[k + w + 1]; return f + g <= 1 ? a + (d - a) * f + (b - a) * g : c + (b - c) * (1 - f) + (d - c) * (1 - g);
   }
-  normal(x, z, out) { const e = 1.5; return out.set(this.at(x - e, z) - this.at(x + e, z), 2 * e, this.at(x, z - e) - this.at(x, z + e)).normalize(); }
+  normal(x, z, out) { const e = 1.5; return out.set(this.raw(x - e, z) - this.raw(x + e, z), 2 * e, this.raw(x, z - e) - this.raw(x, z + e)).normalize(); }
   /** Same heights for the GPU, so grass roots sit on the drawn surface. */
   texture() { const w = this.n + 1, t = new THREE.DataTexture(this.h, w, w, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; }
   build(material, group, shadow) {
-    const { n, cell, half, h } = this, w = n + 1, S = 60, nv = new THREE.Vector3(); this.chunks = [];
+    const { n, cell, half, h } = this, w = n + 1, S = 60, nv = new THREE.Vector3(); this.chunks = []; const town = (i, j) => this.streets && Math.abs((i + 0.5) * cell - half) < SHEET && Math.abs((j + 0.5) * cell - half) < SHEET, level = (i, j) => h[j * w + i] === 0 && h[j * w + i + 1] === 0 && h[(j + 1) * w + i] === 0 && h[(j + 1) * w + i + 1] === 0; // level ground in town is drawn by the streets
     for (let cj = 0; cj < n; cj += S) for (let ci = 0; ci < n; ci += S) {
-      const mx = (ci + S / 2) * cell - half, mz = (cj + S / 2) * cell - half; let flat = true; for (let j = cj; j <= cj + S && flat; j += 1) for (let i = ci; i <= ci + S; i++) if (h[j * w + i] !== 0) { flat = false; break; }
-      const st = flat ? S : Math.hypot(mx, mz) > 1150 ? 4 : Math.hypot(mx, mz) > 1000 ? 2 : 1, m = S / st, P = [], N = [], I = [];
-      const vert = (i, j, drop) => { const y = h[j * w + i], X = (q, r) => h[clamp(r, 0, n) * w + clamp(q, 0, n)]; nv.set(X(i - 1, j) - X(i + 1, j), 2 * cell, X(i, j - 1) - X(i, j + 1)).normalize(); P.push(i * cell - half, y - drop, j * cell - half); N.push(nv.x, nv.y, nv.z); return P.length / 3 - 1; };
+      const mx = (ci + S / 2) * cell - half, mz = (cj + S / 2) * cell - half; const city = this.streets && Math.abs(mx) < SHEET + 150 && Math.abs(mz) < SHEET + 150; let flat = true; for (let j = cj; j <= cj + S && flat; j += 1) for (let i = ci; i <= ci + S; i++) if (h[j * w + i] !== 0) { flat = false; break; }
+      if (flat && city && Math.abs(mx) + 150 <= SHEET && Math.abs(mz) + 150 <= SHEET) continue; if (city) flat = false; const st = flat ? S : Math.hypot(mx, mz) > 1150 ? 4 : Math.hypot(mx, mz) > 1000 ? 2 : 1, m = S / st, P = [], N = [], I = [];
+      const vert = (i, j, drop) => { const y = h[j * w + i] - (town(i, j) && town(i - 1, j - 1) && h[j * w + i] === 0 ? 0.3 : 0), X = (q, r) => h[clamp(r, 0, n) * w + clamp(q, 0, n)]; nv.set(X(i - 1, j) - X(i + 1, j), 2 * cell, X(i, j - 1) - X(i, j + 1)).normalize(); P.push(i * cell - half, y - drop, j * cell - half); N.push(nv.x, nv.y, nv.z); return P.length / 3 - 1; };
       for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) vert(ci + i * st, cj + j * st, 0);
-      const q = m + 1; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * q + i, b = a + q, c = b + 1, d = a + 1; I.push(a, b, d, b, c, d); }
+      const q = m + 1; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { if (city && town(ci + i, cj + j) && level(ci + i, cj + j)) continue; const a = j * q + i, b = a + q, c = b + 1, d = a + 1; I.push(a, b, d, b, c, d); }
       if (!flat) { // skirts hide cracks between detail levels
         const edge = (f) => { let p = null; for (let i = 0; i <= m; i++) { const [x, y] = f(i), t = y * q + x, u = vert(ci + x * st, cj + y * st, 14); if (p) I.push(p[0], p[1], t, p[1], u, t, p[0], t, p[1], p[1], t, u); p = [t, u]; } }; edge((i) => [i, 0]); edge((i) => [i, m]); edge((i) => [0, i]); edge((i) => [m, i]);
       }

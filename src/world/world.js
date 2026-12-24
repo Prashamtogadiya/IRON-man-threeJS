@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { CITY, WORLDS } from '../config.js';
 import { rng, part, buildParts, disposeTree, clamp } from '../core/util.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { facadeMaterial, groundMaterial, grassMaterial, skyMaterial, bakeSky, portalMaterial, weatherMaterial } from './shaders.js';
+import { groundMaterial } from './ground.js';
+import { pave, drop, KERB } from './pavement.js';
+import { facadeMaterial, grassMaterial, skyMaterial, bakeSky, portalMaterial, weatherMaterial } from './shaders.js';
 import { makeFog } from './atmosphere.js';
 import { signAtlas, signMaterial, SIGNS } from './signs.js';
 import { Terrain } from './terrain.js';
@@ -23,6 +25,7 @@ import { mood } from './mood.js';
 import { Street, props } from './street.js';
 import { Grove, restPlants } from './plants.js';
 import { Skylight } from './skylight.js';
+import { Scatter } from './scatter.js';
 
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF;
 const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan: neonPlan, build: buildNeon } };
@@ -39,7 +42,7 @@ export class World {
     if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
     this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set(this.groves.map((g) => g.K)));
-    if (!this.wild && props.ready) this.street = new Street(this);
+    if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
     physics.step(); // builds the query structures before the first ray cast
   }
@@ -115,7 +118,8 @@ export class World {
   buildGround() {
     const px = new Uint8Array(N * N * 4); this.blocks.forEach((b, i) => { px[i * 4] = b; px[i * 4 + 3] = 255; });
     const tex = this.tex = new THREE.DataTexture(px, N, N); tex.needsUpdate = true;
-    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; this.land.build(groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror), this.group, false); this.physics.terrain(this.land); for (const [x0, z0, x1, z1] of this.decks ?? []) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), this.land.chunks[0].material); m.receiveShadow = true; m.renderOrder = 1; this.group.add(m); this.physics.box((x0 + x1) / 2, -0.4, (z0 + z1) / 2, (x1 - x0) / 2, 0.4, (z1 - z0) / 2); } // drawn after buildings, so covered ground is skipped
+    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; const mat = groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror); this.land.build(mat, this.group, false); this.physics.terrain(this.land); for (const m of pave(this.physics, (i) => this.id === 'prime' && i === 8, this.decks).meshes(mat)) { this.group.add(m); this.land.chunks.push(m); } // drawn after buildings, so covered ground is skipped
+    const over = this.span; if (over) this.span = (x, z) => { const y = over(x, z); return y === 0 ? -drop(x, z) : y; };
   }
   finishLand(paint) { this.landMat = landMaterial(this.def, this.detail, paint); this.land.build(this.landMat, this.group, true); this.physics.terrain(this.land); }
   /** Blurred building footprints: cheap contact shade that works on every graphics tier. */
@@ -158,7 +162,7 @@ export class World {
     list.forEach((s, i) => { m.setMatrixAt(i, M.compose(V.set(s.x, s.y, s.z), Q.setFromEuler(E.set(0, s.ry, 0)), S.set(s.sw, s.h, 0.22))); at.set([s.k, s.blade ? 1 : 0, r()], i * 3); }); geo.setAttribute('iSign', new THREE.InstancedBufferAttribute(at, 3));
   }
   buildGrass() {
-    const n = this.def.grass ? this.q.tier.grass : 0; if (!n) return; const { r } = this, range = n > 60000 ? 48 : n > 9000 ? 38 : n > 3000 ? 32 : 24, blades = n > 9000 ? 8 : 5, g = new THREE.InstancedBufferGeometry(), pos = [];
+    const n = this.def.grass ? this.q.tier.grass : 0; if (!n) return; const { r } = this, range = n > 90000 ? 48 : n > 9000 ? 38 : n > 3000 ? 32 : 24, blades = n > 9000 ? 8 : 5, g = new THREE.InstancedBufferGeometry(), pos = [];
     for (let b = 0; b < blades; b++) { const a = b * 2.4, o = 0.055 * Math.sqrt(b) * (blades > 5 ? 1.25 : 1.6), ox = Math.cos(a) * o, oz = Math.sin(a) * o, wd = blades > 5 ? 0.0085 : 0.013, t = a + 0.9 * b, dx = Math.cos(t) * wd, dz = Math.sin(t) * wd, le = 0.03 + (b % 4) * 0.02, lx = Math.sin(t) * le, lz = -Math.cos(t) * le, h = 0.62 + ((b * 5) % 7) * 0.06; const A = [ox - dx, 0, oz - dz], B = [ox + dx, 0, oz + dz], c = [ox - dx * 0.6 + lx * 0.4, h * 0.55, oz - dz * 0.6 + lz * 0.4], d = [ox + dx * 0.6 + lx * 0.4, h * 0.55, oz + dz * 0.6 + lz * 0.4], e = [ox + lx, h, oz + lz]; pos.push(...A, ...B, ...d, ...A, ...d, ...c, ...c, ...d, ...e); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.instanceCount = n; g.setAttribute('iOff', new THREE.InstancedBufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 === 2 ? r() * 6.283 : r())), 4));
     const m = this.grass = new THREE.Mesh(g, grassMaterial(this.def, this.tex ?? null, CITY, range, this.heights = this.land.texture())); m.frustumCulled = false; m.receiveShadow = true; this.group.add(m);
@@ -262,7 +266,7 @@ export class World {
   /** Run just before the main picture. */
   reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), this.flora_, this.gateBase], this.time); }
   render(dt, camera, focus, player) {
-    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.street?.render(camera); if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
+    this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
     this.time += dt; this.wind.value = this.time; if (this.beacon) this.beacon.visible = this.time % 1.6 < 0.9;
     const gu = this.grass?.material.userData.u; if (gu) { this.grass.visible = camera.position.y - this.land.at(camera.position.x, camera.position.z) < 32; gu.uTime.value = this.time; gu.uCam.value.copy(camera.position); }
     this.sky.position.copy(camera.position); this.sky.material.uniforms.time.value = this.time;

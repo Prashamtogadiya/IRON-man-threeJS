@@ -156,7 +156,7 @@ export class Suit {
     const a = low('L'), b = low('R'), y = this.body.position.y + HIP, m = Math.min(a, b) + y; const fly = Math.max(0, m - 0.09); this.body.position.y -= m > 0 ? Math.max(m * this.stick, fly * 0.6) : m; /* a suit this heavy never leaves the ground for long */ const base = this.body.position.y + HIP; for (const [n, l, o, p] of [['L', a, oL, pL], ['R', b, oR, pR]]) { const h = l + base, up = clamp(1 - h / 0.3); this.reach(n, o * (o > 0 ? 1 : up) - this.motion.drop, p * up); } this.body.position.y += this.motion.drop;
   }
   /** Ground height under a foot, at the heel and the toe, relative to the soles. */
-  feel(n, s) { const p = this.joints['foot' + n].getWorldPosition(v1), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), y = s.sole, g = (d) => s.ground(p.x + fx * d, p.z + fz * d, y) - y; return { heel: g(-0.08), toe: g(0.14) }; }
+  feel(n, s) { const p = this.joints['foot' + n].getWorldPosition(v1); p.x += s.v.x * 0.045; p.z += s.v.z * 0.045; const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), y = s.sole, g = (d) => s.ground(p.x + fx * d, p.z + fz * d, y) - y; return { heel: g(-0.08), toe: g(0.14) }; }
   /**
    * s: {mode, speed, moveAngle, thrust, aim (world dir), aimL, aimR, landT, landHard, launchT, strikeT, vy, beam, bank, v, yaw, lookYaw, lookPitch,
    * alt, hurt (0..1 hull lost), power, sole, ground(x, z, y), show}

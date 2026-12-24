@@ -4,6 +4,7 @@ import { CITY } from '../config.js';
 import { farPatch } from './sunshadow.js';
 import { clamp, angDiff } from '../core/util.js';
 import { mood } from './mood.js';
+import { KERB } from './pavement.js';
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 const PAINT = 0, GLASS = 1, DARK = 2, CHROME = 3, HEAD = 4, TAIL = 5, SIGN = 6, TYRE = 7;
 // Each station along the car, nose to tail: z, half width, sill, belt line, roof line, roof half width, cabin (1 = glass between belt and roof)
@@ -30,6 +31,12 @@ function shape(s, lo) {
   const ly = (F[3] + F[2]) * 0.62 + 0.06; for (const x of [-1, 1]) { box(HEAD, x * F[1] * 0.72, ly + (big ? 0.1 : 0.02), nose[0] - (big ? 0.02 : 0.065), 0.3, 0.11, 0.1, -0.2); box(TAIL, x * T[1] * 0.78, T[3] - 0.1, tail[0] + 0.035, 0.26, big ? 0.3 : 0.13, 0.1); box(DARK, x * (W + 0.09), s.at[4][3] + 0.1, s.at[4][0] - (big ? -0.05 : 0.1), 0.18, big ? 0.36 : 0.12, 0.1); }
   box(DARK, 0, ly - 0.02, nose[0] - 0.03, F[1] * 0.8, 0.13, 0.08); box(DARK, 0, nose[2] + 0.01, nose[0] - 0.08, nose[1] * 1.8, 0.1, 0.16); box(DARK, 0, tail[2] + 0.01, tail[0] + 0.08, tail[1] * 1.7, 0.1, 0.16); box(CHROME, 0, tail[2] + 0.26, tail[0] - 0.012, 0.46, 0.11, 0.03); box(CHROME, 0, nose[2] + 0.13, nose[0] + 0.018, 0.46, 0.1, 0.03); if (s.taxi) box(SIGN, 0, 1.55, -0.35, 0.5, 0.17, 0.2); if (big) { box(SIGN, 0, 2.78, 5.06, 1.5, 0.2, 0.06); box(DARK, 0, 3.12, -1, 1.7, 0.2, 2.4); }
   const g = mergeGeometries(parts); g.translate(0, -s.hh, 0); parts.forEach((p) => p.dispose()); return g; // origin at the middle of the body
+}
+/** A burnt-out shell: no glass, lamps or tyres, roof sagging, panels bent. Stands on y = 0. */
+export function wreck(kind = 'sedan', seed = 1) {
+  const g = shape(SHAPES[kind], false), p = g.attributes.position, k = g.attributes.aK, P = [], h = (x, y, z) => { const s = Math.sin(x * 12.9 + y * 78.2 + z * 37.7 + seed * 7.1) * 43758.5; return s - Math.floor(s) - 0.5; }, hh = SHAPES[kind].hh, roof = hh * 1.55;
+  for (let i = 0; i < p.count; i += 3) { const K = Math.round(k.getX(i)); if (K !== PAINT && K !== DARK) continue; for (let j = 0; j < 3; j++) { let x = p.getX(i + j), y = p.getY(i + j) + hh, z = p.getZ(i + j); const q = [Math.round(x * 3), Math.round(y * 3), Math.round(z * 2)]; if (y > roof) y -= 0.1 + 0.16 * Math.abs(Math.cos(z * 1.3 + seed)) * (1 - Math.abs(x) * 0.6); x += h(...q) * 0.07; y += h(q[1], q[2], q[0]) * 0.055 + (z > 1.2 ? Math.sin(x * 3 + seed) * 0.05 : 0); z += h(q[2], q[0], q[1]) * 0.07; P.push(x, y - 0.13, z); } }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.dispose(); return toCreasedNormals(o, 0.6);
 }
 function paint(detail) {
   const m = detail ? new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 }) : new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3 });
@@ -60,7 +67,7 @@ export class Cars {
     this.w = world; const { r } = world, detail = world.detail, mat = paint(detail), pick = WEIGHT[world.id] ?? WEIGHT.prime, total = pick.reduce((a, b) => a + b); this.list = []; this.t = r() * 20; this.k = 0; const n = parked + driving;
     this.mesh = Object.fromEntries(KINDS.map((k) => { const make = (lo) => { const m = new THREE.InstancedMesh(shape(SHAPES[k], lo), mat, n); m.count = 0; m.castShadow = detail; m.receiveShadow = true; m.frustumCulled = false; m.userData.moves = true; m.setColorAt(0, C.set(0xffffff)); world.group.add(m); return m; }; const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), mat, n); m.count = 0; m.draws = [make(false), make(true)]; return [k, m]; })); // m keeps every car; its two draws show them in full or simple form
     const kind = (bus) => { let x = r() * total, i = 0; while ((x -= pick[i]) > 0) i++; return !bus && KINDS[i] === 'bus' ? 'sedan' : KINDS[i]; };
-    const make = (k, x, z, yaw, drive) => { const s = SHAPES[k], m = this.mesh[k], i = m.count++, c = { kind: k, m, i, x, z, hh: s.hh, hl: LONG[k], drive, hp: 26, body: null, color: C.set(k === 'taxi' ? 0xd49a12 : k === 'bus' ? (r() < 0.5 ? 0x9c2a22 : 0x2d5a86) : COLORS[Math.floor(r() * COLORS.length)]).clone() }; c.body = world.physics.dynamicBox(x, s.hh + 0.02, z, yaw, k === 'bus' ? 1.24 : 0.95, s.hh - 0.02, c.hl, k === 'bus' ? 4200 : 1000); if (drive) c.body.setBodyType(2, true); m.setColorAt(i, c.color); this.list.push(c); return c; };
+    const make = (k, x, z, yaw, drive) => { const s = SHAPES[k], m = this.mesh[k], i = m.count++, c = { kind: k, m, i, x, z, hh: s.hh, hl: LONG[k], drive, hp: 26, body: null, color: C.set(k === 'taxi' ? 0xd49a12 : k === 'bus' ? (r() < 0.5 ? 0x9c2a22 : 0x2d5a86) : COLORS[Math.floor(r() * COLORS.length)]).clone() }; c.body = world.physics.dynamicBox(x, s.hh + 0.02 - KERB, z, yaw, k === 'bus' ? 1.24 : 0.95, s.hh - 0.02, c.hl, k === 'bus' ? 4200 : 1000); if (drive) c.body.setBodyType(2, true); m.setColorAt(i, c.color); this.list.push(c); return c; };
     let guard = 0; while (this.list.length < parked && guard++ < 4000) {
       const line = -HALF + Math.floor(r() * (N + 1)) * PITCH, along = (r() - 0.5) * 2 * (HALF - 20), side = r() < 0.5 ? -1 : 1, k = (along + HALF) % PITCH; if (k < 21 || k > PITCH - 21) continue; const alongX = r() < 0.5, x = alongX ? along : line + side * 5.75, z = alongX ? line + side * 5.75 : along;
       if (Math.max(Math.abs(x), Math.abs(z)) < PITCH || this.list.some((c) => Math.hypot(c.x - x, c.z - z) < 6.6)) continue; make(kind(false), x, z, heading(alongX ? 1 : 0, alongX ? side : -side), null);
@@ -98,7 +105,7 @@ export class Cars {
         }
         [x, z] = d.turn ? d.turn.a : this.at(d); yaw = heading(d.axis, d.dir); if (d.turn) yaw = d.turn.yaw;
       }
-      c.x = x; c.z = z; c.yaw = yaw; V.set(x, c.hh + 0.02, z); c.body.setNextKinematicTranslation(V); c.body.setNextKinematicRotation(Q.setFromAxisAngle(UP, yaw));
+      c.x = x; c.z = z; c.yaw = yaw; V.set(x, c.hh + 0.02 - KERB, z); c.body.setNextKinematicTranslation(V); c.body.setNextKinematicRotation(Q.setFromAxisAngle(UP, yaw));
     });
     for (const c of this.list) if (c.thrown) { // a car the player threw: it goes off on the first thing it meets
       const F = c.thrown, L = c.body.linvel(), s = Math.hypot(L.x, L.y, L.z), t = c.body.translation(); F.t += dt; const hit = game.enemies.within(V.set(t.x, t.y, t.z), 1.9).filter((e) => !e.held); if (F.t > 6) { c.thrown = null; continue; } if (!hit.length && s > F.s * 0.72) { F.s = Math.max(s, F.s * 0.985); continue; } c.thrown = null; const at = V.clone();
@@ -125,13 +132,13 @@ export class Cars {
   sync(all) {
     const dirty = new Set(); let b = 0; for (const c of this.list) {
       if (c.held || (!c.drive && !all && c.body.isSleeping())) continue; const p = c.body.translation(), q = c.body.rotation(); c.x = p.x; c.z = p.z; dirty.add(c.m); c.m.setMatrixAt(c.i, M.compose(V.copy(p), Q.copy(q), S.set(1, 1, 1)));
-      if (c.drive && mood.night.value > 0.05 && b < this.lit.instanceMatrix.count) this.lit.setMatrixAt(b++, M.compose(V.set(p.x + Math.sin(c.yaw) * c.hl, 0.06, p.z + Math.cos(c.yaw) * c.hl), Q, S.set(7, 1, 15)));
+      if (c.drive && mood.night.value > 0.05 && b < this.lit.instanceMatrix.count) this.lit.setMatrixAt(b++, M.compose(V.set(p.x + Math.sin(c.yaw) * c.hl, 0.06 - KERB, p.z + Math.cos(c.yaw) * c.hl), Q, S.set(7, 1, 15)));
     } for (const m of dirty) m.instanceMatrix.needsUpdate = true; this.lit.count = b; this.lit.visible = b > 0; if (b) this.lit.instanceMatrix.needsUpdate = true;
   }
 }
 /** Signals at every crossing. */
 export function signals(world, buildParts, part) {
-  const at = []; for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const x = -HALF + i * PITCH, z = -HALF + j * PITCH; if (Math.max(Math.abs(x), Math.abs(z)) < PITCH - 1) continue; for (const [sx, sz, axis, ry] of [[1, 1, 1, -Math.PI / 2], [-1, -1, 1, Math.PI / 2], [-1, 1, 0, Math.PI], [1, -1, 0, 0]]) at.push([x + sx * (ROAD / 2 - 3.2), z + sz * (ROAD / 2 - 3.2), ry, axis]); }
+  const at = []; for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const x = -HALF + i * PITCH, z = -HALF + j * PITCH; if (Math.max(Math.abs(x), Math.abs(z)) < PITCH - 1) continue; for (const [sx, sz, axis, ry] of [[1, 1, 1, -Math.PI / 2], [-1, -1, 1, Math.PI / 2], [-1, 1, 0, Math.PI], [1, -1, 0, 0]]) at.push([x + sx * (ROAD / 2 - 2.3), z + sz * (ROAD / 2 - 2.3), ry, axis]); }
   const pole = buildParts([part(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8), 0, [0, 2.8, 0]), part(new THREE.CylinderGeometry(0.045, 0.06, 3.6, 6).rotateZ(Math.PI / 2), 0, [-1.7, 5.4, 0]), part(new THREE.BoxGeometry(0.34, 0.98, 0.24), 1, [-3.3, 5.1, 0]), part(new THREE.BoxGeometry(0.3, 0.86, 0.22), 1, [0, 3.1, 0.14])], [0x50565c, 0x15171a]), lamp = buildParts([part(new THREE.SphereGeometry(0.105, 8, 2, 0, Math.PI, 0.35, 2.45).scale(1, 1, 0.5), 0, [-3.3, 0, 0.13]), part(new THREE.SphereGeometry(0.09, 8, 2, 0, Math.PI, 0.35, 2.45).scale(1, 1, 0.5), 0, [0, -1.99, 0.26])], [0xffffff]);
   const pm = world.instanced(pole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 }), at.length, false), lm = world.instanced(lamp, new THREE.MeshBasicMaterial({ color: 0xffffff }), at.length * 3, false); lm.receiveShadow = false;
   at.forEach(([x, z, ry], i) => { Q.setFromAxisAngle(UP, ry); pm.setMatrixAt(i, M.compose(V.set(x, 0, z), Q, S.set(1, 1, 1))); for (let k = 0; k < 3; k++) lm.setMatrixAt(i * 3 + k, M.compose(V.set(x, 5.4 - k * 0.3, z), Q, S)); world.physics.post(x, 2.8, z, 2.8, 0.12); });

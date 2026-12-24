@@ -4,6 +4,7 @@ import { G } from '../core/physics.js';
 import { Suit } from './suit.js';
 import { Racks } from './racks.js';
 import { Spring } from './motion.js';
+import { mood } from '../world/mood.js';
 import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 
 const UP = new THREE.Vector3(0, 1, 0), DOWN = { x: 0, y: -1, z: 0 }, FWD = new THREE.Vector3(0, 0, 1);
@@ -141,7 +142,7 @@ export class Player {
       if (l < min && this.pos.y < e.pos.y + e.height && this.pos.y > e.pos.y - 1) { const k = Math.min(min - l, 0.4) / (l || 1); d.x += dx * k; d.z += dz * k; }
     }
     const before = v.length(), wasAir = !this.grounded, vy = v.y;
-    const res = this.char.move(this.pos, d, this.mode === 'ground');
+    const y0 = this.pos.y, res = this.char.move(this.pos, d, this.mode === 'ground'), up = this.pos.y - y0; if (this.mode === 'ground' && res.grounded && Math.abs(up) > 0.055 + Math.hypot(v.x, v.z) * dt * 0.35) this.rise = clamp((this.rise ?? 0) - up, -0.4, 0.4); // a kerb or a step: the body follows smoothly
     if (res.hits > 0) {
       const nx = res.m.x / dt, ny = res.m.y / dt, nz = res.m.z / dt;
       // Keep only the part of the velocity the world allowed; never gain speed from a contact.
@@ -181,7 +182,7 @@ export class Player {
   // ---------------------------------------------------------------- render
   render(dt, alpha, cam) {
     this.assemble(dt);
-    const p = this.rpos.lerpVectors(this.prev, this.pos, alpha), v = this.vel, root = this.suit.root;
+    const p = this.rpos.lerpVectors(this.prev, this.pos, alpha), v = this.vel, root = this.suit.root; if (this.rise) { this.rise *= 1 - ease(this.mode === 'ground' ? 13 : 30, dt); if (Math.abs(this.rise) < 0.002) this.rise = 0; p.y += this.rise; }
     const yaw = this.facing, spd = v.length(), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     // Bank from sideways acceleration demand (view direction vs velocity).
     const fwd = this.forward(a), lat = spd > 5 ? clamp((fwd.x * rx + fwd.z * rz) - (v.x * rx + v.z * rz) / spd, -1, 1) : 0;
@@ -201,7 +202,7 @@ export class Player {
     this.vis += ((this.aimHold[1] > 0 ? 1 : 0) - this.vis) * ease(20, dt); this.visL = (this.visL ?? 0) + ((this.aimHold[0] > 0 ? 1 : 0) - (this.visL ?? 0)) * ease(20, dt);
     const hs = Math.hypot(v.x, v.z);
     this.suit.update(dt, { mode: this.mode, speed: this.g.abilities?.melee.active ? 0 : hs, brawl: !!this.g.abilities?.melee.active, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), v, yaw, ...this.gaze(yaw), launchT: this.launchT, evade: !!this.evade, alt: this.mode === 'air' ? this.altitude : 9, hurt: 1 - this.hp / this.st.hp, power: this.g.abilities?.overdrive > 0 ? 1 : 0, sole: p.y - 0.95, ground: this.under, thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
-    this.racks.step(dt); root.updateMatrixWorld(true);
+    this.racks.step(dt); root.updateMatrixWorld(true); { const fly = this.mode === 'hover' || this.mode === 'boost', al = this.altitude; mood.hero.value.set(p.x, p.y - 0.96, p.z, fly && al < 11 ? clamp(1 - al / 11) * (0.35 + 0.65 * this.thrust) * 1.5 : 0); }
     this.camera(dt, cam, p, spd);
   }
   /** Where the head turns: the crosshair, a monster close by, or the person at the keyboard on the title screen. */

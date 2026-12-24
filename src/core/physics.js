@@ -11,7 +11,7 @@ export class Physics {
   static async init() { await RAPIER.init(); return new Physics(); }
   constructor() { this.reset(1); }
   reset(gravityScale) {
-    this.height = () => 0; this.posts = new Map(); this.live = new Map(); this.pc = null;
+    this.height = this.land = () => 0; this.posts = new Map(); this.live = new Map(); this.pc = null;
     this.world?.free();
     this.world = new RAPIER.World({ x: 0, y: -14 * gravityScale, z: 0 });
     this.world.timestep = STEP;
@@ -29,12 +29,14 @@ export class Physics {
   mover(hx, hy, hz) { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setCollisionGroups(groups(G.WORLD, 0xffff)), b); return b; }
   /** Land. Rays, shots and cars use the height field; characters read the exact height in move(). */
   terrain(T) {
-    this.height = (x, z) => T.at(x, z); const n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays
-    if (T.flatInside) { this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, 2, half).setTranslation(0, -2, 0).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8)); }
+    this.height = (x, z) => T.at(x, z); this.land = (x, z) => T.raw(x, z); const k = T.streets ? 0.14 : 0, n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays
+    if (T.flatInside) { this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, 2, half).setTranslation(0, -2 - k, 0).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8)); }
     const m = T.flatInside ? 180 : 360, F = T.flatInside ? H : new Float32Array((m + 1) * (m + 1));
-    for (let c = 0; c <= m; c++) for (let r = 0; r <= m; r++) F[c * (m + 1) + r] = T.at((c / m) * 2 * half - half, (r / m) * 2 * half - half) - (T.flatInside ? 0.05 : 0);
+    for (let c = 0; c <= m; c++) for (let r = 0; r <= m; r++) F[c * (m + 1) + r] = T.raw((c / m) * 2 * half - half, (r / m) * 2 * half - half) - (T.flatInside ? 0.05 + k : Math.max(Math.abs((c / m) * 2 - 1), Math.abs((r / m) * 2 - 1)) * half < 530 ? k : 0);
     this.world.createCollider(RAPIER.ColliderDesc.heightfield(m, m, F, { x: 2 * half, y: 1, z: 2 * half }).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8));
   }
+  /** Pavement: level ground between streets that lie a little lower. */
+  slabTop(x0, z0, x1, z1) { this.world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, 0.3, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, -0.3, (z0 + z1) / 2).setCollisionGroups(groups(G.GROUND, 0xffff)).setFriction(0.8)); }
   /** Convex shape from loose points (scanned rocks, floating islands). */
   hull(points) { const d = RAPIER.ColliderDesc.convexHull(points); return d && this.world.createCollider(d.setCollisionGroups(groups(G.WORLD, 0xffff))); }
   cylinder(x, y, z, hh, r) {
@@ -78,8 +80,8 @@ export class Physics {
         const sweep = (x, y, z) => { want.x = x; want.y = y; want.z = z; kcc.computeColliderMovement(collider, want, undefined, g); const m = kcc.computedMovement(); pos.x += m.x; pos.y += m.y; pos.z += m.z; hits += kcc.numComputedCollisions(); };
         // Cliffs: keep only the part of the step that runs along the slope.
         const len = Math.hypot(d.x, d.z);
-        const ahead = this.height(x0 + d.x, z0 + d.z); if (len > 1e-6 && ahead > y0 - foot + 0.01 && ahead - this.height(x0, z0) > len * 1.35) { // land below the feet (under a bridge) is no obstacle
-          let gx = this.height(x0 + 0.6, z0) - this.height(x0 - 0.6, z0), gz = this.height(x0, z0 + 0.6) - this.height(x0, z0 - 0.6); const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl; const k = Math.max(0, d.x * gx + d.z * gz);
+        const ahead = this.land(x0 + d.x, z0 + d.z); if (len > 1e-6 && ahead > y0 - foot + 0.01 && ahead - this.land(x0, z0) > len * 1.35) { // land below the feet (under a bridge) is no obstacle
+          let gx = this.land(x0 + 0.6, z0) - this.land(x0 - 0.6, z0), gz = this.land(x0, z0 + 0.6) - this.land(x0, z0 - 0.6); const gl = Math.hypot(gx, gz) || 1; gx /= gl; gz /= gl; const k = Math.max(0, d.x * gx + d.z * gz);
           if (grounded || y0 - foot - this.height(x0, z0) < 0.5) d = { x: d.x - gx * k, y: d.y, z: d.z - gz * k };
         }
         if (grounded) {

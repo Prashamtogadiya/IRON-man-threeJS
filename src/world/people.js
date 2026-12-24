@@ -75,7 +75,7 @@ export class People {
   }
   render(dt, cam) {
     const cnt = this.sets.map(() => [0, 0]), e = cam.matrixWorld.elements; for (const p of [...this.list, ...this.extras]) {
-      const y = p.held ? p.y : this.w.land.at(p.x, p.z), dx = p.x - e[12], dy = y + 1 - e[13], dz = p.z - e[14], d = Math.hypot(dx, dy, dz), front = -(dx * e[8] + dy * e[9] + dz * e[10]); if (d > 150 || (front < -3 && d > 22)) { p.t += dt; continue; }
+      const to = p.held ? p.y : this.w.span?.(p.x, p.z) ?? this.w.land.at(p.x, p.z), y = (p.gy = p.gy === undefined || Math.abs(to - p.gy) > 0.5 ? to : p.gy + (to - p.gy) * Math.min(1, dt * 9)), dx = p.x - e[12], dy = y + 1 - e[13], dz = p.z - e[14], d = Math.hypot(dx, dy, dz), front = -(dx * e[8] + dy * e[9] + dz * e[10]); if (d > 150 || (front < -3 && d > 22)) { p.t += dt; continue; }
       const far_ = d > 55; if (!far_ || ((this.tick = (this.tick ?? 0) + 1) + p.row) % 2 === 0 || p.fresh === undefined) { this.pose(p, far_ ? dt * 2 : dt); p.fresh = 1; } const lod = d < (this.w.detail ? 26 : 10) ? 0 : 1, m = this.sets[p.who][lod], i = cnt[p.who][lod]++;
       m.setMatrixAt(i, M.compose(V.set(p.x, y, p.z), Q.setFromAxisAngle(UP, p.yaw), S.setScalar(p.size))); m.geometry.attributes.iR.array[i] = p.row;
     }
