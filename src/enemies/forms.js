@@ -1,3 +1,4 @@
+import { react } from './react.js';
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { vael } from './vael.js';
@@ -90,8 +91,8 @@ export const META = {
 export class Rigs {
   constructor() { this.free = {}; this.queue = []; }
   take(type, world) { const r = this.free[type]?.pop(); return r ?? this.make(type, world); }
-  make(type, world) { const r = META[type].make(world); r.kind = type; r.root.visible = true; return r; }
-  give(r) { r.root.removeFromParent(); r.root.scale.setScalar(1); r.mat.emissiveIntensity = 0; (this.free[r.kind] ??= []).push(r); }
+  make(type, world) { const r = META[type].make(world); r.kind = type; r.root.visible = true; react.remember(r); return r; }
+  give(r) { react.tidy(r); r.root.removeFromParent(); r.root.scale.setScalar(1); r.mat.emissiveIntensity = 0; (this.free[r.kind] ??= []).push(r); }
   warm(type, n) { const have = (this.free[type]?.length ?? 0) + this.queue.filter((q) => q === type).length; for (let i = have; i < n; i++) this.queue.push(type); }
   tick(world) { const t = this.queue.shift(); if (t) (this.free[t] ??= []).push(this.make(t, world)); }
   clear() { for (const l of Object.values(this.free)) for (const r of l) r.dispose(); this.free = {}; this.queue.length = 0; }
