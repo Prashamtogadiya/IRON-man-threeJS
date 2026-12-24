@@ -4,7 +4,7 @@ import { Kit, Paint, ruin, frame, walk } from '../kit.js';
 import { LAVA, VOLCANO } from '../terrain.js';
 import { lavaMaterial } from '../land.js';
 import { cards } from '../../fx/sheets.js';
-const V = new THREE.Vector3(), BELOW = { x: 0, y: 0, z: 0 };
+const V = new THREE.Vector3(), BELOW = new THREE.Vector3(), TOP = new THREE.Vector3(VOLCANO.x, 220, VOLCANO.z);
 const AVENUES = [[[8, 58], [70, 118], [178, 126], [318, 84], [462, 96], [640, 40]], [[6, -58], [44, -150], [26, -262], [82, -392], [58, -560]], [[-40, 48], [-34, 170], [-58, 330], [-190, 470], [-250, 660]], [[60, 12], [186, -34], [300, -70], [392, -60], [560, 20]], [[178, 126], [196, 20], [186, -34], [150, -180], [40, -200]]];
 const HIGHWAY = [[-790, 150], [-560, 236], [-330, 268], [-120, 262], [70, 300], [250, 352], [430, 236], [590, 150], [800, 190]], DECK = 17;
 
@@ -61,8 +61,8 @@ export function buildCinder(w) {
   const fires = lots.filter((_, i) => i % 4 === 1).map((l) => [l.x + (r() - 0.5) * 8, l.y + 0.4, l.z + l.R * 0.9, 1 + r() * 1.6]); w.smokes = fires.filter((_, i) => i % 2 === 0).map(([x, y, z, s]) => [x, y, z, 0.7 + s * 0.4]); let boil = 5, burst = 0, burn = 0;
   w.live = (dt, g) => {
     const p = g.player.pos, X = g.fx; for (const [x, y, z, s] of fires) if (Math.hypot(x - p.x, z - p.z) < 170 && Math.random() < 0.3 * X.scale) X.fireAt(V.set(x + (Math.random() - 0.5) * 3 * s, y, z + (Math.random() - 0.5) * 3 * s), s);
-    if ((boil -= dt) <= 0) { boil = 7 + Math.random() * 15; burst = 1.2 + Math.random(); const near = g.near({ x: VOLCANO.x, y: 220, z: VOLCANO.z }, 700); g.sound.play('rumble', 0.35 + near * 0.5, V.set(VOLCANO.x, 220, VOLCANO.z)); g.player.shake = Math.max(g.player.shake, near * 0.35); }
+    if ((boil -= dt) <= 0) { boil = 7 + Math.random() * 15; burst = 1.2 + Math.random(); const near = g.near(TOP, 700); g.sound.play('rumble', 0.35 + near * 0.5, TOP); g.player.shake = Math.max(g.player.shake, near * 0.35); }
     if (burst > 0) { burst -= dt; for (let i = 0; i < 4 * X.scale; i++) { const a = Math.random() * 6.283, s = Math.random() * 26; X.streak.emit(V.set(VOLCANO.x + Math.cos(a) * 14, VOLCANO.floor + 6, VOLCANO.z + Math.sin(a) * 14), Math.cos(a) * s, 60 + Math.random() * 62, Math.sin(a) * s, 1, 0.42, 0.1, 2.5 + Math.random() * 2.5, 0.3 + Math.random() * 0.7, -24, -1e4); } }
-    if (p.y < -3.4 && !g.player.dead && dry(p.x, p.z) < 30 && (burn -= dt) <= 0) { burn = 0.45; g.player.damage(420, BELOW, 0); g.hud.toast('Lava. Get out'); X.sparks(p, 24, 0xff7a20, 9); if (g.player.vel.y < 6) g.player.vel.y = 9; if (g.player.mode === 'ground') g.player.mode = 'air'; }
+    if (p.y < -3.4 && !g.player.dead && dry(p.x, p.z) < 30 && (burn -= dt) <= 0) { burn = 0.45; g.player.damage(420, BELOW.copy(p).setY(p.y - 2), 0); g.hud.toast('Lava. Get out'); X.sparks(p, 24, 0xff7a20, 9); if (g.player.vel.y < 6) g.player.vel.y = 9; if (g.player.mode === 'ground') g.player.mode = 'air'; }
   };
 }
