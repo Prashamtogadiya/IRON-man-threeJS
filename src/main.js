@@ -8,6 +8,7 @@ import { Quality } from './core/quality.js';
 import { Sound } from './core/audio.js';
 import { load, store } from './core/save.js';
 import { loadAssets, loadSky } from './core/assets.js';
+import { foes } from './enemies/flesh.js';
 import { WORLDS, SQUADS, SKINS } from './config.js';
 import { World } from './world/world.js';
 import { Player } from './player/player.js';
@@ -59,7 +60,8 @@ class Game {
     this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
     this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = this.world.def.land?.type === 'sand' ? 0xd2a06c : this.world.def.land ? 0x6f66a0 : this.world.def.snow ? 0xe6eef4 : 0;
     this.fx.sunC.set(this.world.def.sky.sun).multiplyScalar(this.world.def.sun > 1.5 ? 1 : 0.32); this.player.spawn(); this.abilities.reset(); this.director.reset(); this.goals.setWorld(this.world); this.hud.setWorld(this.world); this.save.world = id; store(this.save);
-    this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera); this.quality.renderer.compile(this.scene, this.camera);
+    this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera);
+    foes.upload = (t) => this.quality.renderer.initTexture(t); const { rigs } = this.enemies, r = rigs.make('skitter', id); r.anim(0, { spd: 0 }, 0.016); this.scene.add(r.root); this.quality.renderer.compile(this.scene, this.camera); rigs.give(r); // the first monster to appear must not stop the game
   }
   async setQuality() { this.quality.apply(this.save.opt.quality, this.scene, this.camera); await loadAssets(!this.quality.tier.detail); this.fx.scale = this.quality.tier.particles; this.player.suit.setDetail(this.quality.tier.detail); const p = this.player.pos.clone(); this.load(this.world.id); this.player.pos.set(p.x, Math.max(p.y, this.physics.height(p.x, p.z) + 1), p.z); this.player.prev.copy(this.player.pos); this.player.char.teleport(this.player.pos); }
   /** The first start of a session shows the suit closing round its pilot. Any key or click skips it. */

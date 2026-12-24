@@ -108,6 +108,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 `tools/` holds the scripts that made the suit, crowd, props, leaves and voices. The game does not need them; the finished files are in `public/assets`. Each script says at the top how to run it.
 - `hero.py`: builds the hero suit with [Blender](https://www.blender.org) 5 (free, works offline). The armour is described in `blender/suit.py`: change a line there, run `python tools/hero.py`, build the game. `blender/kit.py` makes the plates, `blender/bake.py` turns the fine detail into textures, `blender/make.py` renders previews. `blender/form.py` holds the body under the armour, measured from a real one by `blender/human.py`. `sculpt.py`: basic shapes
 - `facade.py`: models the thirteen kinds of wall in `public/assets/wall`: windows, frames, sills and shopfronts, as heights the game reads as depth
+- `foes.py`: sculpts the eleven monsters. Bodies are described in `foes/species.py` and `foes/species2.py` as muscles, plates, horns and cracks; the script turns that into a light mesh with bones and bakes the fine relief into pictures. The game puts them on their bones in `src/enemies/flesh.js`
 - `moves.py`: packs the recorded body movement
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `props.mjs`, `leaves.py`: street furniture and tree leaves
@@ -120,7 +121,7 @@ If the title screen says you are on integrated graphics: Windows Settings > Syst
 ## Asset credits
 CC0, free for any use, unless a line says otherwise.
 - People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, Copyright (c) 2020 Microsoft. Full text in `public/assets/crowd/LICENSE.txt`
-- The body under the hero's armour: [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio
+- The body under the hero's armour, and the skull and muscles some monsters are stretched from: [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio
 - Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
 - Voices: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence. The model itself is not part of the game
 - Materials, skies, street furniture and rock scans: [Poly Haven](https://polyhaven.com); building fronts: [ambientCG](https://ambientcg.com)
