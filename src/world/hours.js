@@ -32,7 +32,7 @@ export function hourSky(photo, low) {
           if(md>0.&&q2>0.){ vec3 nr=(v*(md-sqrt(q2))-moonD)/R; float cr=v3(nr*2.6+4.)*.6+v3(nr*6.5)*.4; float lit=smoothstep(-.1,.5,dot(nr,normalize(vec3(moonD.z,.35,-moonD.x)-moonD*.7))); n=mix(n,vec3(1.05,1.05,1.)*(.35+.9*smoothstep(.3,.65,cr))*lit*1.5+.01,(1.-clo*.8)); }
           n=mix(n,vec3(.035,.045,.075)*(1.+pow(max(md,0.),6.)*2.5),clo*.7); c+=n*kNight; }
         if(kStorm>.003){ vec3 t=pan(mO,a+time*.0004,e,.1,.8); float g=dot(t,vec3(.33)); vec3 o=mix(vec3(g),t,.35)*vec3(.6,.66,.74)*mix(.62,.045,kNight); float fl=v3(vec3(v.xz/(max(y,0.)+.3)*2.,floor(time*3.)))*flash; o+=vec3(.7,.8,1.)*fl*fl*g*2.6; c=mix(c,o,kStorm); }
-        c=mix(fogC,c,smoothstep(-.005,.075+kStorm*.12,y)); gl_FragColor=vec4(c,1.);
+        c=mix(fogC,c,smoothstep(-.005,.075+kStorm*.27,y)); gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
@@ -95,7 +95,7 @@ export class Hours {
     const dim = 1 - X.dim * sm(0, 0.8, s), f = this.flash * (this.opt.flash ?? 1); sun.intensity *= dim; this.rays *= this.cycle ? dim : 1; if (!this.cycle) this.rays = (def.rays ?? 0) * dim; hemi.intensity = hemi.intensity * (1 - 0.28 * s) + f * (this.cycle ? 5 : 3); if (s > 0) this.fog.lerp(C.copy(this.sfog).multiplyScalar(this.cycle ? Math.max(0.05, lum * 0.62) : 1), sm(0, 0.7, s) * 0.85);
     const F = scene.fog, q = w.q.tier.far, nk = this.cycle ? k.night : 0; F.color.copy(this.fog).addScalar(f * 0.05); F.near = Math.floor(def.fog[1] * q * (1 - 0.72 * s) * (1 - nk * 0.4)) + (this.fa ?? F.near % 1); F.far = def.fog[2] * q * (1 - 0.6 * s) * (1 - nk * 0.35);
     if (U.fogC) U.fogC.value.copy(F.color); if (this.cycle) far.uAmb.value.copy(this.fog).multiplyScalar(def.env * 1.5 * (0.4 + 0.6 * lum)); mood.wet.value = this.wet; mood.storm = s; mood.wind.value = 1 + s * 2.2; mood.time.value = w.time;
-    if (this.cycle && w.life) for (const m of w.life.cards) { const u = m.material.uniforms; if (!u.c) continue; const b = (m.userData.c0 ??= u.c.value.clone()); u.c.value.copy(b).multiplyScalar(lum).multiply(D.setRGB(1, 1, 1).lerp(DUSK.fog, k.dusk * 0.7)).lerp(this.fog, s * 0.6); u.fogC?.value.copy(F.color); }
+    if (this.cycle && w.life) for (const m of w.life.cards) { const u = m.material.uniforms; if (!u.c) continue; const b = (m.userData.c0 ??= u.c.value.clone()); u.c.value.copy(b).multiplyScalar(lum).multiply(D.setRGB(1, 1, 1).lerp(DUSK.fog, k.dusk * 0.7)).lerp(this.fog, s * 0.6); u.fogC?.value.copy(F.color); if (m === w.life.sky) { u.vis.value = (1 - sm(0.1, 0.6, s)) * (1 - k.night); m.visible = u.vis.value > 0.01 && !w.clouds; } } // the night and storm skies bring their own clouds
     if (this.w.game) this.w.game.fx.sunC.copy(sun.color).multiplyScalar(clamp(sun.intensity / 2.4, 0.1, 1.05));
     if (this.w.lampHeads) this.w.lampHeads.material.color.set(def.litColors[0]).multiplyScalar(this.cycle ? 0.5 + mood.night.value * 4 : def.lit > 0.08 ? 3 : 0.75);
   }

@@ -6,7 +6,7 @@ import { mood } from './mood.js';
 import { crease } from './kit.js';
 
 /** Glass skin for shaped towers. The uv is in metres: u around the tower, v up it. Every pane sits at its own tiny angle, so reflections break up the way they do on real towers. */
-export function curtainMaterial(def, detail, { tint = 0x7f9aa8, metal = 0x2a3036, pane = [1.6, 3.8], band = 0.17, lit = 1, key = 0, shine = def.day ? 1.75 : 1 } = {}) {
+export function curtainMaterial(def, detail, { tint = 0x7f9aa8, metal = 0x2a3036, pane = [1.6, 3.8], band = 0.17, lit = def.day ? 0.72 : 1, key = 0, shine = def.day ? 1.75 : 1 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.08, metalness: 0.9 }), L = [...def.litColors]; while (L.length < 4) L.push(L[L.length % def.litColors.length]);
   m.onBeforeCompile = (s) => {
     farPatch(s); Object.assign(s.uniforms, tex, { uLit: mood.lit, uNight: mood.night, uLitC: { value: L.map((c) => new THREE.Color(c)) }, uMetal: { value: new THREE.Color(metal) } });
