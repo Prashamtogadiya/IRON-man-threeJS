@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rng, part, buildParts, clamp } from '../core/util.js';
 import { rocks, pebbles, textured, MAT } from '../core/assets.js';
 import { matte } from './sunshadow.js';
+import { desertPlaces, veilPlaces } from './maps/places.js';
 import { buildCinder } from './maps/cinder.js';
 import { buildCryon } from './maps/cryon.js';
 import { landMaterial, liquidMaterial, glowMaterial } from './land.js';
@@ -24,6 +25,7 @@ export function buildWild(w) {
   };
 
   if (def.land.type === 'sand') {
+    desertPlaces(w, taken);
     const stone = [0xd6a878, 0xc99a6b, 0xe0b588];
     // stepped temple with a colonnade
     const temple = spot(62, 190, 250); T.level(temple.x, temple.z, 60, 2); { const { x, z } = temple; for (let i = 0; i < 6; i++) { const s = 84 - i * 13; box(x, 2 + i * 6, z, s, 6, s, 0, stone[i % 3]); } box(x, 38, z, 11, 8, 11, 0, stone[1]); box(x, 46, z, 14, 1.4, 14, 0, stone[2]); for (const s of [-1, 1]) box(x + s * 5, 2, z + 47, 2.4, 30, 14, 0, stone[0]); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) box(x + a * 33, 2, z + b * 33, 9, 17, 9, 0, stone[1]); }
@@ -53,7 +55,7 @@ export function buildWild(w) {
     inst(cactus, textured(matte(detail, { roughness: 0.85 }), { layer: MAT.grass, scale: 0.8, tint: 0.6, detail }), cs, ([x, z, s, a], i, m) => { const y = T.at(x, z); m.setMatrixAt(i, M.compose(V.set(x, y - 0.1, z), Q.setFromAxisAngle(UPY, a), S.set(s, s, s))); m.setColorAt(i, C.set(0x5f7d45).multiplyScalar(0.8 + 0.5 * ((i * 7) % 10) / 10)); physics.cylinder(x, y + 1.7 * s, z, 1.7 * s, 0.36 * s); });
     inst(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), textured(matte(detail, { roughness: 0.95 }), { layer: MAT.stone, scale: 0.22, detail }), boxes, ([x, y, z, sx, sy, sz, ry, c], i, m) => { m.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, ry), S.set(sx, sy, sz))); m.setColorAt(i, C.set(c)); });
   } else {
-    const G = def.land.glow, spires = []; for (let i = 0; i < 16; i++) { const p = spot(26, 110, 700); if (!p) continue; const y = T.at(p.x, p.z); T.level(p.x, p.z, 16, y); spires.push([p.x, p.z, 45 + r() * 95, 6 + r() * 6, r() * 6]); }
+    const G = def.land.glow, spires = []; veilPlaces(w, taken); for (let i = 0; i < 16; i++) { const p = spot(26, 110, 700); if (!p) continue; const y = T.at(p.x, p.z); T.level(p.x, p.z, 16, y); spires.push([p.x, p.z, 45 + r() * 95, 6 + r() * 6, r() * 6]); }
     w.finishLand();
     // lathe-turned alien towers with lit bands
     const prof = [[1.25, 0], [0.95, 0.04], [0.62, 0.14], [0.5, 0.3], [0.62, 0.42], [0.86, 0.5], [0.9, 0.56], [0.55, 0.64], [0.36, 0.76], [0.42, 0.82], [0.3, 0.88], [0.06, 1]], lathe = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), detail ? 28 : 16);
@@ -61,6 +63,7 @@ export function buildWild(w) {
     const tm = glowMaterial(G, { rough: 0.32, metal: 0.55, rim: 0.12 }); animated.push(tm); inst(tower, tm, spires, ([x, z, h, R, a], i, m) => { const y = T.at(x, z) - 1; M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, a), S.set(R, h, R)); m.setMatrixAt(i, M); m.setColorAt(i, C.setHSL(0.68 + r() * 0.12, 0.25, 0.7)); physics.cylinder(x, y + h * 0.15, z, h * 0.15, R * 0.75); physics.cylinder(x, y + h * 0.5, z, h * 0.12, R * 0.9); physics.cylinder(x, y + h * 0.78, z, h * 0.18, R * 0.42); w.buildings.push({ x, y, z, sx: R * 1.6, sy: h, sz: R * 1.6, round: true, plain: true }); });
     // floating islands: scanned rock, flattened and mossy on top
     const isl = [[], [], []]; for (let i = 0; i < 30; i++) { const s = 11 + r() ** 1.6 * 34, a = i * 2.39996, d = 95 + (i / 30) * 600, x = Math.cos(a) * d, z = Math.sin(a) * d; isl[i % 3].push([x, Math.max(T.at(x, z), 0) + 34 + r() * 95 + s * 0.6, z, s, r() * 6.283]); }
+    isl.flat().forEach(([x, y, z, s], i) => { if (i % 4 === 1 && s > 14) w.addFall(x + s * 0.3, y - s * 0.02, z + s * 0.2, s * 0.32, y - Math.max(-4, T.at(x, z)), i); });
     const crystals = [], tops = []; isl.forEach((l, k) => { const g = rocks[k].clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.12) p.setY(i, 0.12 + (y - 0.12) * 0.16); else p.setY(i, y * (1.15 + 0.9 * (1 - Math.min(1, Math.hypot(p.getX(i), p.getZ(i)))))); } g.computeVertexNormals();
       const mt = textured(matte(detail, { roughness: 0.95 }), { layer: MAT.rock, top: MAT.grass, topColor: def.land.a, scale: 0.08, detail });
       inst(g, mt, l, ([x, y, z, s, a], i, m) => { M.compose(V.set(x, y, z), Q.setFromAxisAngle(UPY, a), S.set(s, s * 0.8, s)); m.setMatrixAt(i, M); m.setColorAt(i, C.set(def.land.rock).multiplyScalar(1.1)); hull(g, M, 4); tops.push([x, y + s * 0.11, z, s]); for (let q = 0; q < 5; q++) { const an = r() * 6.28, dd = r() * 0.45 * s; crystals.push([x + Math.cos(an) * dd, y - s * (0.62 + 0.3 * r()), z + Math.sin(an) * dd, s * 0.09 * (0.6 + r()), Math.PI, r() * 6]); } }); });
@@ -75,5 +78,5 @@ export function buildWild(w) {
     rockSet(130, 52, 780, 0.8, 9, 0.8, def.land.rock);
     const lm = liquidMaterial(G, detail), lake = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), lm); lake.position.y = -4.1; lake.renderOrder = 60; w.group.add(lake); animated.push(lm);
   }
-  after.forEach((f) => f()); w.tick = (t) => { for (const m of animated) if (m.userData.time) m.userData.time.value = t; };
+  after.forEach((f) => f()); w.tick = (t) => { for (const m of animated) if (m.userData.time) m.userData.time.value = t; w.more?.(t); if (w.pond?.userData.time) w.pond.userData.time.value = t; };
 }

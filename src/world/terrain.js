@@ -8,14 +8,17 @@ export const fbm = (x, y, s, o = 4) => { let a = 0.5, t = 0, n = 0; for (let i =
 const ridge = (x, y, s, o = 5) => { let a = 0.5, t = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let r = 1 - Math.abs(noise(x, y, s + i) * 2 - 1); r *= r; t += a * r * w; n += a; w = clamp(r * 1.6); a *= 0.5; x = x * 2.07 + 11; y = y * 2.07 + 5; } return t / n; };
 
 /** Distance from any point to a smooth path; 60 m and beyond all count as 60. */
-export function track(pts, n = 70) {
+export function track(pts, n = 70, reach = 60) {
   const L = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z))).getPoints(n).map((p) => [p.x, p.z]);
-  const near = new Map(), W = 60; for (let i = 0; i < n; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1]; for (let u = Math.floor((Math.min(ax, bx) - 60) / W); u <= (Math.max(ax, bx) + 60) / W; u++) for (let v = Math.floor((Math.min(az, bz) - 60) / W); v <= (Math.max(az, bz) + 60) / W; v++) { const k = u * 4096 + v; near.has(k) ? near.get(k).push(i) : near.set(k, [i]); } }
-  const f = (x, z) => { const l = near.get(Math.floor(x / W) * 4096 + Math.floor(z / W)); if (!l) return 60; let b = 3600; for (const i of l) { const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az, t = clamp((px * dx + pz * dz) / (dx * dx + dz * dz)), qx = px - dx * t, qz = pz - dz * t; b = Math.min(b, qx * qx + qz * qz); } return Math.sqrt(b); }; f.points = L; return f;
+  const near = new Map(), W = 60; for (let i = 0; i < n; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1]; for (let u = Math.floor((Math.min(ax, bx) - reach) / W); u <= (Math.max(ax, bx) + reach) / W; u++) for (let v = Math.floor((Math.min(az, bz) - reach) / W); v <= (Math.max(az, bz) + reach) / W; v++) { const k = u * 4096 + v; near.has(k) ? near.get(k).push(i) : near.set(k, [i]); } }
+  const f = (x, z) => { const l = near.get(Math.floor(x / W) * 4096 + Math.floor(z / W)); if (!l) return reach; let b = reach * reach; for (const i of l) { const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az, t = clamp((px * dx + pz * dz) / (dx * dx + dz * dz)), qx = px - dx * t, qz = pz - dz * t; b = Math.min(b, qx * qx + qz * qz); } return Math.sqrt(b); }; f.points = L; return f;
 }
 /** Cinder Reach: a volcano, and two rivers of lava that leave it. */
 export const VOLCANO = { x: -470, z: -540, R: 350, H: 318, r: 46, floor: 214 };
 export const LAVA = [[[-330, -420], [-222, -300], [-196, -150], [-152, 10], [-64, 156], [92, 214], [262, 252], [430, 336], [640, 520], [900, 700]], [[-330, -420], [-130, -436], [60, -336], [212, -300], [332, -186], [520, -160], [760, -240], [980, -300]]].map((p) => track(p));
+/** Sahrakan: a canyon through high ground, and the place where its wall was carved. */
+export const CANYON = track([[-800, 330], [-560, 300], [-410, 372], [-250, 452], [-70, 408], [90, 470], [250, 440], [370, 520], [560, 480], [800, 560]], 70, 170);
+export const CARVED = (() => { const P = CANYON.points, i = 37, [x, z] = P[i], [a, b] = P[i + 1], h = Math.atan2(a - x, b - z); return { x: x + Math.cos(h) * 17, z: z - Math.sin(h) * 17, yaw: h - Math.PI / 2 }; })();
 /** Cryon Drift: where the ice cliff runs, and the ravine cut through the glacier behind it. */
 export const coast = (x) => -218 + 52 * Math.sin(x / 150 + 1) + 26 * Math.sin(x / 61);
 export const RAVINE = track([[-420, -140], [-338, -262], [-216, -372], [-60, -432], [118, -428], [262, -352], [350, -222], [430, -110]]);
@@ -26,13 +29,15 @@ const SHAPES = {
   city(x, z, s) { const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14); if (m <= 0) return 0; const e = smooth(m / 150), far = smooth((Math.hypot(x, z) - 860) / 520); return e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); },
   bay(x, z, s) { // the same city ground, with a river through it and the sea on one side
     const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14), d = Math.abs(x - 215), wide = Math.abs(x) > 562, sea = wide ? smooth((z - 500) / 110) : z > 597 ? 1 : 0; if (sea >= 1) return -10.2; if (!wide && z > 533) return d < 31 ? -10.2 : -1.6; if (m <= 0) return d < 31 ? -10.2 : 0;
-    const e = smooth(m / 150), away = smooth((330 - z) / 420), far = smooth((Math.hypot(x, z) - 860) / 520) * away; let h = e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) * smooth((470 - z) / 200) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); if (z < -541) h = lerp(-10.2, h, smooth((d - 30) / 60)); return lerp(h, -10.2, sea);
+    const e = smooth(m / 150), away = smooth((330 - z) / 420), far = smooth((Math.hypot(x, z) - 860) / 520) * away; let h = e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) * smooth((470 - z) / 200) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); if (z < -541) h = lerp(-10.2, h, smooth((d - 30) / (60 - (z + 541) * 0.85))); return lerp(h, -10.2, sea);
   },
   dunes(x, z, s) {
     const r = Math.hypot(x, z), wx = x + (fbm(x / 210, z / 210, s) - 0.5) * 170, wz = z + (fbm(x / 210 + 9, z / 210, s + 3) - 0.5) * 120;
     const dune = (u, len) => { const p = u / len - Math.floor(u / len); return p < 0.68 ? smooth(p / 0.68) : 1 - smooth((p - 0.68) / 0.32); }; // long windward side, steep lee
     const big = dune(wx * 0.93 + wz * 0.37, 150) * (0.35 + 0.65 * fbm(x / 260, z / 260, s + 5)) * 25, small = dune(wx * 0.75 - wz * 0.5 + 40, 47) * 4.2 * fbm(x / 90, z / 90, s + 7);
-    const far = smooth((r - 840) / 500); return smooth((r - 34) / 120) * (big + small) + far * (30 + ridge(x / 470, z / 470, s + 11) * 210);
+    const far = smooth((r - 840) / 500); let h = smooth((r - 34) / 120) * (big + small); const e = CANYON(x, z);
+    if (e < 170) { const mesa = 40 + fbm(x / 120, z / 120, s + 15) * 26, w = smooth((168 - e) / (46 + 40 * noise(x / 60, z / 60, s + 16))); h = lerp(h, mesa, w); if (e < 46) h = lerp(3 + noise(x / 18, z / 18, s) * 2, h, smooth((e - 12 - 9 * noise(x / 34, z / 34, s + 17)) / 15) * 0.55 + smooth((e - 27 - 6 * noise(x / 21, z / 21, s + 18)) / 10) * 0.45); } // two steps, like real canyon walls
+    return h + far * (30 + ridge(x / 470, z / 470, s + 11) * 210);
   },
   ash(x, z, s) {
     const r = Math.hypot(x, z), k = smooth((r - 70) / 120), V = VOLCANO, d = Math.hypot(x - V.x, z - V.z); let h = (fbm(x / 150, z / 150, s, 5) * 34 - 13) * k + (fbm(x / 28, z / 28, s + 4, 3) * 3.4 - 1.7) * k; h = Math.max(h, -2.2 + h * 0.08);

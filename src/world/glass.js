@@ -6,7 +6,7 @@ import { mood } from './mood.js';
 import { crease } from './kit.js';
 
 /** Glass skin for shaped towers. The uv is in metres: u around the tower, v up it. Every pane sits at its own tiny angle, so reflections break up the way they do on real towers. */
-export function curtainMaterial(def, detail, { tint = 0x7f9aa8, metal = 0x2a3036, pane = [1.6, 3.8], band = 0.17, lit = 1, key = 0 } = {}) {
+export function curtainMaterial(def, detail, { tint = 0x7f9aa8, metal = 0x2a3036, pane = [1.6, 3.8], band = 0.17, lit = 1, key = 0, shine = def.day ? 1.75 : 1 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.08, metalness: 0.9 }), L = [...def.litColors]; while (L.length < 4) L.push(L[L.length % def.litColors.length]);
   m.onBeforeCompile = (s) => {
     farPatch(s); Object.assign(s.uniforms, tex, { uLit: mood.lit, uNight: mood.night, uLitC: { value: L.map((c) => new THREE.Color(c)) }, uMetal: { value: new THREE.Color(metal) } });
@@ -17,13 +17,13 @@ export function curtainMaterial(def, detail, { tint = 0x7f9aa8, metal = 0x2a3036
         float mu=1.-smoothstep(.035,.035+w.x,min(f.x,1.-f.x)), tr=1.-smoothstep(.016,.016+w.y,min(f.y,1.-f.y)), sp=1.-smoothstep(${band.toFixed(2)},${band.toFixed(2)}+w.y,f.y); gFr=mix(max(mu,tr),.1,far_);
         float r=h21(id*1.31+${(key * 7.3 + 1.7).toFixed(1)}), r2=h21(id*2.17+${(key * 3.1 + 4.1).toFixed(1)}), r3=h21(vec2(floor(id.x/6.),id.y)+${(key * 5.7).toFixed(1)}); vec3 T=normalize(vec3(N.z,1e-4,-N.x));
         vec2 wv=vec2(vn(vPu*vec2(.8,.6)+id*5.)-.5,vn(vPu*vec2(.6,.8)+id*3.)-.5); gNw=normalize(N+T*((r-.5)*.034+wv.x*.022)+vec3(0.,1.,0.)*((r2-.5)*.03+wv.y*.022)); gNk=(1.-far_*.8)*(1.-gFr);
-        vec3 V=normalize(cameraPosition-vWp); float fr=pow(1.-clamp(dot(V,N),0.,1.),3.); vec3 gl=diffuseColor.rgb*(1.12+.4*r2)*mix(1.,.62,sp*(1.-far_*.5)); gl=mix(gl,vec3(.86,.91,.95),.2+.55*fr);
+        vec3 V=normalize(cameraPosition-vWp); float fr=pow(1.-clamp(dot(V,N),0.,1.),3.); vec3 gl=diffuseColor.rgb*(1.12+.4*r2)*mix(1.,.62,sp*(1.-far_*.5)); gl=mix(gl,vec3(.86,.91,.95),.2+.55*fr)*${shine.toFixed(2)};
         float on=mix(step(1.-uLit*${(1.15 * lit).toFixed(2)},r3*.55+r*.45),uLit*.7,far_)*(1.-sp); vec3 lc=uLitC[int(mod(floor(r3*91.),4.))]; gGlow=lc*on*(.35+.8*f.y)*(1.-gFr)*(1.-fr*.7)*(.5+.9*uNight);
-        diffuseColor.rgb=mix(gl,uMetal*(.8+.3*r2),gFr); }`)
+        diffuseColor.rgb=mix(gl,uMetal*(.8+.3*r2)*mix(1.,.6,far_),gFr); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.07,.42,gFr);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(.82,.7,gFr);')
       .replace('#include <normal_fragment_maps>', NORMAL_OUT).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gGlow;');
   };
-  const k = `glass${pane}|${band}|${lit}|${key}|${detail}`; m.customProgramCacheKey = () => k; return m;
+  const k = `glass${pane}|${band}|${lit}|${key}|${shine}|${detail}`; m.customProgramCacheKey = () => k; return m;
 }
 
 /** Closed outlines, one metre across, that a tower can be drawn from. */

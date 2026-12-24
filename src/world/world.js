@@ -13,6 +13,7 @@ import { meridianPlan, buildMeridian } from './maps/meridian.js';
 import { neonPlan, buildNeon } from './maps/neon.js';
 import { landMaterial } from './land.js';
 import { Life, Mirror } from './life.js';
+import { Clouds } from './clouds.js';
 import { bakeFar, far } from './sunshadow.js';
 import { textured, MAT } from '../core/assets.js';
 import { Hours, hourSky } from './hours.js';
@@ -35,7 +36,7 @@ export class World {
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
-    this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); this.hours.start(quality.hour);
+    this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour);
     if (!this.wild && props.ready) this.street = new Street(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
     physics.step(); // builds the query structures before the first ray cast
@@ -165,7 +166,7 @@ export class World {
   capture() {
     const R = this.q.renderer, pm = new THREE.PMREMGenerator(R), w = this.weather, U = this.sky.material.uniforms, sun = U.sunD.value, keep = sun.clone();
     this.group.updateMatrixWorld(true); if (w) w.visible = false; if (this.grass) this.grass.visible = false; if (U.mA) U.sunC.value.set(0); else sun.set(0, -1, 0); this.sun.position.copy(this.sunDir).multiplyScalar(330); this.sky.position.set(0, 0, 0);
-    const env = pm.fromScene(this.scene, 0, 0.5, 2400, { size: this.detail ? 256 : 128, position: this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
+    const env = pm.fromScene(this.scene, 0, 0.5, 2400, { size: this.q.tier.env ?? (this.detail ? 256 : 128), position: this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
   }
   /** Random open spots in parks and outside the city. */
   buildFlora() {
@@ -337,5 +338,5 @@ export class World {
     for (const b of this.buildings) if (b.y === 0) { g.fillStyle = b.sy > 60 ? '#7d929d' : '#5b6d77'; g.fillRect(b.x - b.sx / 2, b.z - b.sz / 2, b.sx, b.sz); }
     return { canvas: c, k, half };
   }
-  dispose() { this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.pitch?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
+  dispose() { this.clouds?.dispose(); this.base?.dispose(); this.scene.environment = null; this.env.dispose(); this.hours.dispose(); this.people?.dispose(); this.street?.dispose(); this.tex?.dispose(); this.shade?.dispose(); this.heights?.dispose(); this.mirror?.dispose(); this.farMap.dispose(); this.pano?.dispose(); this.pitch?.dispose(); this.atlas?.dispose(); this.sun.shadow.map?.dispose(); disposeTree(this.group); }
 }

@@ -18,7 +18,7 @@ export function landMaterial(def, detail, paint = null) {
         float big=vn(q*.012+3.)*.6+vn(q*.05)*.4, mid=vn(q*.31);
         vec2 sd=abs(N.x)>abs(N.z)?q.yx:q; vec2 sv=vec2(sd.x,-h)*.09; vec2 svx=dFdx(sv),svy=dFdy(sv); vec3 side=slope>.08?${ash || ice ? 'mix(mix(matC(sv,svx,svy,9.),matC(sv.yx*.23+.4,svx.yx*.23,svy.yx*.23,9.),.4),vec3(1.),smoothstep(.2,1.4,w)*.75)' : 'matC(sv,svx,svy,9.)'}:vec3(1.); vec3 sn=${detail ? 'slope>.08?matN(sv,svx,svy,9.):vec3(0.,0.,.8)' : 'vec3(0.,0.,.8)'};
         vec3 sT=abs(N.x)>abs(N.z)?vec3(0.,0.,1.):vec3(1.,0.,0.); ${sand ? `
-        float rock=max(smoothstep(.3,.42,slope+(mid-.5)*.1)*smoothstep(20.,34.,h), smoothstep(60.,95.,h+big*30.));
+        float rock=max(smoothstep(.3,.42,slope+(mid-.5)*.1)*smoothstep(20.,34.,h), smoothstep(60.,95.,h+big*30.)); rock=max(rock,smoothstep(.26,.4,slope+(mid-.5)*.1));
         vec3 c=mix(cB,cA,smoothstep(.25,.75,big))*(.9+.2*mid);
         vec2 uv=q*.22; vec3 g=matC(uv,qx*.22,qy*.22,8.); c*=mix(vec3(1.),g,.22);
         vec2 dir=normalize(vec2(.93,.37)); float ph=dot(q,dir)*6.2+vnx(q*.13)*9.+vnx(q*.6)*1.6, fw=fwidth(ph), rk=(1.-smoothstep(.7,2.2,fw))*(1.-smoothstep(.12,.3,slope))*(.35+.65*vn(q*.03+8.));
@@ -86,7 +86,7 @@ export function waterMaterial(color, detail) {
       float swell(vec2 p){ return vnx(p*.055+vec2(uT*.16,uT*.07))*2.1+vnx(p*.17-vec2(uT*.21,-uT*.13))*.85+vnx(p*.52+vec2(-uT*.34,uT*.4))*.3${detail ? '+(vnx(p*1.5-vec2(uT*.7,uT*.5))*.1+vnx(p*3.9+vec2(uT*1.1,-uT*.9))*.034)' : ''}; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 p=vW.xz; float fw=length(fwidth(p)); gFar=smoothstep(.25,5.,fw); float e=.12+fw*.6, h=swell(p); vec2 g=vec2(swell(p+vec2(e,0.))-h,swell(p+vec2(0.,e))-h)/e; gWv=normalize(vec3(-g.x,2.9+gFar*5.,-g.y));
-        gFoam=smoothstep(2.62,2.95,h+vnx(p*1.9+uT*.3)*.3)*(.35+.65*vn(p*4.3-uT*.2))*(1.-gFar)*.5; vec3 V=normalize(cameraPosition-vW); float thin=pow(1.-clamp(V.y,0.,1.),2.); diffuseColor.rgb=mix(diffuseColor.rgb*(.7+.25*h),vec3(.05,.13,.15),.35*thin); diffuseColor.rgb+=vec3(.012,.05,.05)*smoothstep(1.6,2.6,h); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.84,.86),gFoam); }`)
+        gFoam=smoothstep(2.62,2.95,h+vnx(p*1.9+uT*.3)*.3)*smoothstep(.3,.8,vn(p*4.3-uT*.2)*.55+vn(p*13.+uT*.4)*.45)*(1.-gFar)*.75; vec3 V=normalize(cameraPosition-vW); float thin=pow(1.-clamp(V.y,0.,1.),2.); diffuseColor.rgb=mix(diffuseColor.rgb*(.7+.25*h),vec3(.06,.1,.115),.4*thin); diffuseColor.rgb+=vec3(.014,.032,.034)*smoothstep(1.6,2.6,h); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.84,.86),gFoam); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.07,.3,max(gFar,gFoam));').replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gWv,0.)).xyz);');
   };
   m.customProgramCacheKey = () => 'water' + far.fast + detail; return m;
