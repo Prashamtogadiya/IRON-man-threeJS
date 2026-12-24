@@ -28,7 +28,9 @@ export class Shots {
   cut(p, q, r) { for (const o of this.list) if (!o.own && o.hp && segSphere(p, q, o.p, r + o.size + 0.5) >= 0) this.shotDown(o); }
   shotDown(o) { if (o.gone) return; o.gone = true; const { g } = this; g.goals.bump('intercept'); g.hud.toast(o.seek ? 'Hunter shot down' : 'Shot down'); g.abilities.charge = Math.min(1, g.abilities.charge + 0.02); }
   steer(o, dt) {
-    const { g } = this, P = g.player; d.copy(o.v).normalize(); const dist = o.p.distanceTo(P.pos), sp = o.v.length();
+    const { g } = this, P = g.player; if (o.bait) { // it has fallen for a flare
+      want.copy(o.bait.p).sub(o.p); const l = want.length(); if (l < 3.5 || o.bait.dead) { o.gone = true; return; } d.copy(o.v).normalize(); turnTo(d, want.multiplyScalar(1 / l), 4.5 * dt); o.v.copy(d).multiplyScalar(Math.max(38, o.v.length() * 0.995)); return; }
+    d.copy(o.v).normalize(); const dist = o.p.distanceTo(P.pos), sp = o.v.length();
     if (o.t > o.rise && o.lock && !P.dead) {
       want.copy(P.pos).addScaledVector(P.vel, Math.min(0.25, dist / 220)).sub(o.p).normalize(); if (dist < 58) o.close = true;
       if (!o.close && g.physics.cast(o.p, d, 34) < 34) want.set(d.x, 1.4, d.z).normalize(); // still approaching: climb over roofs. Once on the tail it only has eyes for you
@@ -91,7 +93,7 @@ export class Shots {
   /** n: the way the wall it struck is facing, so the blast is thrown back off it. */
   boom(o, n = null) {
     const { g } = this, M = MISSILES[o.missile], big = o.missile === 'heavy'; g.fx.explode(o.p, o.blast, o.color, n); if (big && n) g.fx.impact(o.p, d.copy(n), 3.4, o.color); g.world.blast(o.p, o.blast * 1.4, big ? 12 : 7); g.sound.play(M?.boom ?? (o.bit ? 'pop' : 'boom'), g.near(o.p, big ? 330 : 220) * (big ? 1 : 0.85), o.p); if (big) { const k = g.near(o.p, 130); g.player.shake = Math.max(g.player.shake, 0.25 + 0.6 * k); g.player.punch.kick(-12 * k); g.input.rumble(0.9 * k, 320); if (g.enemies.within(o.p, o.blast).length) g.slow(0.1); }
-    if (o.own) { for (const e of g.enemies.within(o.p, o.blast)) g.abilities.hit(e, o.dmg, o.p, 'missile'); }
+    if (o.own) { for (const e of g.enemies.within(o.p, o.blast)) { g.abilities.hit(e, o.dmg, o.p, o.kind ?? 'missile'); if (o.push && !e.dead) { g.enemies.shove(e, s.copy(e.center).sub(o.p).setY(0).normalize().lerp(want.copy(o.v).setY(0).normalize(), 0.6), o.push); if (!e.boss) g.enemies.stun(e, 0.5); } } }
     else { const k = 1 - Math.max(0, o.p.distanceTo(g.player.pos) - 1) / o.blast; if (k > 0 && g.player.damage(o.dmg * (0.4 + 0.6 * k), o.p, 9 * k)) g.player.afflict(); if (TRAITS[g.world.id].id === 'burn' && o.p.y - g.physics.height(o.p.x, o.p.z) < 3 && this.pools.length < 6) { this.pools.push({ p: o.p.clone(), r: 3.6, t: 4, k: 0.3 }); g.fx.scorch(o.p, 4, 0xff6a20); } }
   }
   render(alpha) {

@@ -7,6 +7,8 @@ import { Spring } from './motion.js';
 import { mood } from '../world/mood.js';
 import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 
+/** Stands in for the keyboard while the suit is being worked on. */
+const STILL = { axis: () => 0, down: () => false, hit: () => false };
 const UP = new THREE.Vector3(0, 1, 0), DOWN = { x: 0, y: -1, z: 0 }, FWD = new THREE.Vector3(0, 0, 1);
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mat = new THREE.Matrix4(), qt = new THREE.Quaternion(), qr = new THREE.Quaternion(), eu = new THREE.Euler();
 
@@ -18,7 +20,7 @@ export class Player {
     this.suit.onStep = (r) => { game.sound.play('step', 0.85 + r * 0.65); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
     this.camDist = 5; this.camPos = new THREE.Vector3(); this.shake = 0; this.fov = 62; this.lag = new THREE.Vector3(); this.roll = 0; this.side = 0.6;
-    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;
+    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.size = this.might = 1; this.hold = false; this.sk = 1; this.twirl = 0; this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;
     this.suit.motion.onServo = (k) => game.sound.play('servo', k); this.under = (x, z, y) => { const P = game.physics, h = P.height(x, z), d = P.cast({ x, y: y + 0.6, z }, DOWN, 1.3, G.WORLD); return d < 1.3 ? Math.max(h, y + 0.6 - d) : h > y - 0.7 ? h : y; };
   }
   stats() {
@@ -30,7 +32,7 @@ export class Player {
     this.st = this.stats(); this.hp = this.st.hp; this.energy = this.st.energy;
     this.pos.set(x, this.g.physics.height(x, z) + T.radius + T.halfHeight + 0.05, z); this.prev.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = -0.05; this.facing = Math.PI;
     this.char = this.g.physics.character(this.pos.x, this.pos.y, this.pos.z, T.radius, T.halfHeight, G.PLAYER, G.WORLD | G.PROP, { pushMass: 90 });
-    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false; this.launchT = 0; this.spin = 0; this.suit.motion.reset(); this.suit.land = 0;
+    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false; this.launchT = 0; this.spin = this.twirl = 0; this.suit.motion.reset(); this.suit.land = 0;
   }
   forward(out) { const cp = Math.cos(this.pitch); return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp); }
   /** Where the camera looks. Holding Z looks behind while the suit keeps flying forward. */
@@ -42,7 +44,7 @@ export class Player {
   get altitude() { return this.feet - this.g.physics.height(this.pos.x, this.pos.z); }
 
   step(dt) {
-    const i = this.g.input, v = this.vel; this.prev.copy(this.pos);
+    const v = this.vel; this.prev.copy(this.pos);
     const grav = T.gravity * this.g.world.def.gravity;
     this.hurtT += dt; this.invuln = Math.max(0, this.invuln - dt); this.landT = Math.max(0, this.landT - dt); this.launchT = Math.max(0, this.launchT - dt); this.strikeT = Math.max(0, this.strikeT - dt * 3.2);
     if (this.dead > 0) { v.x *= 0.94; v.z *= 0.94; v.y -= grav * dt; this.thrust = 0; this.mode = 'air'; this.travel(dt); this.dead -= dt; if (this.dead <= 0) this.g.respawn(); return; }
@@ -50,9 +52,9 @@ export class Player {
     if (this.hurtT > HULL.healDelay) this.hp = Math.min(this.st.hp, this.hp + this.st.hp * HULL.healRate * dt);
 
     // --- intent -------------------------------------------------------
-    const ix = i.axis('KeyA', 'KeyD'), iz = i.axis('KeyS', 'KeyW'), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    const i = this.hold ? STILL : this.g.input, big = this.size > 1, ix = i.axis('KeyA', 'KeyD'), iz = i.axis('KeyS', 'KeyW'), sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wish = a.set(ix * cy - iz * sy, 0, -ix * sy - iz * cy); if (wish.lengthSq() > 1) wish.normalize();
-    this.back = i.down('KeyZ'); this.chill = Math.max(0, this.chill - dt); const cold = this.chill > 0 ? 0.58 : 1;
+    this.back = i.down('KeyZ'); this.chill = Math.max(0, this.chill - dt); const cold = (this.chill > 0 ? 0.58 : 1) * (big ? 0.78 : 1);
     const shift = i.down('ShiftLeft') || i.down('ShiftRight'), up = i.down('Space'), down = i.down('KeyC');
     this.coyote = this.grounded ? T.coyote : this.coyote - dt;
     this.buffer = i.hit('Space') ? T.buffer : this.buffer - dt;
@@ -72,6 +74,7 @@ export class Player {
       if (d < this.dash.e.radius + 1.7 || this.dash.t <= 0) { this.g.abilities.land(this.dash.e, d); v.multiplyScalar(0.12); this.dash = null; }
       else v.copy(to.multiplyScalar(55 / d));
       thrust = 1;
+    } else if (this.g.abilities.arsenal.cut || this.hold) { const k = Math.exp(-7 * dt); v.x *= k; v.z *= k; if (this.mode === 'ground') v.y = -2; else if (this.mode === 'air') v.y = Math.max(v.y - grav * dt, -T.maxFall); else v.y *= k; thrust = this.mode === 'hover' ? 0.5 : 0;
     } else if (this.g.abilities.melee.active) { this.g.abilities.melee.drive(this, dt); thrust = this.mode === 'ground' ? 0 : 0.5;
     } else if (this.evade) {
       this.evade.t -= dt; v.copy(this.evade.d).multiplyScalar(this.evade.sp); if (this.mode === 'ground') v.y = -2; thrust = 1;
@@ -79,7 +82,7 @@ export class Player {
     } else if (this.slam) { v.set(v.x * 0.9, -T.maxFall, v.z * 0.9); thrust = 0.2; }
     else if (this.mode === 'ground') {
       const moving = wish.lengthSq() > 0, busy = this.aimHold[0] > 0 || this.aimHold[1] > 0 || this.g.enemies.list.length > 0; this.pace = moving ? Math.min(2, (this.pace ?? 0) + dt) : 0; // sets off at a walk, then breaks into a jog
-      const sp = (shift ? T.sprint : busy ? T.run : lerp(T.walk, T.run, smooth((this.pace - 1.1) / 0.8))) * cold, k = ease(moving ? T.groundAccel : T.groundFriction, dt);
+      const sp = (shift ? T.sprint : busy ? T.run : lerp(T.walk, T.run, smooth((this.pace - 1.1) / 0.8))) * cold, k = ease((moving ? T.groundAccel : T.groundFriction) * (big ? 0.5 : 1), dt);
       v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; v.y = -2;
     } else if (this.mode === 'air') {
       if (this.cut && !up && v.y > 0) { v.y *= T.jumpCut; this.cut = false; }
@@ -107,8 +110,8 @@ export class Player {
 
     // --- facing -------------------------------------------------------
     const aiming = this.aimHold[0] > 0 || this.aimHold[1] > 0 || this.beam, hs = Math.hypot(v.x, v.z);
-    const M = this.g.abilities.melee, foe = M.active && M.e && !M.e.dead ? M.e : null; const want = foe ? Math.atan2(foe.center.x - this.pos.x, foe.center.z - this.pos.z) : M.active ? this.facing : aiming || this.mode === 'hover' || this.mode === 'boost' ? this.yaw + Math.PI : hs > 0.6 ? Math.atan2(v.x, v.z) : this.facing;
-    const dy = angDiff(this.facing, want); this.facing += dy * ease(foe ? 30 : aiming ? 24 : 13, dt);
+    const M = this.g.abilities.melee, foe = M.active && M.e && !M.e.dead ? M.e : null; const turn = this.g.abilities.arsenal.turn, want = turn || this.g.abilities.arsenal.cut ? this.facing : foe ? Math.atan2(foe.center.x - this.pos.x, foe.center.z - this.pos.z) : M.active ? this.facing : aiming || this.mode === 'hover' || this.mode === 'boost' ? this.yaw + Math.PI : hs > 0.6 ? Math.atan2(v.x, v.z) : this.facing;
+    const dy = angDiff(this.facing, want); this.facing += dy * ease((foe ? 30 : aiming ? 24 : 13) * (big ? 0.6 : 1), dt) + turn * dt;
     this.aimHold[0] = Math.max(0, this.aimHold[0] - dt); this.aimHold[1] = Math.max(0, this.aimHold[1] - dt);
   }
 
@@ -116,9 +119,9 @@ export class Player {
   tryDodge(dt, wish, ix, iz, sy, cy) {
     const i = this.g.input; this.evadeT = Math.max(0, this.evadeT - dt); let go = i.hit('KeyX');
     for (const k of ['KeyA', 'KeyD', 'KeyS']) { this.tapT[k] = Math.max(0, (this.tapT[k] ?? 0) - dt); if (i.hit(k)) { if (this.tapT[k] > 0) go = true; this.tapT[k] = 0.24; } }
-    if (!go || this.evadeT > 0 || this.dash || this.slam || !this.g.abilities.spend(10 * (this.perk.dodge ?? 1) * (this.g.skills.on('slip') ? 0.5 : 1))) return;
+    if (!go || this.hold || this.g.abilities.arsenal.cut || this.evadeT > 0 || this.dash || this.slam || !this.g.abilities.spend(10 * (this.perk.dodge ?? 1) * (this.g.skills.on('slip') ? 0.5 : 1))) return;
     const d = new THREE.Vector3(); if (wish.lengthSq() > 0.01) d.copy(wish).normalize(); else d.set(sy, 0, cy); if (this.mode === 'boost') { this.forward(c); d.set(cy * ix, 0, -sy * ix).multiplyScalar(0.8).add(c).normalize(); }
-    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length(), 70) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = this.g.skills.on('slip') ? 0.36 : 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (this.g.shots.breakLock(15)) this.saved();
+    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length(), 70) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = this.g.skills.on('slip') ? 0.36 : 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (i.pad && this.g.shots.hunters.length) this.g.abilities.arsenal.flare(true); if (this.g.shots.breakLock(15)) this.saved();
     this.g.fx.ring(this.pos, 2.4, this.suit.glowHex, d, 0.3); this.g.fx.sparks(this.pos, 16, this.suit.glowHex, 6); if (this.altitude < 2) this.g.fx.dust(this.pos, 10);
   }
   /** Skimming a wall at speed: louder air, a little Overdrive, and a count of how many in a row. */
@@ -157,7 +160,7 @@ export class Player {
     else if (!res.grounded || this.mode !== 'ground') this.grounded = false;
   }
   onLand(speed) {
-    this.dip.kick(-clamp(speed * 0.09, 0, 4.2));
+    this.dip.kick(-clamp(speed * 0.09, 0, 4.2)); if (this.size > 1 && speed > 7 && !this.slam) { b.copy(this.pos).setY(this.feet + 0.3); this.g.fx.crack(b, 3 + speed * 0.06); this.g.fx.wave(b, 5); this.g.world.blast(b, 6, 6); this.g.sound.play('slam', 0.7, b); this.shake = Math.max(this.shake, 0.5); this.landT = 0.45; this.landHard = clamp(speed / 30, 0.3, 1); }
     this.visit = (this.visit ?? 0) + 1; if (this.slam) { this.slam = false; this.g.abilities.slamHit(); this.landT = 0.45; this.landHard = 1; return; }
     if (speed > 4 && speed <= 12) this.g.sound.play('land', clamp(speed / 12, 0.4, 1)); if (speed > 12) { this.landT = 0.45; this.landHard = clamp((speed - 8) / 28, 0.25, 1); this.g.fx.dust(this.pos, 8 + speed * 0.5); this.g.sound.play(speed > 30 ? 'slam' : 'punch', clamp(speed / 60, 0.2, 0.7)); if (speed > 30) { this.shake = Math.max(this.shake, 0.35); this.g.world.blast(this.pos, 7, 4); } }
   }
@@ -172,8 +175,8 @@ export class Player {
     if (this.g.abilities.shield > 0) { this.g.fx.px.hitT = 1; this.g.sound.play('block'); return false; }
     this.g.abilities.breakCombo();
     if (this.g.modes.rule('glass')) n *= 2; if (this.g.modes.rule('quick')) n *= 1.5; if (this.g.abilities.overdrive > 0) n *= 0.5; if (this.g.abilities.melee.active) { n *= this.g.abilities.melee.b.act === 'finish' ? 0 : this.g.skills.on('bulwark') ? 0.25 : 0.6; knock = 0; }
-    this.hp -= n; this.hurtT = 0; this.shake = Math.max(this.shake, clamp(n / 700, 0.12, 0.8)); this.g.sound.play('hurt'); this.g.hud.hurt(from, n); { const dx = from.x - this.pos.x, dz = from.z - this.pos.z, l = Math.hypot(dx, dz) || 1, s = Math.sin(this.facing), c = Math.cos(this.facing); this.suit.scar(b.set(dx, clamp(from.y - this.pos.y, -l, l) * 0.6, dz), clamp(n / 900, 0.25, 0.8)); this.suit.motion.hit((dx * s + dz * c) / l, (dx * c - dz * s) / l, clamp(n / 420, 0.25, 1.3)); }
-    this.g.input.rumble(clamp(n / 500, 0.2, 1), 160); if (this.hp > 0 && this.hp < this.st.hp * 0.3) this.g.voice.say(this.hp < this.st.hp * 0.12 ? 'crit' : 'low', true);
+    const C = this.g.abilities.arsenal.colossus; if (C.full) { C.soak(n); knock *= 0.15; } else this.hp -= n; this.hurtT = 0; this.shake = Math.max(this.shake, clamp(n / 700, 0.12, 0.8)); this.g.sound.play('hurt'); this.g.hud.hurt(from, n); { const dx = from.x - this.pos.x, dz = from.z - this.pos.z, l = Math.hypot(dx, dz) || 1, s = Math.sin(this.facing), c = Math.cos(this.facing); this.suit.scar(b.set(dx, clamp(from.y - this.pos.y, -l, l) * 0.6, dz), clamp(n / 900, 0.25, 0.8)); this.suit.motion.hit((dx * s + dz * c) / l, (dx * c - dz * s) / l, clamp(n / 420, 0.25, 1.3)); }
+    this.g.input.rumble(clamp(n / 500, 0.2, 1), 160); if (C.full) return true; if (this.hp > 0 && this.hp < this.st.hp * 0.3) this.g.voice.say(this.hp < this.st.hp * 0.12 ? 'crit' : 'low', true);
     if (knock) { b.copy(this.pos).sub(from).setY(0).normalize(); this.vel.addScaledVector(b, knock); this.vel.y += knock * 0.45; if (this.mode === 'ground') { this.mode = 'air'; this.grounded = false; this.cut = false; } }
     if (this.hp <= 0) { this.hp = 0; this.dead = 2.6; this.beam = false; this.slam = false; this.evade = null; this.g.onDeath(); }
     return true;
@@ -196,12 +199,12 @@ export class Player {
       qt.setFromEuler(eu.set(clamp(clamp(f, -1, 1) * 0.27 + A.f * 0.009, -0.75, 0.6) * h, yaw, -clamp(clamp(l, -1, 1) * 0.24 + A.l * 0.008, -0.6, 0.6) * h, 'YXZ'));
     }
     if (this.dead > 0) qt.multiply(qr.setFromAxisAngle(a.set(1, 0, 0), 1.3));
-    this.orient.slerp(qt, ease(this.mode === 'boost' ? 9 : 16, dt)); root.quaternion.copy(this.orient);
+    this.orient.slerp(qt, this.g.abilities?.arsenal.turn ? 1 : ease(this.mode === 'boost' ? 9 : 16, dt)); root.quaternion.copy(this.orient); if (this.twirl) { root.quaternion.multiply(qr.setFromAxisAngle(UP, this.twirl)); this.twirl *= 1 - ease(8, dt); if (Math.abs(this.twirl) < 0.03) this.twirl = 0; }
     if (this.spin) { root.quaternion.multiply(qr.setFromAxisAngle(this.mode === 'boost' ? UP : FWD, this.mode === 'boost' ? -this.spin : this.spin)); this.spin *= 1 - ease(8.5, dt); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
-    root.position.copy(p); // hips are 0.95 m above the sole, the same as the capsule centre
+    this.sk += (this.size - this.sk) * ease(4, dt); root.position.copy(p); root.position.y += 0.95 * (this.size - 1); // hips are 0.95 m above the sole, the same as the capsule centre
     this.vis += ((this.aimHold[1] > 0 ? 1 : 0) - this.vis) * ease(20, dt); this.visL = (this.visL ?? 0) + ((this.aimHold[0] > 0 ? 1 : 0) - (this.visL ?? 0)) * ease(20, dt);
     const hs = Math.hypot(v.x, v.z);
-    this.suit.update(dt, { mode: this.mode, speed: this.g.abilities?.melee.active ? 0 : hs, brawl: !!this.g.abilities?.melee.active, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), v, yaw, ...this.gaze(yaw), launchT: this.launchT, evade: !!this.evade, alt: this.mode === 'air' ? this.altitude : 9, hurt: 1 - this.hp / this.st.hp, power: this.g.abilities?.overdrive > 0 ? 1 : 0, sole: p.y - 0.95, ground: this.under, thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
+    this.suit.update(dt, { mode: this.mode, speed: this.g.abilities?.melee.active ? 0 : hs / this.size, brawl: !!this.g.abilities?.melee.active, moveAngle: angDiff(yaw, Math.atan2(v.x, v.z)), v, yaw, ...this.gaze(yaw), launchT: this.launchT, evade: !!this.evade, alt: this.mode === 'air' ? this.altitude : 9, hurt: 1 - this.hp / this.st.hp, power: this.g.abilities?.overdrive > 0 ? 1 : 0, sole: p.y - 0.95, ground: this.under, thrust: this.thrust, aim: this.aimDir, aimL: this.visL, aimR: this.vis, landT: this.landT, landHard: this.landHard, strikeT: this.strikeT, vy: v.y, beam: this.beam, bank: this.bank });
     this.racks.step(dt); root.updateMatrixWorld(true); { const fly = this.mode === 'hover' || this.mode === 'boost', al = this.altitude; mood.hero.value.set(p.x, p.y - 0.96, p.z, fly && al < 11 ? clamp(1 - al / 11) * (0.35 + 0.65 * this.thrust) * 1.5 : 0); }
     this.camera(dt, cam, p, spd);
   }
@@ -232,11 +235,11 @@ export class Player {
   camera(dt, cam, p, spd) {
     const inside = this.fp && !this.g.showcase && !(this.dead > 0) && this.g.state !== 'photo'; this.suit.setInside(inside); if (inside) return this.eyes(dt, cam, p, spd); if (this.g.state === 'photo') return this.g.photo_.camera(cam);
     const boost = this.mode === 'boost', fly = boost || this.mode === 'hover', turn = this.back && !this.g.showcase ? -1 : 1, f = this.forward(a).multiplyScalar(turn), right = b.set(Math.cos(this.yaw) * turn, 0, -Math.sin(this.yaw) * turn);
-    const show = this.g.showcase, zoom = this.zk = (this.zk ?? 0) + ((this.zoom ?? 0) - (this.zk ?? 0)) * ease(this.zoom ? 7 : 3.5, dt), load = this.g.abilities?.melee.load ? 1.5 : 0, dist = (show ? 3.5 : boost ? 6 : fly ? 6.4 : 5) * (1 - 0.42 * zoom) + load;
+    const show = this.g.showcase, zoom = this.zk = (this.zk ?? 0) + ((this.zoom ?? 0) - (this.zk ?? 0)) * ease(this.zoom ? 7 : 3.5, dt), load = this.g.abilities?.melee.load ? 1.5 : 0, dist = (show ? 3.5 : boost ? 6 : fly ? 6.4 : 5) * (1 - 0.42 * zoom) * (1 + (this.sk - 1) * 0.8) + load;
     this.lag.lerp(c.copy(this.vel).multiplyScalar(-0.014), ease(6, dt)); this.side += ((show ? -1.45 : boost ? 0.95 : fly ? 1.7 : 1.05) - this.side) * ease(4, dt);
-    const piv = this.piv ??= new THREE.Vector3(); piv.copy(p); piv.y += show ? 0.35 : 0.78 + (boost ? 0.5 : fly ? 0.28 : 0);
+    const piv = this.piv ??= new THREE.Vector3(); piv.copy(p); piv.y += show ? 0.35 : 0.78 + (boost ? 0.5 : fly ? 0.28 : 0) + (this.sk - 1) * 1.7;
     // sweep a small ball to the shoulder, then back, so the camera never enters a wall
-    if (this.side < 0) right.negate(); piv.addScaledVector(right, Math.max(0, this.g.physics.castBall(piv, right, Math.abs(this.side)) - 0.04));
+    if (this.side < 0) right.negate(); piv.addScaledVector(right, Math.max(0, this.g.physics.castBall(piv, right, Math.abs(this.side) * (1 + (this.sk - 1) * 0.7)) - 0.04));
     const back = c.copy(f).multiplyScalar(-1), hit = this.g.physics.castBall(piv, back, dist);
     this.camDist = hit < this.camDist && !(zoom > 0.02 && hit >= dist - 0.01) ? hit : this.camDist + (hit - this.camDist) * ease(5, dt);
     cam.position.copy(piv).addScaledVector(back, this.camDist);

@@ -1,11 +1,11 @@
 /** Every action has a home key; the player can move any of them. The rest of the game only knows the home keys. */
 export const ACTIONS = [
   ['Move', [['KeyW', 'Forward'], ['KeyS', 'Back'], ['KeyA', 'Left'], ['KeyD', 'Right'], ['Space', 'Jump, hover, climb'], ['KeyC', 'Descend'], ['ShiftLeft', 'Sprint and boost'], ['KeyF', 'Flight on or off'], ['KeyX', 'Dodge'], ['KeyZ', 'Look behind']]],
-  ['Fight', [['M0', 'Pulse shots'], ['M2', 'Nova beam'], ['KeyQ', 'Missiles'], ['KeyY', 'Next missile type'], ['KeyE', 'Slam'], ['KeyV', 'Strike and punch combo'], ['KeyG', 'Grab and throw'], ['KeyT', 'Aegis shield'], ['KeyR', 'Overdrive'], ['KeyN', 'Call Vesper']]],
-  ['Powers', [['Digit1', 'Power 1'], ['Digit2', 'Power 2'], ['Digit3', 'Power 3'], ['Digit4', 'Power 4'], ['Digit5', 'Power 5']]],
+  ['Fight', [['M0', 'Pulse shots'], ['M2', 'Nova beam'], ['KeyQ', 'Missiles'], ['KeyY', 'Next missile type'], ['KeyE', 'Slam'], ['KeyV', 'Strike and punch combo'], ['KeyG', 'Grab and throw'], ['KeyT', 'Aegis shield'], ['KeyR', 'Overdrive'], ['KeyN', 'Call Vesper'], ['M1', 'Hold for a charged blast'], ['Backquote', 'Flares against hunters'], ['Tab', 'Scan for monsters and weak points']]],
+  ['Powers', [['Digit1', 'Power 1'], ['Digit2', 'Power 2'], ['Digit3', 'Power 3'], ['Digit4', 'Power 4'], ['Digit5', 'Power 5'], ['Digit6', 'Power 6, energy blade'], ['Digit7', 'Power 7, wrist lasers'], ['Digit8', 'Power 8, Colossus'], ['Digit9', 'Power 9, Legion']]],
   ['View and menus', [['KeyH', 'Helmet view'], ['KeyJ', 'Faceplate up or down'], ['KeyO', 'Photo mode'], ['KeyB', 'Workshop'], ['KeyM', 'Multiverse']]],
 ];
-const NAMES = { M0: 'Left click', M1: 'Middle click', M2: 'Right click', M3: 'Mouse 4', M4: 'Mouse 5', Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', CapsLock: 'Caps', Tab: 'Tab' };
+const NAMES = { M0: 'Left click', M1: 'Middle click', M2: 'Right click', M3: 'Mouse 4', M4: 'Mouse 5', Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', AltLeft: 'Alt', AltRight: 'Right Alt', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Backquote: '~', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', CapsLock: 'Caps', Tab: 'Tab' };
 export const codeName = (c) => (c ? NAMES[c] ?? c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ') : 'Not set');
 const FIXED = new Set(['Escape', 'Enter', 'KeyP', 'F5', 'F11', 'F12', 'MetaLeft', 'MetaRight']);
 
@@ -24,7 +24,7 @@ export class Input {
       e.preventDefault(); if (c) press(c);
     });
     addEventListener('keyup', (e) => { const c = this.home(e.code); if (c) free(c); });
-    addEventListener('mousedown', (e) => { if (this.catch) { e.preventDefault(); this.catch('M' + e.button); return; } const c = this.home('M' + e.button); if (this.active && c) { if (e.button > 2) e.preventDefault(); if (!this.onKey?.(c)) press(c); } });
+    addEventListener('mousedown', (e) => { if (this.catch) { e.preventDefault(); this.catch('M' + e.button); return; } const c = this.home('M' + e.button); if (this.active && c) { if (e.button > 2 || e.button === 1) e.preventDefault(); if (!this.onKey?.(c)) press(c); } });
     addEventListener('mouseup', (e) => { const c = this.home('M' + e.button); if (c) free(c); if (e.button > 2 && this.active) e.preventDefault(); });
     addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     addEventListener('contextmenu', (e) => e.preventDefault());
@@ -57,8 +57,10 @@ export class Input {
     if (game.state !== 'play') { const d = down(12) ? [0, -1] : down(13) ? [0, 1] : down(14) ? [-1, 0] : down(15) ? [1, 0] : null; if (d || down(0) || down(1) || down(9)) game.menu.pad(d ?? [0, 0], down(0), down(1) || down(9)); else if (down(4) || down(5)) game.menu.turn(down(5) ? 1 : -1); return; }
     const x = dz(lx), y = dz(ly), key = (c, on) => { if (on && !this.vk.has(c)) { this.vk.add(c); this.keys.add(c); this.pressed.add(c); } else if (!on && this.vk.delete(c)) this.keys.delete(c); }; this.vk ??= new Set();
     key('KeyW', y < -0.3); key('KeyS', y > 0.3); key('KeyA', x < -0.3); key('KeyD', x > 0.3); key('ShiftLeft', Math.hypot(x, y) > 0.93); key('Space', B[0]); if (down(1)) this.pressed.add('KeyX'); this.hb = B[1] ? (this.hb ?? 0) + dt : 0; key('KeyC', this.hb > 0.25);
-    [['KeyV', 2], ['KeyF', 3], ['KeyQ', 4], ['KeyE', 5], ['M2', 6], ['M0', 7], ['KeyT', 10], ['KeyR', 11], ['Digit1', 12], ['Digit2', 15], ['Digit3', 13], ['Digit4', 14]].forEach(([c, i]) => key(c, B[i]));
-    if (down(9)) this.onKey('Escape'); else if (down(8)) this.onKey('KeyM'); const slow = game.player?.target ? 1 - (this.opt.assist ?? 0) : 1; this.dx += c(rx) * 1500 * dt * slow; this.dy += c(ry) * 1050 * dt * slow; // the stick slows down a little over a target
+    [['KeyV', 2], ['KeyF', 3], ['KeyE', 5], ['M2', 6], ['M0', 7], ['KeyT', 10], ['KeyR', 11]].forEach(([c, i]) => key(c, B[i]));
+    // buttons with two jobs: a tap does one thing, holding does the other
+    const H = (this.held ??= {}), two = (i, tap, hold, keep) => { if (B[i]) { H[i] = (H[i] ?? 0) + dt; if (H[i] > 0.26 && !H['d' + i]) { H['d' + i] = true; if (!keep) hold(); } } else { if (H[i] && !H['d' + i]) tap(); H[i] = 0; H['d' + i] = false; } if (keep) key(keep, !!B[i] && !!H['d' + i]); }, hit = (c) => () => this.pressed.add(c), back = B[8];
+    if (back && down(12)) { this.pressed.add('Digit5'); H.d8 = true; } else if (!back) [[12, 1], [15, 2], [13, 3], [14, 4]].forEach(([i, n]) => two(i, hit('Digit' + n), hit('Digit' + (n + 5)))); two(4, hit('KeyQ'), null, 'M1'); two(8, () => this.onKey('KeyM'), hit('Tab')); if (down(9)) this.onKey('Escape'); const slow = game.player?.target ? 1 - (this.opt.assist ?? 0) : 1; this.dx += c(rx) * 1500 * dt * slow; this.dy += c(ry) * 1050 * dt * slow; // the stick slows down a little over a target
   }
   /** Shake the controller, if it can. */
   rumble(strong, ms) { if (!this.pad || this.opt.shake === 0) return; try { this.padRef?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, strong * 0.7) }); } catch { /* not supported */ } }

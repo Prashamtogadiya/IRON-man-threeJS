@@ -4,8 +4,8 @@
 import bpy, os, re, json, time, hashlib
 import numpy as np
 from kit import A, PLATES, unit, Mesh
-from make import SPOT, INBODY, LIMB, toB, both, mesh_object, clean
-HERE = os.path.dirname(os.path.abspath(__file__)); SIZE = 2048
+from make import SPOT, INBODY, LIMB, MODEL, toB, both, mesh_object, clean
+HERE = os.path.dirname(os.path.abspath(__file__)); SIZE = 2048 if MODEL == 'suit' else 1536; WIDE = 1. if MODEL == 'suit' else 1.8 # the big one has bigger edges and gaps
 DENSE = {'face': 1.9, 'head': 1.35, 'hand': 1.3, 'fing': 1.2, 'tip': 1.1, 'chest': 1.1, 'fore': 1.1} # sharper where the camera looks
 IN = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0)} # joints drawn in body space
 spot = lambda p: A(*SPOT[p.joint]) if p.joint not in INBODY else A(0, 0, 0)
@@ -13,7 +13,7 @@ spot = lambda p: A(*SPOT[p.joint]) if p.joint not in INBODY else A(0, 0, 0)
 def keys():
     """A part is rebuilt only when the kit, the body forms or the lines of its own joint changed."""
     rd = lambda f: open(os.path.join(HERE, f), encoding='utf-8').read(); B = []
-    for l in rd('suit.py').split('\n'):
+    for l in rd(MODEL + '.py').split('\n'):
         if l[:1] in (' ', '\t') and B: B[-1] += '\n' + l
         else: B.append(l)
     made = [b for b in B if re.match(r'(plate|solid|sleeve|for )', b)]; base = rd('kit.py') + rd('form.py') + hashlib.md5(open(os.path.join(HERE, 'body.npz'), 'rb').read()).hexdigest() + rd('../sculpt.py') + '\n'.join(b for b in B if b not in made); seen = {}; out = []
@@ -48,7 +48,7 @@ def sheet(cache, out):
         o = spot(p) * A(1, 0, 0); own = [(V, N, T)]
         if p.pair or p.half: own.append(((V - o) * X + o, N * X, T[:, ::-1]))
         around += own[1:] + ([(v * X, n * X, q[:, ::-1]) for v, n, q in own] if p.joint in LIMB else [])
-    body, rest = mesh_object('body', *stack(here)), mesh_object('rest', *stack(around)); S.world = bpy.data.worlds.new('w'); S.world.light_settings.distance = .06; S.cycles.samples = 24; m = bpy.data.materials.new('m'); body.data.materials.append(m)
+    body, rest = mesh_object('body', *stack(here)), mesh_object('rest', *stack(around)); S.world = bpy.data.worlds.new('w'); S.world.light_settings.distance = .06 * WIDE; S.cycles.samples = 24; m = bpy.data.materials.new('m'); body.data.materials.append(m)
     c = body.data.color_attributes.new(name='ao', type='FLOAT_COLOR', domain='POINT'); body.data.color_attributes.active_color = c; pick(body); bpy.ops.object.bake(type='AO', target='VERTEX_COLORS'); ao = np.empty(len(body.data.vertices) * 4, np.float32); c.data.foreach_get('color', ao); ao = ao.reshape(-1, 4)[:, 0]; say('contact shadow', ao.mean().round(3)); bpy.data.objects.remove(body); bpy.data.objects.remove(rest)
     # one flat sheet for everything
     U = []
@@ -57,11 +57,11 @@ def sheet(cache, out):
     apart = [A(i % 14, i // 14, 0.) for i in range(len(PLATES))]; low = mesh_object('low', *stack([(M.V + o, M.N, M.T) for M, o in zip(light, apart)]), uv=np.concatenate(U)); pick(low); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='FRACTION', margin=.0022, shape_method='CONCAVE'); bpy.ops.object.mode_set(mode='OBJECT')
     lu = np.empty(len(low.data.loops) * 2, np.float32); low.data.uv_layers[0].data.foreach_get('uv', lu); lu = lu.reshape(-1, 2); T = stack([(M.V, M.N, M.T) for M in light])[2]; uv = np.zeros((sum(len(M.V) for M in light), 2), np.float32); uv[T.ravel()] = lu; d1, d2 = uv[T[:, 1]] - uv[T[:, 0]], uv[T[:, 2]] - uv[T[:, 0]]; say('sheet used', (np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum() / 2).round(3), 'range', uv.min().round(3), uv.max().round(3))
     # read the fine surface, every part on its own so that neighbours cannot get in the way
-    V, N, T = stack([(v + o, n, q) for (v, n, q), o in zip(fine, apart)]); s, g = zip(*(bend(*f) for f in fine)); s, g = np.concatenate(s), np.concatenate(g); col = np.stack([ao, np.clip(s / 700, 0, 1) * np.where(s > 420, .4, 1.), np.clip(-g / 1500, 0, 1), np.ones(len(V))], -1).astype(np.float32); hi = mesh_object('hi', V, N, T); hi.data.color_attributes.new(name='col', type='FLOAT_COLOR', domain='POINT').data.foreach_set('color', col.ravel())
+    V, N, T = stack([(v + o, n, q) for (v, n, q), o in zip(fine, apart)]); s, g = zip(*(bend(*f) for f in fine)); s, g = np.concatenate(s), np.concatenate(g); col = np.stack([ao, np.clip(s * WIDE / 700, 0, 1) * np.where(s * WIDE > 420, .4, 1.), np.clip(-g * WIDE / 1500, 0, 1), np.ones(len(V))], -1).astype(np.float32); hi = mesh_object('hi', V, N, T); hi.data.color_attributes.new(name='col', type='FLOAT_COLOR', domain='POINT').data.foreach_set('color', col.ravel())
     glow = bpy.data.materials.new('glow'); glow.use_nodes = True; nt = glow.node_tree; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'col'; em = nt.nodes.new('ShaderNodeEmission'); nt.links.new(at.outputs['Color'], em.inputs[0]); nt.links.new(em.outputs[0], next(x for x in nt.nodes if x.type == 'OUTPUT_MATERIAL').inputs[0]); hi.data.materials.append(glow)
     lm = bpy.data.materials.new('lm'); lm.use_nodes = True; tex = lm.node_tree.nodes.new('ShaderNodeTexImage'); lm.node_tree.nodes.active = tex; low.data.materials.append(lm); S.cycles.samples = 8; got = {}
     for name, kind, other in (('smooth', 'NORMAL', False), ('fine', 'NORMAL', True), ('mask', 'EMIT', True)):
-        tex.image = image(name); pick(*([hi] if other else []), low); bpy.ops.object.bake(type=kind, normal_space='OBJECT', use_selected_to_active=other, cage_extrusion=.004 if other else 0, max_ray_distance=.0095 if other else 0, margin=6, margin_type='EXTEND', use_clear=True); got[name] = pixels(tex.image); say('read', name)
+        tex.image = image(name); pick(*([hi] if other else []), low); bpy.ops.object.bake(type=kind, normal_space='OBJECT', use_selected_to_active=other, cage_extrusion=.004 * WIDE if other else 0, max_ray_distance=.0095 * WIDE if other else 0, margin=6, margin_type='EXTEND', use_clear=True); got[name] = pixels(tex.image); say('read', name)
     f = lambda a: (lambda n: np.stack([n[..., 0], n[..., 2], -n[..., 1]], -1))(a[..., :3] * 2 - 1); a, b = unit(f(got['smooth'])), f(got['fine']); hit = (np.linalg.norm(b, axis=-1) > .5) & (got['fine'][..., 3] > .5) & (got['smooth'][..., 3] > .5); d = np.where(hit[..., None], unit(b) - a, 0); d = np.where((np.abs(d).max(-1) > 1.2)[..., None], 0, d); m = got['mask'][..., :3]; m = np.where((got['mask'][..., 3] > .5)[..., None], m, A(1, 0, 0)); say('texels', hit.mean().round(3), 'change', np.abs(d[hit]).mean().round(4)); np.savez(f'{out}/sheet.npz', d=d.astype(np.float32), m=m.astype(np.float32))
     # the game's file: whole numbers, one block per joint; a tint above 127 marks a mirrored half
     J, buf, k = {}, b'', 0

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, rand, smooth } from '../core/util.js';
-const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
+const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3();
 /** One entry per blow. clip or act: how the body moves. hit and end: seconds. push: knock back. part: what lands the blow. */
 const COMBO = [
   { clip: 'jab', speed: 1.35, hit: 0.15, end: 0.34, dmg: 46, push: 3, part: 'palmL' },
@@ -9,6 +9,13 @@ const COMBO = [
   { act: 'kick', hit: 0.23, end: 0.56, dmg: 96, push: 17, part: 'footR', heavy: true },
   { act: 'palms', hit: 0.26, end: 0.72, dmg: 165, push: 26, part: 'palmR', heavy: true, blast: 5.5 },
 ];
+/** The same with the blade out: longer reach, everything in front is cut. */
+const SLASH = [
+  { act: 'slash1', hit: 0.13, end: 0.36, dmg: 92, push: 4, part: 'palmR', cut: true },
+  { act: 'slash2', hit: 0.13, end: 0.38, dmg: 100, push: 5, part: 'palmR', cut: true },
+  { act: 'slash3', hit: 0.2, end: 0.48, dmg: 140, push: 8, part: 'palmR', cut: true, heavy: true },
+  { act: 'whirl', hit: 0.2, end: 0.62, dmg: 175, push: 18, part: 'palmR', cut: true, heavy: true, round: true },
+];
 const FINISH = { act: 'finish', end: 1.55, first: 0.3, hit: 0.98 }, REACH = 4.3, SMALL = /^(skitter|stinger)$/;
 
 /** Fists, feet, finishing moves, and picking things up to throw them. */
@@ -16,9 +23,12 @@ export class Melee {
   constructor(game) { this.g = game; this.reset(); }
   reset() { if (this.load) this.drop(); this.b = null; this.e = null; this.t = 0; this.n = 0; this.open = 0; this.queued = false; this.load = null; this.done = this.first = false; }
   get active() { return !!this.b; }
-  get power() { const p = this.g.player; return this.g.abilities.mult('pulse') * (p.perk?.melee ?? 1) * (this.g.skills?.on('fists') ? 1.25 : 1); }
+  /** Fists, or the blade when it is out. */
+  get moves() { return this.g.abilities.arsenal.bladeT > 0 ? SLASH : COMBO; }
+  get size() { return this.g.player.size ?? 1; }
+  get power() { const p = this.g.player; return this.g.abilities.mult('pulse') * (p.size > 1 ? 2.3 : 1) * (p.perk?.melee ?? 1) * (this.g.skills?.on('fists') ? 1.25 : 1); }
   /** Free space between the pilot and a monster's body. */
-  gap(e) { const P = this.g.player.pos; if (e.ws) return Math.min(...e.ws.map((q) => q.p.distanceTo(P) - q.r)); const dy = clamp(P.y, e.pos.y - (e.fly ? 1.2 : 0), e.pos.y + e.height) - P.y; return Math.hypot(e.pos.x - P.x, dy, e.pos.z - P.z) - e.radius; }
+  gap(e) { const P = this.g.player.pos; if (e.ws) return Math.min(...e.ws.map((q) => q.p.distanceTo(P) - q.r)) - (this.size - 1); const dy = clamp(P.y, e.pos.y - (e.fly ? 1.2 : 0), e.pos.y + e.height) - P.y; return Math.hypot(e.pos.x - P.x, dy, e.pos.z - P.z) - e.radius - (this.size - 1); }
   /** The monster a blow would go to: the one under the crosshair, or the closest one roughly ahead. */
   target(reach = REACH) {
     const p = this.g.player, f = p.view(v); let best = null, k = 1e9; for (const e of this.g.enemies.list) { if (e.dead || e.grow < 1 || e.held || e.flung) continue; const d = this.gap(e); if (d > reach) continue; w.copy(e.center).sub(p.pos).normalize(); const s = d - w.dot(f) * 1.6 - (e === this.e ? 1.2 : 0) - (e === p.target ? 1.5 : 0); if (s < k) { k = s; best = e; } } return best;
@@ -27,28 +37,35 @@ export class Melee {
   /** The strike key close to something, or in the empty air. Returns false when there is nothing here to hit, so the long lunge can take over. */
   tap(far) {
     if (this.load) { this.throw_(); return true; } if (this.b) { this.queued = true; return true; }
-    const e = this.target(); if (!e && far) return false; this.e = e; if (this.weak(e) || (e?.boss && e.broken > 0)) return this.start(FINISH, e); this.start(COMBO[this.open > 0 ? this.n : 0], e); return true;
+    const e = this.target(); if (!e && far) return false; this.e = e; if (this.weak(e) || (e?.boss && e.broken > 0)) return this.start(FINISH, e); this.start(this.moves[this.open > 0 ? this.n % this.moves.length : 0], e); return true;
   }
   start(b, e) {
-    const p = this.g.player, S = p.suit; this.b = b; this.t = 0; this.done = this.first = this.queued = false; this.e = e; p.aimHold[0] = p.aimHold[1] = 0; p.evade = null; if (b !== FINISH) this.n = COMBO.indexOf(b);
+    const p = this.g.player, S = p.suit; this.b = b; this.t = 0; this.done = this.first = this.queued = false; this.e = e; p.aimHold[0] = p.aimHold[1] = 0; p.evade = null; if (b !== FINISH) this.n = this.moves.indexOf(b); if (b.round) p.twirl = -Math.PI * 2;
     if (b.clip) { S.act = null; S.play(b.clip, { speed: b.speed, from: b.from ?? 0, to: b.to ?? 0.86, fade: 0.05 }); } else { S.clip = null; S.act = { name: b.act, t: 0, d: b.end }; }
-    if (e && p.mode !== 'ground' && p.mode !== 'hover') { p.mode = 'hover'; p.slam = false; } if (b === FINISH) { p.zoom = 1; this.g.enemies.stun(e, 3); e.stun = Math.max(e.stun, 1.8); this.g.goals.bump('finish'); this.g.hud.toast('Finishing move', true); } this.g.sound.play('swing', b.heavy ? 1 : 0.7); return true;
+    if (e && p.mode !== 'ground' && p.mode !== 'hover') { p.mode = 'hover'; p.slam = false; } if (b === FINISH) { p.zoom = 1; this.g.enemies.stun(e, 3); e.stun = Math.max(e.stun, 1.8); this.g.goals.bump('finish'); this.g.hud.toast('Finishing move', true); } this.g.sound.play(b.cut ? 'slash' : 'swing', b.heavy ? 1 : 0.7); return true;
   }
   /** Moves the body to where the blow will land. Called by the player instead of normal steering. */
   drive(p, dt) {
     const e = this.e, b = this.b, V = p.vel, ground = p.mode === 'ground'; if (!e || (e.dead && !this.done)) { const s = Math.sin(p.facing), c = Math.cos(p.facing), k = this.t < (b.hit ?? 0.3) ? 4 : 0; V.x += (s * k - V.x) * Math.min(1, dt * 14); V.z += (c * k - V.z) * Math.min(1, dt * 14); if (ground) V.y = -2; else V.y *= 1 - Math.min(1, dt * 8); return; }
-    const at = e.ws ? e.ws.reduce((a, q) => (q.p.distanceTo(p.pos) - q.r < a.p.distanceTo(p.pos) - a.r ? q : a)) : null, c = at ? at.p : e.center, r = at ? at.r : e.radius; w.set(c.x - p.pos.x, 0, c.z - p.pos.z); const l = w.length() || 1, want = r + (b.act === 'kick' ? 1.05 : 0.8), go = this.done ? 0 : clamp((l - want) / 0.07, -7, 27); w.multiplyScalar(go / l);
+    const at = e.ws ? e.ws.reduce((a, q) => (q.p.distanceTo(p.pos) - q.r < a.p.distanceTo(p.pos) - a.r ? q : a)) : null, c = at ? at.p : e.center, r = at ? at.r : e.radius; w.set(c.x - p.pos.x, 0, c.z - p.pos.z); const l = w.length() || 1, want = r + (b.act === 'kick' ? 1.05 : b.cut ? 1.35 : 0.8) * this.size, go = this.done ? 0 : clamp((l - want) / 0.07, -7, 27); w.multiplyScalar(go / l);
     V.x += (w.x - V.x) * Math.min(1, dt * 26); V.z += (w.z - V.z) * Math.min(1, dt * 26); if (ground) { V.y = -2; if (!e.fly || c.y - p.pos.y < 1.4) return; p.mode = 'hover'; p.grounded = false; }
     const ty = e.fly ? c.y : clamp(p.pos.y, e.pos.y + 0.95, e.pos.y + Math.max(1, e.height * 0.8)); V.y += (clamp((ty - p.pos.y) / 0.09, -18, 18) - V.y) * Math.min(1, dt * 22);
   }
   land(b, e) {
-    const { g } = this, p = g.player, ab = g.abilities, c = p.suit.glowHex, part = b.part ?? 'palmR'; (p.suit[part] ?? p.suit.joints[part]).getWorldPosition(u); if (!e && g.story.strike(u, 1.6, b.dmg * this.power * 1.5)) { g.sound.play('smash', 1, u); g.fx.sparks(u, 24, 0xffd9a0, 13, 0.13); p.shake = Math.max(p.shake, 0.3); return; } if (!e || e.dead || this.gap(e) > 2.3) { g.sound.play('whoosh', 0.7); return; }
+    const { g } = this, p = g.player, ab = g.abilities, c = p.suit.glowHex, part = b.part ?? 'palmR'; (p.suit[part] ?? p.suit.joints[part]).getWorldPosition(u); if (!e && g.story.strike(u, 1.6, b.dmg * this.power * 1.5)) { g.sound.play('smash', 1, u); g.fx.sparks(u, 24, 0xffd9a0, 13, 0.13); p.shake = Math.max(p.shake, 0.3); return; } if (b.cut && this.sweep(b, e)) return; if (!e || e.dead || this.gap(e) > 2.3) { g.sound.play('whoosh', 0.7); return; }
     u.lerp(e.center, 0.25); v.copy(e.center).sub(p.pos).setY(0).normalize(); const k = this.power, soft = !e.solid && !e.boss, big = b.heavy || b === FINISH; let dmg = b.dmg * k; if (b === FINISH) dmg = e.boss ? 620 * k : e.hp + 999;
     p.energy = Math.min(p.st.energy, p.energy + (g.skills?.on('fists') ? 7 : 4)); ab.charge = ab.overdrive > 0 ? ab.charge : Math.min(1, ab.charge + 0.02); g.goals.bump('melee'); ab.hit(e, dmg, u, 'strike');
     if (soft && !e.dead) g.enemies.stun(e, big ? 0.9 : 0.45); else if (big && !e.boss && !e.dead) g.enemies.stun(e, 0.5); g.enemies.shove(e, v, b.push ?? 10);
     if (b.blast) { const R = b.blast * (p.bulk ?? 1); for (const o of g.enemies.within(u, R)) if (o !== e) { ab.hit(o, dmg * 0.6, o.center, 'strike'); g.enemies.shove(o, w.copy(o.center).sub(p.pos).setY(0).normalize(), 18); } g.fx.ring(u, R, c, v, 0.45); g.fx.flash(u, 1.7, c, 0.16); g.fx.light(u, c, 70); g.world.blast(u, R, 9); g.sound.play('slam', 0.55, u); }
     else for (const o of g.enemies.within(u, 1.5)) if (o !== e) ab.hit(o, dmg * 0.5, o.center, 'strike');
     g.fx.sparks(u, big ? 38 : 20, 0xffd9a0, big ? 17 : 12, 0.13); g.fx.flash(u, big ? 1.3 : 0.75, 0xfff2dc, 0.09); if (big) g.fx.ring(u, 2.8, c, v, 0.3); g.sound.play(big ? 'smash' : 'smack', 1, u); g.input.rumble(big ? 1 : 0.55, big ? 200 : 90); p.shake = Math.max(p.shake, big ? 0.5 : 0.26); p.punch.kick(big ? 12 : 5); g.slow(big ? 0.075 : 0.04);
+  }
+  /** The blade goes through everything within its arc. */
+  sweep(b, main) {
+    const { g } = this, p = g.player, c = p.suit.glowHex, s = Math.sin(p.facing), k = Math.cos(p.facing), L = [...g.enemies.alive.filter((e) => e.grow >= 1 && !e.held && this.gap(e) < 3.1)].filter((e) => { const l = Math.hypot(e.center.x - p.pos.x, e.center.z - p.pos.z) || 1; return e === main || b.round || ((e.center.x - p.pos.x) * s + (e.center.z - p.pos.z) * k) / l > 0.1; });
+    w.copy(p.pos); w.x += s * 2; w.z += k * 2; g.world.blast(w, b.round ? 3.6 : 2.2, 5); if (!L.length) return false;
+    for (const e of L) { v.copy(e.center).sub(p.pos).setY(0).normalize(); u.copy(e.center).addScaledVector(v, -e.radius * 0.7); u.y = clamp(p.pos.y + 0.2 * this.size, e.pos.y, e.pos.y + e.height); g.abilities.hit(e, b.dmg * this.power * (e === main ? 1 : 0.7), u, 'strike'); if (!e.dead) { if (!e.solid && !e.boss) g.enemies.stun(e, b.heavy ? 0.8 : 0.4); g.enemies.shove(e, v, b.push); } const t = V.set(-v.z, 0.35, v.x).multiplyScalar(0.9 + e.radius * 0.5); g.fx.bolt(u.clone().add(t), u.clone().sub(t), 0xffffff, 0.16); g.fx.sparks(u, b.heavy ? 34 : 20, c, 14, 0.13); g.fx.flash(u, 0.8, c, 0.1); }
+    p.energy = Math.min(p.st.energy, p.energy + 4); g.goals.bump('cuts', L.length); g.sound.play('cutin', 1, u); g.input.rumble(b.heavy ? 0.9 : 0.5, 110); p.shake = Math.max(p.shake, b.heavy ? 0.4 : 0.22); p.punch.kick(b.heavy ? 9 : 4); g.slow(b.heavy ? 0.075 : 0.045); return true;
   }
   step(dt) {
     const { g } = this, p = g.player; this.open = Math.max(0, this.open - dt); this.stepLoad(dt); const b = this.b; if (!b) { p.zoom = 0; return; } if (p.dead > 0) { this.b = null; p.suit.act = null; return; }
@@ -57,9 +74,9 @@ export class Melee {
       if (!this.done && this.t >= b.hit) { this.done = true; const e = this.e; p.suit.palmR.getWorldPosition(u); g.fx.ring(u, 6, p.suit.glowHex, v.set(Math.sin(p.facing), 0, Math.cos(p.facing)), 0.5); g.fx.light(u, p.suit.glowHex, 120); this.land(b, e); if (e && !e.boss) { p.hp = Math.min(p.st.hp, p.hp + p.st.hp * (g.skills?.on('execute') ? 0.18 : 0.06)); g.abilities.charge = Math.min(1, g.abilities.charge + 0.12); } if (e) { e.broken = 0; if (e.boss) e.stun = Math.min(e.stun, 0.6); } p.zoom = 0; }
     } else if (!this.done && this.t >= b.hit) { this.done = true; this.land(b, this.e); }
     if (this.queued && this.done && this.t > (b.hit ?? 0) + (b.heavy ? 0.2 : 0.1) && b !== FINISH) return this.next();
-    if (this.t >= b.end) { if (this.queued && b !== FINISH) return this.next(); this.b = null; p.suit.act = null; p.zoom = 0; this.n = b === FINISH ? 0 : (COMBO.indexOf(b) + 1) % COMBO.length; this.open = 0.6; }
+    if (this.t >= b.end) { if (this.queued && b !== FINISH) return this.next(); this.b = null; p.suit.act = null; p.zoom = 0; this.n = b === FINISH ? 0 : (this.moves.indexOf(b) + 1) % this.moves.length; this.open = 0.6; }
   }
-  next() { const e = this.target() ?? (this.e && !this.e.dead && this.gap(this.e) < 9 ? this.e : null), n = (this.n + 1) % COMBO.length; if (this.weak(e)) return this.start(FINISH, e); this.start(COMBO[n], e); }
+  next() { const e = this.target() ?? (this.e && !this.e.dead && this.gap(this.e) < 9 ? this.e : null), n = (this.n + 1) % this.moves.length; if (this.weak(e)) return this.start(FINISH, e); this.start(this.moves[n], e); }
 
   // ---------------------------------------------------------------- grab and throw
   /** What the grab key would pick up now: a small monster or a car. */
@@ -89,5 +106,5 @@ export class Melee {
   /** Drawn from the smoothed body position, so the load never trembles over the head. */
   render() { const it = this.load, p = this.g.player; if (!it) return; const at = this.hold(it, p.rpos, p.facing); if (it.c) { it.c.m.setMatrixAt(it.c.i, M.compose(at, this.rot, ONE)); it.c.m.instanceMatrix.needsUpdate = true; } else { it.e.prev.copy(at); it.e.pos.copy(at); } }
   /** The key prompt under the crosshair. */
-  hint() { const h = this.g.world.base?.hint; if (h) return h; const { g } = this, I = g.input; if (this.load) return `${I.label('KeyG')}  Throw`; if (this.b || g.player.dead > 0) return ''; const e = this.target(5.5); if (this.weak(e) || (e?.boss && e.broken > 0)) return `${I.label('KeyV')}  Finish it`; if ((g.save.stats.grabs ?? 0) < 6 || g.enemies.list.length) { const it = g.player.vel.length() < 25 && this.reachable(); if (it) return `${I.label('KeyG')}  ${it.c ? 'Lift the car' : 'Grab it'}`; } return ''; }
+  hint() { const h = this.g.world.base?.hint; if (h) return h; const { g } = this, I = g.input, H = g.shots.hunters[0]; if (H && g.abilities.cd.flares <= 0 && H.p.distanceTo(g.player.pos) < 75 && (g.save.stats.lured ?? 0) < 8) return `${I.pad ? 'Dodge' : I.label('Backquote')}  Drop flares`; if (this.load) return `${I.label('KeyG')}  Throw`; if (this.b || g.player.dead > 0) return ''; const e = this.target(5.5); if (this.weak(e) || (e?.boss && e.broken > 0)) return `${I.label('KeyV')}  Finish it`; if ((g.save.stats.grabs ?? 0) < 6 || g.enemies.list.length) { const it = g.player.vel.length() < 25 && this.reachable(); if (it) return `${I.label('KeyG')}  ${it.c ? 'Lift the car' : 'Grab it'}`; } return ''; }
 }

@@ -76,6 +76,10 @@ export const POWERS = {
   drones: { name: 'Wing drones', desc: 'Two drones fight beside you for 16 seconds.', cost: 1400, cd: 30, energy: 25 },
   fracture: { name: 'Time fracture', desc: 'Slows monsters and their shots for five seconds. You keep full speed.', cost: 2000, cd: 28, energy: 30 },
   orbit: { name: 'Orbital lance', desc: 'Calls a column of light down on the target. Made for bosses.', cost: 3000, cd: 40, energy: 40 },
+  blade: { name: 'Energy blade', desc: 'A blade of light slides out of the right wrist for 20 seconds. Longer reach, harder hits, and it cuts shots out of the air. Press again to put it away.', cost: 0, cd: 24, energy: 15 },
+  lasers: { name: 'Wrist lasers', desc: 'Two cutting beams and a full turn. Whatever stands around you is cut.', cost: 1600, cd: 22, energy: 35 },
+  colossus: { name: 'Colossus', desc: 'A giant armor falls from the sky and closes round you for 45 seconds. It has its own hull of 12,000 and hits much harder. Press again to step out.', cost: 3600, cd: 110, energy: 30 },
+  legion: { name: 'Legion', desc: 'Five empty suits fly in and fight beside you for 26 seconds.', cost: 4800, cd: 80, energy: 30 },
 };
 export const upgradeCost = (k, lvl) => Math.round((UPGRADES[k].base * 1.55 ** lvl) / 10) * 10;
 
@@ -96,6 +100,7 @@ export const SKINS = {
 
 /** Suits worn by other people. */
 export const OTHERS = {
+  colossus: { c: [0x8c1218, 0xcf9a3c, 0x17181b, 0x9fe9ff], coat: [0.62, 1, 0.34], steel: 0x7f8388 },
   vael: { c: [0x17191e, 0x7a1410, 0x0b0b0d, 0xff3a22], coat: [0.75, 1, 0.3], steel: 0x34373c, bulk: 1.08 },
   vesper: { c: [0xc4c9cf, 0x1f5f8a, 0x15181d, 0x8fe0ff], coat: [0.3, 1, 0.26], steel: 0x9aa0a6, bulk: 0.95 },
 };

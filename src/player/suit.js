@@ -63,21 +63,21 @@ const flameMat = () => new THREE.ShaderMaterial({
 
 /** Original powered armour, built in Blender by tools/hero.py. Faces +Z; root origin sits at the hips. */
 export class Suit {
-  constructor(skin) {
-    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
-    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); this.mat = armour({ uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: hero.normal }, uSM: { value: hero.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } });
+  constructor(skin, kind = 'suit') {
+    const big = (this.big = kind === 'colossus'), src = big ? hero.big : hero; this.size = 1; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
+    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); this.mat = armour({ uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } });
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.lamps = [];
     const J = (name, parent, x, y, z, part = name, side = 1, dy = 0, dz = 0) => {
       const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this.joints[name] = g;
-      for (const [want, mat] of [[(t) => t < 4, this.mat], [(t) => t === 4, this.glow]]) { const geo = limb(part, side, want); if (!geo) continue; const m = new THREE.Mesh(geo, mat); m.position.set(0, dy, dz); m.frustumCulled = false; m.castShadow = mat === this.mat; m.receiveShadow = m.castShadow; if (mat === this.glow) this.lamps.push(m); g.add(m); }
+      for (const mat of [this.mat, this.glow]) { const geo = limb(part, side, mat === this.glow, big); if (!geo) continue; const m = new THREE.Mesh(geo, mat); m.position.set(0, dy, dz); m.frustumCulled = false; m.castShadow = mat === this.mat; m.receiveShadow = m.castShadow; if (mat === this.glow) this.lamps.push(m); g.add(m); }
       return g;
     };
     const PI = Math.PI, mark = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
-    const legs = J('legs', this.body, 0, 0, 0), torso = J('torso', this.body, 0, 0.12, 0), chest = J('chest', torso, 0, 0.2, 0), head = J('head', chest, 0, 0.335, 0.012); J('face', head, 0, 0.16, -0.012, 'face', 1, -0.16, 0.012); this.pilot(head); this.core = mark(chest, 0, 0.158, 0.174);
+    const legs = J('legs', this.body, 0, 0, 0), torso = J('torso', this.body, 0, 0.12, 0), chest = J('chest', torso, 0, 0.2, 0), head = J('head', chest, 0, big ? 0.312 : 0.335, big ? 0.08 : 0.012); J('face', head, 0, 0.16, -0.012, 'face', 1, -0.16, 0.012); if (big) { this.man = new THREE.Group(); this.inner = new THREE.Group(); } else this.pilot(head); this.core = mark(chest, 0, 0.158, big ? 0.27 : 0.174);
     for (const [n, s] of [['L', 1], ['R', -1]]) {
       J('fin' + n, chest, s * 0.108, 0.248, -0.136, 'fin', s);
-      const up = J('arm' + n, chest, s * 0.224, 0.215, -0.012, 'arm', s), fore = J('fore' + n, up, 0, -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, -0.275, 0, 'hand', s), fing = J('fing' + n, hand, 0, -0.082, 0, 'fing', s); J('tip' + n, fing, 0, -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, 0.02);
-      const th = J('thigh' + n, legs, s * 0.098, -0.01, 0, 'thigh', s), sh = J('shin' + n, th, 0, -L1, 0, 'shin', s); J('foot' + n, sh, 0, -L2, 0, 'foot', s);
+      const up = J('arm' + n, chest, s * (big ? 0.345 : 0.224), big ? 0.24 : 0.215, -0.012, 'arm', s), fore = J('fore' + n, up, 0, big ? -0.32 : -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, big ? -0.34 : -0.275, 0, 'hand', s), fing = J('fing' + n, hand, 0, big ? -0.135 : -0.082, 0, 'fing', s); J('tip' + n, fing, 0, big ? -0.07 : -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, big ? 0.06 : 0.02);
+      const th = J('thigh' + n, legs, s * (big ? 0.15 : 0.098), -0.01, 0, 'thigh', s), sh = J('shin' + n, th, 0, -L1, 0, 'shin', s); J('foot' + n, sh, 0, -L2, 0, 'foot', s);
       const flame = (p, y, w, len, kind, x = 0, z = 0, rx = 0) => { const g = new THREE.ConeGeometry(0.05, 1, 14, 6, true); g.rotateX(PI); g.translate(0, -0.5, 0); const m = new THREE.Mesh(g, flameMat()); m.position.set(x, y, z); m.rotation.x = rx; m.userData = { w, len, kind }; m.visible = false; m.frustumCulled = false; p.add(m); this.flames.push(m); };
       flame(sh, -L2 - 0.05, 1.5, 1.5, 'foot'); flame(hand, -0.04, 1, 0.8, n, 0, 0.02, -PI / 2); flame(chest, 0.014, 0.95, 0.9, 'back', s * 0.108, -0.127, 0.35);
     }
@@ -96,7 +96,7 @@ export class Suit {
     g.visible = false; head.add(g);
     // the front of the inner helmet is a separate piece, so it can leave with the faceplate
     const m = head.children.find((c) => c.isMesh && c.material === this.mat), h = hero.joints.head, I = m.geometry.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) { const a = I[i]; (h.plates[h.id[a * 2 + 1]][0] === 'u_head' ? B : A).push(I[i], I[i + 1], I[i + 2]); }
-    const f = m.geometry.clone(); m.geometry.setIndex(A); f.setIndex(B); this.inner = new THREE.Mesh(f, this.mat); this.inner.frustumCulled = false; head.add(this.inner);
+    const part = (ix) => { const n = new THREE.BufferGeometry(); for (const k in m.geometry.attributes) n.setAttribute(k, m.geometry.attributes[k]); n.setIndex(ix); return n; }; const two = (m.geometry.userData.two ??= [part(A), part(B)]); m.geometry = two[0]; this.inner = new THREE.Mesh(two[1], this.mat); this.inner.frustumCulled = false; head.add(this.inner);
   }
   /** Inside the helmet only the arms stay in view. */
   setInside(on) { if (this.inside === on) return; this.inside = on; for (const [n, g] of Object.entries(this.joints)) if (!/^(arm|fore|hand|fing|tip)/.test(n)) for (const c of g.children) if (c.isMesh && !this.flames.includes(c)) c.visible = !on; }
@@ -140,7 +140,15 @@ export class Suit {
     else if (a.name === 'finish') {
       if (k < 0.5) { const d = s(0, 0.12) * (1 - s(0.13, 0.2)), u = s(0.13, 0.2) * (1 - s(0.38, 0.5)); A('R', { x: lerp(0.7 * d, -2.5, u), out: 0.2, bend: lerp(1.5 * d + 0.4, 0.75, u), tw: 0.5, grip: 1 }); A('L', { x: 0.3, out: 0.45, bend: 1.7, tw: 0.5, grip: 1 }); P('torso', 0.4 * d - 0.28 * u, -0.6 * d + 0.7 * u); P('chest', 0.1 * d - 0.15 * u, -0.3 * d + 0.35 * u); P('head', -0.3 * d - 0.1 * u, 0.6 * d - 0.7 * u); P('thighL', -0.55 * d - 0.15 * u, 0, 0.12); P('shinL', 0.95 * d + 0.15 * u); P('footL', -0.35 * d); P('thighR', -0.2 * d + 0.4 * u, 0, -0.12); P('shinR', 0.9 * d + 0.2 * u); P('footR', -0.4 * d + 0.4 * u); }
       else palms(s(0.5, 0.58) * (1 - s(0.6, 0.65)), s(0.6, 0.65) * (1 - s(0.86, 1)));
-    } else if (a.name === 'lift') { const q = Math.sin(this.t * 2.1) * 0.03, u = smooth(a.t / 0.36), d = 1 - u; for (const n of ['L', 'R']) A(n, { x: lerp(-1.1, -2.92, u) + q, out: 0.3, bend: 0.35 + 0.5 * d, tw: 0.92, ext: 1.15, grip: 0.22 }); P('torso', 0.6 * d - 0.05 + q); P('chest', -0.08); P('head', -0.05); this.bent = d; }
+    }
+    else if (/^slash|whirl/.test(a.name)) { // the right arm cuts, hips and shoulders lead it, the left arm balances
+      const w = s(0, 0.2) * (1 - s(0.24, 0.3)), c = s(0.24, 0.52), o = 1 - s(0.72, 1), up = a.name === 'slash3', back = a.name === 'slash2', sg = back ? -1 : 1, tw = (lerp(-0.7, 0.75, c) * sg) * o * (up ? 0.35 : 1) * Math.min(1, k * 7);
+      if (up) A('R', { x: lerp(-3.0, -0.75, c) * o, out: lerp(0.28, 0.02, c), bend: lerp(1.15, 0.1, c), tw: 0.45, grip: 1 }); else if (a.name === 'whirl') A('R', { x: -1.42 * o, out: lerp(0.2, 1.35, s(0, 0.2)) * o + 0.1, bend: 0.12, tw: 0.5, grip: 1 }); else A('R', { x: lerp(-1.62, -1.34, c) * o, out: (back ? lerp(-0.95, 1.45, c) : lerp(1.5, -0.85, c)) * o, bend: lerp(0.85, 0.08, s(0.18, 0.4)), tw: back ? 0.9 : 0.35, grip: 1 });
+      A('L', { x: 0.35 * o, out: 0.5 + 0.35 * c * o, bend: 1.15, tw: 0.5, grip: 1 }); P('torso', (up ? lerp(-0.25, 0.5, c) : 0.16) * o, tw * 0.8); P('chest', (up ? lerp(-0.2, 0.22, c) : 0.04) * o, tw * 0.55); P('head', up ? -0.2 * o : 0, -tw * 1.05); P('thighR', (-0.35 * w + 0.42 * c) * o, 0, -0.14); P('shinR', 0.35 * o); P('footR', 0.05 * o); P('thighL', (0.2 * w - 0.72 * c) * o, 0, 0.12); P('shinL', (0.2 + 0.62 * c) * o); P('footL', 0.02 * o);
+    }
+    else if (a.name === 'lasers') { const u = s(0.02, 0.16) * (1 - s(0.9, 1)); for (const n of ['L', 'R']) A(n, { x: 0, out: lerp(0.3, 1.56, u), bend: lerp(1.6, 0.03, u), tw: 0.5, ext: 0.35 * u, grip: 1 }); P('torso', 0.1 * u); P('chest', -0.12 * u); P('head', 0.12 * u); P('thighL', -0.55 * u, 0, 0.22 * u); P('shinL', 0.95 * u); P('footL', -0.38 * u); P('thighR', -0.18 * u, 0, -0.26 * u); P('shinR', 0.62 * u); P('footR', -0.42 * u); }
+    else if (a.name === 'summon') { const u = s(0, 0.3) * (1 - s(0.72, 1)); A('R', { x: -2.75 * u, out: 0.22, bend: 0.25 + 0.5 * (1 - u), tw: 0.5, grip: lerp(0.4, 1, u) }); P('chest', -0.12 * u, -0.12 * u); P('head', -0.35 * u); }
+    else if (a.name === 'lift') { const q = Math.sin(this.t * 2.1) * 0.03, u = smooth(a.t / 0.36), d = 1 - u; for (const n of ['L', 'R']) A(n, { x: lerp(-1.1, -2.92, u) + q, out: 0.3, bend: 0.35 + 0.5 * d, tw: 0.92, ext: 1.15, grip: 0.22 }); P('torso', 0.6 * d - 0.05 + q); P('chest', -0.08); P('head', -0.05); this.bent = d; }
     else if (a.name === 'cradle') { for (const n of ['L', 'R']) A(n, { x: -0.95, out: 0.02, y: 0.5, bend: 0.95, tw: 0.35, ext: 0, grip: 0.2 }); P('chest', -0.06); }
     else if (a.name === 'throw') { const u = s(0, 0.3), r = 1 - s(0.55, 1); for (const n of ['L', 'R']) A(n, { x: lerp(-3.15, -0.95, u) * r, out: 0.24, bend: lerp(0.7, 0.08, u), tw: 0.9, ext: lerp(1.2, 0.3, u), grip: 0.15 }); P('torso', lerp(-0.32, 0.5, u) * r); P('chest', lerp(-0.12, 0.16, u) * r); P('head', lerp(0.25, -0.45, u) * r); }
   }
@@ -156,7 +164,7 @@ export class Suit {
     const a = low('L'), b = low('R'), y = this.body.position.y + HIP, m = Math.min(a, b) + y; const fly = Math.max(0, m - 0.09); this.body.position.y -= m > 0 ? Math.max(m * this.stick, fly * 0.6) : m; /* a suit this heavy never leaves the ground for long */ const base = this.body.position.y + HIP; for (const [n, l, o, p] of [['L', a, oL, pL], ['R', b, oR, pR]]) { const h = l + base, up = clamp(1 - h / 0.3); this.reach(n, o * (o > 0 ? 1 : up) - this.motion.drop, p * up); } this.body.position.y += this.motion.drop;
   }
   /** Ground height under a foot, at the heel and the toe, relative to the soles. */
-  feel(n, s) { const p = this.joints['foot' + n].getWorldPosition(v1); p.x += s.v.x * 0.045; p.z += s.v.z * 0.045; const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), y = s.sole, g = (d) => s.ground(p.x + fx * d, p.z + fz * d, y) - y; return { heel: g(-0.08), toe: g(0.14) }; }
+  feel(n, s) { const p = this.joints['foot' + n].getWorldPosition(v1); p.x += s.v.x * 0.045; p.z += s.v.z * 0.045; const Z = this.size, fx = Math.sin(s.yaw) * Z, fz = Math.cos(s.yaw) * Z, y = s.sole, g = (d) => (s.ground(p.x + fx * d, p.z + fz * d, y) - y) / Z; return { heel: g(-0.08), toe: g(0.14) }; }
   /**
    * s: {mode, speed, moveAngle, thrust, aim (world dir), aimL, aimR, landT, landHard, launchT, strikeT, vy, beam, bank, v, yaw, lookYaw, lookPitch,
    * alt, hurt (0..1 hull lost), power, sole, ground(x, z, y), show}

@@ -7,7 +7,7 @@ import { SKILLS } from '../game/skills.js';
 import { daily, RULES, today } from '../game/modes.js';
 import { ACTIONS } from '../core/input.js';
 const el = document.getElementById('menu'), hex = (h) => '#' + h.toString(16).padStart(6, '0'), n = (x) => x.toLocaleString('en-US');
-const PADKEYS = { KeyW: 'Left stick', KeyS: 'Left stick', KeyA: 'Left stick', KeyD: 'Left stick', Space: 'A', KeyC: 'B held', ShiftLeft: 'Stick fully', KeyF: 'Y', KeyX: 'B', M0: 'RT', M2: 'LT', KeyQ: 'LB', KeyE: 'RB', KeyV: 'X', KeyT: 'L3', KeyR: 'R3', Digit1: 'D-pad up', Digit2: 'D-pad right', Digit3: 'D-pad down', Digit4: 'D-pad left', KeyM: 'Back' };
+const PADKEYS = { KeyW: 'Left stick', KeyS: 'Left stick', KeyA: 'Left stick', KeyD: 'Left stick', Space: 'A', KeyC: 'B held', ShiftLeft: 'Stick fully', KeyF: 'Y', KeyX: 'B', M0: 'RT', M2: 'LT', KeyQ: 'LB', KeyE: 'RB', KeyV: 'X', KeyT: 'L3', KeyR: 'R3', Digit1: 'D-pad up', Digit2: 'D-pad right', Digit3: 'D-pad down', Digit4: 'D-pad left', Digit5: 'Back + D-pad up', Digit6: 'D-pad up held', Digit7: 'D-pad right held', Digit8: 'D-pad down held', Digit9: 'D-pad left held', M1: 'LB held', Backquote: 'B, with every dodge', Tab: 'Back held', KeyM: 'Back' };
 const TABS = [['pause', 'Pause'], ['story', 'Story'], ['modes', 'Challenges'], ['shop', 'Workshop'], ['verse', 'Multiverse'], ['contracts', 'Contracts'], ['guide', 'Monsters'], ['settings', 'Settings'], ['controls', 'Controls']];
 
 /** Field guide: what each species does and what beats it. */
