@@ -8,7 +8,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3
 const AIR = { // clouds: colour, count, height; low: ground mist; wing: what flies here
   prime: { cloud: [0xffffff, 44, 285, 0.85], steam: 0xd8dde0, birds: [0x22262b, 70, 1] },
   neon: { cloud: [0x3a2c5c, 26, 300, 0.5], mist: [0x7a5fc0, 46, 0.17, 1.5], steam: 0x9a86d8, traffic: 1 },
-  cinder: { cloud: [0x5a2c1e, 34, 240, 0.8], smoke: 0x2a1c18 },
+  cinder: { cloud: [0x6b4a3e, 30, 300, 0.32], smoke: 0x2a1c18 },
   cryon: { cloud: [0xeef6fb, 40, 260, 0.8], mist: [0xe8f2f8, 34, 0.2, 5], birds: [0xf2f6f8, 40, 1.2] },
   dune: { cloud: [0xffd2a0, 16, 340, 0.55], mist: [0xe8b98a, 40, 0.2, 9], birds: [0x2a1d14, 24, 1.8] },
   xanthe: { cloud: [0x9a6fe0, 30, 230, 0.5], mist: [0x3fd0c0, 34, 0.13, 1.2], birds: [0x5fe8d8, 12, 13] },
@@ -21,7 +21,7 @@ export class Life {
     const near = () => { if (world.wild) { const [x, z] = around(520); return [x, land.at(x, z), z]; } const a = -HALF + Math.floor(r() * (N + 1)) * PITCH + (r() - 0.5) * 9, b = (r() - 0.5) * 2 * HALF; return r() < 0.5 ? [a, 0, b] : [b, 0, a]; };
     if (A.mist && full) { const [c, n, o, d] = A.mist; put(cards(Array.from({ length: n * 3 }, () => { const [x, y, z] = near(); return [x, y + 2.5, z, 9 + r() * 9]; }), { map: 'wisp', color: c, fade: 22, far: 190, opacity: o * 1.5, drift: d, dark: 0.75 })); }
     if (A.steam && full) { const L = []; for (let i = 0; i < 46; i++) { const [x, y, z] = near(); for (let j = 0; j < 3; j++) L.push([x + (r() - 0.5) * 0.4, y + 0.3, z + (r() - 0.5) * 0.4, 1.3 + r() * 0.8]); } put(cards(L, { map: 'wisp', color: A.steam, fade: 5, far: 150, opacity: 0.5, rise: 3.2, dark: 0.7, speed: 14 })); }
-    if (A.smoke) { const L = []; for (let i = 0; i < 20 * k; i++) { const [x, z] = around(520); for (let j = 0; j < 5; j++) L.push([x + (r() - 0.5) * 8, 8, z + (r() - 0.5) * 8, 15 + r() * 14]); } put(cards(L, { map: 'wisp', color: A.smoke, fade: 40, far: 800, opacity: 0.75, rise: 0.7, dark: 0.35, speed: 6 })); }
+    if (A.smoke) { const L = []; for (const [x, y, z, s] of world.smokes ?? []) for (let j = 0; j < 22 * k; j++) L.push([x + (r() - 0.5) * 5 * s, y + r() * 5, z + (r() - 0.5) * 5 * s, (14 + r() * 13) * s]); put(cards(L, { map: 'cloud', color: A.smoke, fade: 34, far: 1300, opacity: 0.34, rise: 0.5, dark: 0.45, speed: 6 })); }
     if (A.birds) this.flock(...A.birds, r); if (A.traffic) this.traffic(r, full ? 340 : 110);
   }
   flock(color, n, size, r) {

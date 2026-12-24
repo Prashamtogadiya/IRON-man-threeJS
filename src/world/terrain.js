@@ -7,6 +7,19 @@ export function noise(x, y, s) { const i = Math.floor(x), j = Math.floor(y); let
 export const fbm = (x, y, s, o = 4) => { let a = 0.5, t = 0, n = 0; for (let i = 0; i < o; i++) { t += a * noise(x, y, s + i); n += a; a *= 0.5; x = x * 2.03 + 17; y = y * 2.03 - 9; } return t / n; };
 const ridge = (x, y, s, o = 5) => { let a = 0.5, t = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let r = 1 - Math.abs(noise(x, y, s + i) * 2 - 1); r *= r; t += a * r * w; n += a; w = clamp(r * 1.6); a *= 0.5; x = x * 2.07 + 11; y = y * 2.07 + 5; } return t / n; };
 
+/** Distance from any point to a smooth path. */
+export function track(pts, n = 70) {
+  const L = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z))).getPoints(n).map((p) => [p.x, p.z]);
+  const f = (x, z) => { let b = 1e9; for (let i = 0; i < n; i++) { const [ax, az] = L[i], [bx, bz] = L[i + 1], dx = bx - ax, dz = bz - az, px = x - ax, pz = z - az; if (Math.abs(px) > 130 || Math.abs(pz) > 130) { b = Math.min(b, 99); continue; } const t = clamp((px * dx + pz * dz) / (dx * dx + dz * dz)), qx = px - dx * t, qz = pz - dz * t, d = qx * qx + qz * qz; if (d < b * b) b = Math.sqrt(d); } return b; }; f.points = L; return f;
+}
+/** Cinder Reach: a volcano, and two rivers of lava that leave it. */
+export const VOLCANO = { x: -470, z: -540, R: 350, H: 318, r: 46, floor: 214 };
+export const LAVA = [[[-330, -420], [-222, -300], [-196, -150], [-152, 10], [-64, 156], [92, 214], [262, 252], [430, 336], [640, 520], [900, 700]], [[-330, -420], [-130, -436], [60, -336], [212, -300], [332, -186], [520, -160], [760, -240], [980, -300]]].map((p) => track(p));
+/** Cryon Drift: where the ice cliff runs, and the ravine cut through the glacier behind it. */
+export const coast = (x) => -218 + 52 * Math.sin(x / 150 + 1) + 26 * Math.sin(x / 61);
+export const RAVINE = track([[-420, -140], [-338, -262], [-216, -372], [-60, -432], [118, -428], [262, -352], [350, -222], [430, -110]]);
+export const TOWN = { x: -340, z: 170, r: 150 };
+
 /** Height in metres for each kind of land. The middle stays flat for the gate. */
 const SHAPES = {
   city(x, z, s) { const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14); if (m <= 0) return 0; const e = smooth(m / 150), far = smooth((Math.hypot(x, z) - 860) / 520); return e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) + far * (40 + ridge(x / 420, z / 420, s + 9) * 330); },
@@ -15,6 +28,21 @@ const SHAPES = {
     const dune = (u, len) => { const p = u / len - Math.floor(u / len); return p < 0.68 ? smooth(p / 0.68) : 1 - smooth((p - 0.68) / 0.32); }; // long windward side, steep lee
     const big = dune(wx * 0.93 + wz * 0.37, 150) * (0.35 + 0.65 * fbm(x / 260, z / 260, s + 5)) * 25, small = dune(wx * 0.75 - wz * 0.5 + 40, 47) * 4.2 * fbm(x / 90, z / 90, s + 7);
     const far = smooth((r - 840) / 500); return smooth((r - 34) / 120) * (big + small) + far * (30 + ridge(x / 470, z / 470, s + 11) * 210);
+  },
+  ash(x, z, s) {
+    const r = Math.hypot(x, z), k = smooth((r - 70) / 120), V = VOLCANO, d = Math.hypot(x - V.x, z - V.z); let h = (fbm(x / 150, z / 150, s, 5) * 34 - 13) * k + (fbm(x / 28, z / 28, s + 4, 3) * 3.4 - 1.7) * k; h = Math.max(h, -2.2 + h * 0.08);
+    if (d < V.R) { const q = 1 - d / V.R, a = Math.atan2(z - V.z, x - V.x), g = (ridge(Math.cos(a) * 3.1 + d / 260, Math.sin(a) * 3.1 + 5, s + 6, 4) - 0.45) * 62 * q * (1 - q) * 2.2; h = h * (1 - smooth(q * 3)) + V.H * q ** 1.8 + g; if (d < V.r + 12) { const rim = V.H * (1 - V.r / V.R) ** 1.8 + 8; h = d < V.r ? lerp(V.floor - 6, rim, smooth((d / V.r - 0.45) / 0.55)) : lerp(rim, h, smooth((d - V.r) / 12)); } }
+    const e = Math.min(LAVA[0](x, z), LAVA[1](x, z)); if (e < 46) h = Math.min(h, lerp(-6.2, h, smooth((e - 11 - 5 * noise(x / 23, z / 23, s + 8)) / 24)));
+    const far = smooth((r - 850) / 480); return h + far * (30 + ridge(x / 380, z / 380, s + 12) * 270);
+  },
+  ice(x, z, s) {
+    const r = Math.hypot(x, z), k = smooth((r - 66) / 90), c = coast(x) - z; let h = fbm(x / 40, z / 40, s, 3) * 0.7 * k;
+    const pr = ridge(x / 105, z / 105, s + 2, 4); h += smooth((pr - 0.6) / 0.22) * 3.6 * k * (0.5 + 0.5 * noise(x / 60, z / 60, s + 7)); // pressure ridges
+    if (z > 70 && r > 130) { const l = Math.abs(noise(x / 130, z / 95, s + 21) - 0.5); h = lerp(-2.9, h, smooth((l - 0.012) / 0.022)); } // open water between the floes
+    const T = Math.hypot(x - TOWN.x, z - TOWN.z); if (T < TOWN.r + 90) h = Math.max(h, 0) + smooth(1 - (T - 40) / (TOWN.r + 50)) * (7.5 + fbm(x / 34, z / 34, s + 5, 3) * 5.5);
+    if (c > -20) { const ramp = smooth(1 - Math.abs(x + 30) / 120), up = smooth(clamp((c + 4) / lerp(13, 260, ramp))), top = 44 + fbm(x / 190, z / 190, s + 3) * 36 + smooth((c - 160) / 500) * 90; h = lerp(h, top, up) + up * (1 - up) * (noise(x / 9, z / 9, s + 4) - 0.5) * 16; }
+    const e = RAVINE(x, z); if (e < 40 && h > 3) h = lerp(3 + noise(x / 20, z / 20, s) * 1.6, h, smooth((e - 13 - 5 * noise(x / 26, z / 26, s + 8)) / 9));
+    const far = smooth((r - 850) / 480); return h + far * (40 + ridge(x / 420, z / 420, s + 9) * 300) * lerp(1, 0.25, smooth((z - 60) / 420));
   },
   cosmic(x, z, s) {
     const r = Math.hypot(x, z), k = smooth((r - 36) / 90); let h = fbm(x / 200, z / 200, s, 5) * 62 - 26; const t = 9, q = h / t, f = q - Math.floor(q); h = lerp(h, (Math.floor(q) + smooth((f - 0.25) / 0.5)) * t, 0.62); // terraces

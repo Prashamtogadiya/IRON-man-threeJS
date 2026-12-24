@@ -21,6 +21,10 @@ export class Physics {
   box(x, y, z, hx, hy, hz, ry = 0) {
     return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8));
   }
+  /** Box turned any way. q: quaternion. */
+  slab(x, y, z, hx, hy, hz, q) { return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8)); }
+  /** Exact surface of a one-off shape: ships, cave roofs. */
+  tri(points, index) { return this.world.createCollider(RAPIER.ColliderDesc.trimesh(points, index).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8)); }
   /** Land. Rays, shots and cars use the height field; characters read the exact height in move(). */
   terrain(T) {
     this.height = (x, z) => T.at(x, z); const n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays

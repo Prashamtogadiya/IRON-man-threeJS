@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { rng, part, buildParts, clamp } from '../core/util.js';
 import { rocks, pebbles, textured, MAT } from '../core/assets.js';
 import { matte } from './sunshadow.js';
+import { buildCinder } from './maps/cinder.js';
+import { buildCryon } from './maps/cryon.js';
 import { landMaterial, liquidMaterial, glowMaterial } from './land.js';
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 const UPY = new THREE.Vector3(0, 1, 0);
 
 /** Builds everything that stands on open terrain. `w` is the World. */
 export function buildWild(w) {
+  if (w.def.land.type === 'ash') return buildCinder(w); if (w.def.land.type === 'ice') return buildCryon(w);
   const { def, physics } = w, T = w.land, r = rng(def.seed * 7 + 1), taken = [], detail = w.detail, animated = [];
   const free = (x, z, R) => Math.hypot(x, z) > 48 + R && taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.R + R);
   const spot = (R, lo, hi) => { for (let i = 0; i < 60; i++) { const a = r() * 6.283, d = lo + (hi - lo) * Math.sqrt(r()), x = Math.cos(a) * d, z = Math.sin(a) * d; if (free(x, z, R)) { taken.push({ x, z, R }); return { x, z }; } } return null; };

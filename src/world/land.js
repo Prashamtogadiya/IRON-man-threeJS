@@ -5,17 +5,18 @@ import { NOISE } from './shaders.js';
 const col = (h) => new THREE.Color(h);
 
 /** Open terrain. sand: wind ripples, slip faces, glints, banded cliffs. alien: mossy shelves, rock faces, glowing veins and shoreline. */
-export function landMaterial(def, detail) {
-  const m = matte(detail, { roughness: 1 }), L = def.land, sand = L.type === 'sand', d = new THREE.Vector3(...def.sunDir).normalize();
+export function landMaterial(def, detail, paint = null) {
+  const m = matte(detail, { roughness: 1 }), L = def.land, sand = L.type === 'sand', ash = L.type === 'ash', ice = L.type === 'ice', d = new THREE.Vector3(...def.sunDir).normalize();
   m.onBeforeCompile = (s) => {
-    farPatch(s); Object.assign(s.uniforms, tex, { cA: { value: col(L.a) }, cB: { value: col(L.b) }, cR: { value: col(L.rock) }, cG: { value: col(L.glow ?? 0) }, uT: m.userData.time = { value: 0 }, uSun: { value: d } });
+    farPatch(s); Object.assign(s.uniforms, tex, { cA: { value: col(L.a) }, cB: { value: col(L.b) }, cR: { value: col(L.rock) }, cG: { value: col(L.glow ?? 0) }, uT: m.userData.time = { value: 0 }, uSun: { value: d }, uPaint: { value: paint } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vW,vNw;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=position; vNw=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW,vNw; uniform vec3 cA,cB,cR,cG,uSun; uniform float uT; vec3 gE; float gRg; ${NOISE} ${MATLIB}`)
+      varying vec3 vW,vNw; uniform vec3 cA,cB,cR,cG,uSun; uniform float uT; vec3 gE; float gRg; ${ash || ice ? 'uniform sampler2D uPaint;' : ''} ${NOISE} ${MATLIB}
+      vec2 cells(vec2 p){ vec2 i=floor(p),f=p-i; float a=9.,b=9.,k=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(h21(i+g),h21(i+g+17.3)); float d=length(g+o-f); if(d<a){ b=a; a=d; k=o.x; } else if(d<b) b=d; } return vec2(b-a,k); }`)
       .replace('#include <color_fragment>', `{
         vec2 q=vW.xz; vec3 N=normalize(vNw); float slope=1.-N.y, h=vW.y; vec2 qx=dFdx(q),qy=dFdy(q); float w=max(length(qx),length(qy)); gE=vec3(0.);
         float big=vn(q*.012+3.)*.6+vn(q*.05)*.4, mid=vn(q*.31);
-        vec2 sd=abs(N.x)>abs(N.z)?q.yx:q; vec2 sv=vec2(sd.x,-h)*.09; vec2 svx=dFdx(sv),svy=dFdy(sv); vec3 side=slope>.08?matC(sv,svx,svy,9.):vec3(1.); vec3 sn=${detail ? 'slope>.08?matN(sv,svx,svy,9.):vec3(0.,0.,.8)' : 'vec3(0.,0.,.8)'};
+        vec2 sd=abs(N.x)>abs(N.z)?q.yx:q; vec2 sv=vec2(sd.x,-h)*.09; vec2 svx=dFdx(sv),svy=dFdy(sv); vec3 side=slope>.08?${ash || ice ? 'mix(mix(matC(sv,svx,svy,9.),matC(sv.yx*.23+.4,svx.yx*.23,svy.yx*.23,9.),.4),vec3(1.),smoothstep(.2,1.4,w)*.75)' : 'matC(sv,svx,svy,9.)'}:vec3(1.); vec3 sn=${detail ? 'slope>.08?matN(sv,svx,svy,9.):vec3(0.,0.,.8)' : 'vec3(0.,0.,.8)'};
         vec3 sT=abs(N.x)>abs(N.z)?vec3(0.,0.,1.):vec3(1.,0.,0.); ${sand ? `
         float rock=max(smoothstep(.3,.42,slope+(mid-.5)*.1)*smoothstep(20.,34.,h), smoothstep(60.,95.,h+big*30.));
         vec3 c=mix(cB,cA,smoothstep(.25,.75,big))*(.9+.2*mid);
@@ -26,7 +27,25 @@ export function landMaterial(def, detail) {
         ${detail ? `vec3 fn=matN(uv,qx*.22,qy*.22,8.); n2.xz+=fn.xy*.3; 
         vec2 gc=floor(q*75.); vec3 V=normalize(cameraPosition-vW), Hh=normalize(V+uSun); vec3 gn=normalize(vec3(h21(gc)-.5,.55,h21(gc+7.3)-.5)+N*.3); float gl=pow(max(dot(gn,Hh),0.),220.)*(1.-smoothstep(.004,.02,w)); gE+=vec3(1.,.86,.62)*min(gl,1.)*1.1*max(dot(N,uSun)*3.,0.);` : ''}
         float band=vn(vec2(h*.42+vn(q*.02)*5.,3.))*.6+vn(vec2(h*1.7+vn(q*.05)*3.,8.))*.4; vec3 rc=cR*(.6+.75*band)*side; c=mix(c,rc,rock); n2=mix(n2,normalize(N+(sT*sn.x-vec3(0.,1.,0.)*sn.y)),rock);
-        gRg=mix(.97,.86,rock);` : `
+        gRg=mix(.97,.86,rock);` : ash ? `
+        float rock=smoothstep(.17,.34,slope+(mid-.5)*.14), pt=texture2D(uPaint,q/1600.+.5).r; pt=smoothstep(.3,.62,pt+(mid-.5)*.3+(vn(q*1.1)-.5)*.16)*(1.-rock);
+        vec2 uv=q*.17, rq=mat2(.8,-.6,.6,.8)*q; vec3 g=mix(matC(uv,qx*.17,qy*.17,11.),matC(rq*.061,qx*.061,qy*.061,9.),.35+.45*smoothstep(.02,.3,w)); g=mix(g,vec3(1.),smoothstep(.15,1.1,w)*.7); vec3 fn=${detail ? 'matN(uv,qx*.17,qy*.17,11.)' : 'vec3(0.,0.,.9)'};
+        vec3 c=mix(cB,cA,smoothstep(.3,.72,big))*(.62+.7*mid)*mix(vec3(1.),g,.8); vec3 rc=cR*(.45+.85*vn(vec2(h*.33,big*5.)))*side; c=mix(c,rc,rock);
+        vec2 av=q*.24; vec3 as=matC(av,qx*.24,qy*.24,0.)*vec3(.082,.078,.076)*(.6+.8*big)*(.8+.4*mid); vec2 ck=cells(q*.31+vn(q*.8)*.35); as*=1.-.8*(1.-smoothstep(.0,.05+w*.6,ck.x))*step(.35,vn(q*.07)); as=mix(as,c*.55,smoothstep(.55,.75,vn(q*.21+4.))*.6); c=mix(c,as,pt*.92);
+        vec3 n2=normalize(mix(N+vec3(fn.x,0.,fn.y)*.8,N+(sT*sn.x-vec3(0.,1.,0.)*sn.y),rock));
+        float vk=abs(vn(q*.04+7.)-.5)+abs(vn(q*.16)-.5)*.34+(vn(q*1.3)-.5)*.03, low=smoothstep(7.,-3.,h); float vein=(1.-smoothstep(0.,.045,vk))*low; c*=1.-.6*(1.-smoothstep(0.,.13,vk))*low;
+        float pulse=.6+.4*sin(uT*.8+vn(q*.02)*18.); gE+=cG*vein*vein*pulse*2.2; float shore=1.-smoothstep(0.,5.5,h+5.+mid*2.2); gE+=cG*(shore*shore*.9+(1.-smoothstep(0.,16.,h+5.))*.05); gE+=cG*smoothstep(.62,.9,vn(q*2.1+uT*.02))*shore*.7;
+        gRg=mix(.95,.7,max(rock,pt));` : ice ? `
+        float face=smoothstep(.2,.42,slope+(mid-.5)*.16), pt=texture2D(uPaint,q/1600.+.5).r; pt=smoothstep(.35,.6,pt+(mid-.5)*.4);
+        vec2 uv=q*.14; vec3 g=matC(uv,qx*.14,qy*.14,10.), fn=${detail ? 'matN(uv,qx*.14,qy*.14,10.)' : 'vec3(0.,0.,.9)'};
+        float bare=smoothstep(.5,.64,vn(q*.019+4.)+(mid-.5)*.22+(vn(q*.9)-.5)*.1)*(1.-smoothstep(.015,.06,slope))*(1.-smoothstep(.8,2.6,abs(h)))*(1.-pt);
+        vec3 snow=mix(cB,cA,smoothstep(.2,.7,big+(mid-.5)*.3))*mix(vec3(1.),g,.45); snow=mix(snow,snow*vec3(.62,.63,.66),pt*.7);
+        vec3 V=normalize(cameraPosition-vW); vec2 deep=q-V.xz/max(V.y,.18)*.55; vec2 wq=q+vec2(vn(q*.21),vn(q*.21+8.))*2.6; float c1=cells(wq*.055).x*18., c2=cells(wq*.19+4.).x*5.2+step(vn(q*.045+2.),.52)*9., c3=cells(deep*.09+7.).x; float hair=1.-smoothstep(.02,.1+w*1.6,min(c1,c2)), under=1.-smoothstep(0.,.09,c3); hair*=.35+.65*vn(q*.35+1.);
+        vec3 ic=mix(cR*.62,cR*vec3(.1,.17,.22),smoothstep(.2,.75,vn(q*.045+vn(q*.2)))); ic=mix(ic,ic*1.5+.03,vn(q*.6)*vn(q*.13)); ic+=vec3(.5,.56,.58)*hair*.75+vec3(.14,.2,.22)*under*.5+vec3(.5)*step(.992,h21(floor(deep*2.2)))*smoothstep(.3,.1,length(fract(deep*2.2)-.5))*.5;
+        float st=vn(vec2(h*.55+vn(q*.03)*6.,3.))*.6+vn(vec2(h*2.3+vn(q*.07)*4.,8.))*.4; float al=abs(N.x)>abs(N.z)?q.y:q.x; float v1=abs(vn(vec2(al*.11+vn(q*.03)*2.,h*.012+4.))-.5), v2=abs(vn(vec2(al*.47,h*.05+vn(vec2(h*.2,al*.1))))-.5); float cre=(1.-smoothstep(0.,.07,v1))*.8+(1.-smoothstep(0.,.05,v2))*.35; vec3 fc=mix(vec3(.55,.67,.74),vec3(.84,.89,.92),smoothstep(.2,.8,st*.45+vn(vec2(al*.05,h*.06))*.55)); fc=mix(fc,cR*vec3(.42,.78,1.),clamp(cre+smoothstep(16.,0.,h)*.28,0.,.85)); fc*=.5+.62*side;
+        vec3 c=mix(mix(snow,ic,bare),fc,face); vec3 n2=normalize(mix(N+vec3(fn.x,0.,fn.y)*.6*(1.-bare*.85),N+(sT*sn.x-vec3(0.,1.,0.)*sn.y)*.8,face)); gE+=cR*face*.05;
+        ${detail ? `vec2 gc=floor(q*60.); vec3 Hh=normalize(V+uSun), gn=normalize(vec3(h21(gc)-.5,.6,h21(gc+7.3)-.5)+N*.3); gE+=vec3(.9,.96,1.)*min(pow(max(dot(gn,Hh),0.),240.)*(1.-smoothstep(.004,.02,w)),1.)*1.4*(1.-bare)*(1.-face);` : ''}
+        gRg=mix(mix(.92,.13+.3*hair,bare),.34,face);` : `
         float rock=smoothstep(.1,.24,slope+(mid-.5)*.12); float high=smoothstep(75.,150.,h+big*40.);
         vec2 uv=q*.2; vec3 g=matC(uv,qx*.2,qy*.2,7.), fn=${detail ? 'matN(uv,qx*.2,qy*.2,7.)' : 'vec3(0.,0.,.9)'};
         vec3 c=mix(cB,cA,smoothstep(.3,.7,big))*(.75+.5*mid)*mix(vec3(1.),g,.75); vec3 rc=cR*(.55+.8*vn(vec2(h*.5,big*6.)))*side; c=mix(c,rc,max(rock,high));
@@ -40,6 +59,22 @@ export function landMaterial(def, detail) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRg;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gE;').replace('#include <normal_fragment_maps>', NORMAL_OUT);
   };
   m.customProgramCacheKey = () => 'land' + L.type + detail; return m;
+}
+
+/** Lava: dark plates that drift apart over the melt. */
+export function lavaMaterial(color, detail) {
+  const m = new THREE.MeshStandardMaterial({ color: 0x120a08, roughness: 0.85 });
+  m.onBeforeCompile = (s) => {
+    farPatch(s); s.uniforms.uT = m.userData.time = { value: 0 }; s.uniforms.cG = { value: col(color) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vW; uniform float uT; uniform vec3 cG; ${NOISE} float gHot;
+      vec2 plates(vec2 p){ vec2 i=floor(p),f=p-i; float a=9.,b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=.5+.42*sin(uT*.22+6.283*vec2(h21(i+g),h21(i+g+17.3))); float d=length(g+o-f); if(d<a){ b=a; a=d; } else if(d<b) b=d; } return vec2(a,b-a); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 q=vW.xz+vec2(vn(vW.xz*.12+uT*.03),vn(vW.xz*.12+9.-uT*.02))*5.+vec2(uT*.55,uT*.32); vec2 v=plates(q*.16), v2=plates(q*.55+3.); float heat=vn(q*.028+uT*.015); float e=1.-smoothstep(.02,.1+.26*heat,v.y), e2=(1.-smoothstep(.0,.09,v2.y))*smoothstep(.35,.75,heat+.12); float open_=smoothstep(.6,.78,heat+(vn(q*.4)-.5)*.25);
+        gHot=clamp(max(max(e,e2*.6),open_*(.72+.28*vn(q*1.3))),0.,1.)*(.86+.14*sin(uT*1.7+heat*20.)); diffuseColor.rgb*=.6+.9*vn(q*1.7); }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=mix(cG*vec3(.9,.28,.1),mix(cG,vec3(1.,.55,.12),.5),smoothstep(.45,1.,gHot))*pow(gHot,1.7)*2.3+cG*.03;');
+  };
+  m.customProgramCacheKey = () => 'lava' + far.fast; return m;
 }
 
 /** Glowing shallow water for the alien world. */

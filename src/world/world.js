@@ -29,7 +29,7 @@ export class World {
     this.id = id; this.def = WORLDS[id]; this.scene = scene; this.physics = physics; this.q = quality;
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0;
-    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? (this.def.land.type === 'sand' ? 'dunes' : 'cosmic') : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
+    this.wild = !!this.def.land; this.cars = []; this.flora = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     if (this.wild) buildWild(this); else { this.layout(); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
     this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); this.hours.start(quality.hour);
@@ -111,7 +111,7 @@ export class World {
     const tex = this.tex = new THREE.DataTexture(px, N, N); tex.needsUpdate = true;
     this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; this.land.build(groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror), this.group, false); this.physics.terrain(this.land); // drawn after buildings, so covered ground is skipped
   }
-  finishLand() { this.landMat = landMaterial(this.def, this.detail); this.land.build(this.landMat, this.group, true); this.physics.terrain(this.land); }
+  finishLand(paint) { this.landMat = landMaterial(this.def, this.detail, paint); this.land.build(this.landMat, this.group, true); this.physics.terrain(this.land); }
   /** Blurred building footprints: cheap contact shade that works on every graphics tier. */
   shadeMap() {
     const n = 1024, span = 2 * (HALF + ROAD), c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), k = n / span;
@@ -292,7 +292,7 @@ export class World {
     this.sun.position.copy(t).addScaledVector(this.sunDir, 330);
   }
   /** One game tick: traffic, people and weather. */
-  step(dt, game) { const foes = game.enemies.list; if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
+  step(dt, game) { const foes = game.enemies.list; this.live?.(dt, game); if (this.scarred !== true) { this.scarred = true; heal(); game.fx.debris.clear(); } smoulder(dt, game.fx, game.player.pos); this.base?.step(dt, game); this.physics.solidNear(game.player.pos.x, game.player.pos.z); this.hours.step(dt); this.traffic?.step(dt, this.time, game.player, foes, game); this.people?.step(dt, game.player, foes); }
   /** People for a mission in a world that has no crowds. */
   crew() { if (!this.people && crowd.ready) this.people = new People(this, 0); }
   blast(p, radius, force) { this.game?.story?.strike(p, Math.min(radius, 6), Math.abs(force) * 20); this.traffic?.blast(p, radius, force); if (force > 3) this.people?.alarm(p, radius * 3.2); if (force >= 6.5 && this.game) this.scar(p, radius, force); }
@@ -307,7 +307,7 @@ export class World {
   spawnPoint(p, min, max) {
     if (this.wild) for (let i = 0; i < 80; i++) { // open, fairly level ground
       const a = Math.random() * 6.283, d = min + Math.random() * (max - min), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (Math.hypot(x, z) > CITY.LIMIT - 30 || Math.hypot(x, z) < 25) continue;
-      const y = this.land.at(x, z); if (this.land.normal(x, z, V).y < 0.9 || y < -3.9) continue; if (Math.abs(this.physics.cast({ x, y: y + 24, z }, { x: 0, y: -1, z: 0 }, 30) - 24) < 0.6) return { x, z };
+      const y = this.land.at(x, z); if (this.land.normal(x, z, V).y < 0.9 || y < (this.def.land.sea ?? -4) + 0.2) continue; if (Math.abs(this.physics.cast({ x, y: y + 24, z }, { x: 0, y: -1, z: 0 }, 30) - 24) < 0.6) return { x, z };
     }
     if (this.wild) return { x: p.x * 0.8, z: p.z * 0.8 + 40 };
     const c = [];
@@ -321,7 +321,7 @@ export class World {
     const c = document.createElement('canvas'), k = 0.5, half = CITY.LIMIT, g = c.getContext('2d'); c.width = c.height = half * 2 * k;
     const hex = (h) => '#' + C.set(h).getHexString();
     if (this.wild) { // shaded relief
-      const n = 200, im = new ImageData(n, n), A = new THREE.Color(this.def.land.b), B = new THREE.Color(this.def.land.a), L = this.land; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (i / n) * 1600 - 800, z = (j / n) * 1600 - 800, h = L.at(x, z), l = clamp(0.62 + (h - L.at(x + 6, z + 6)) * 0.06, 0.25, 1.2); C.copy(A).lerp(B, clamp(h / 30 + 0.3)).multiplyScalar(l * 0.7); if (h < -4) C.set(this.def.land.glow ?? 0).multiplyScalar(0.35); C.convertLinearToSRGB(); im.data.set([C.r * 255, C.g * 255, C.b * 255, 255], (j * n + i) * 4); }
+      const n = 200, im = new ImageData(n, n), A = new THREE.Color(this.def.land.b), B = new THREE.Color(this.def.land.a), L = this.land; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (i / n) * 1600 - 800, z = (j / n) * 1600 - 800, h = L.at(x, z), l = clamp(0.62 + (h - L.at(x + 6, z + 6)) * 0.06, 0.25, 1.2); C.copy(A).lerp(B, clamp(h / 30 + 0.3)).multiplyScalar(l * 0.7); if (h < (this.def.land.sea ?? -4)) C.set(this.def.land.water ?? this.def.land.glow ?? 0).multiplyScalar(0.35); C.convertLinearToSRGB(); im.data.set([C.r * 255, C.g * 255, C.b * 255, 255], (j * n + i) * 4); }
       const t = document.createElement('canvas'); t.width = t.height = n; t.getContext('2d').putImageData(im, 0, 0); g.drawImage(t, 0, 0, c.width, c.height); g.translate(half * k, half * k); g.scale(k, k); g.fillStyle = '#e9dcc0'; g.globalAlpha = 0.55; for (const b of this.buildings) g.fillRect(b.x - b.sx / 2, b.z - b.sz / 2, b.sx, b.sz); return { canvas: c, k, half };
     }
     g.fillStyle = '#0d1418'; g.fillRect(0, 0, c.width, c.height); g.translate(half * k, half * k); g.scale(k, k);
