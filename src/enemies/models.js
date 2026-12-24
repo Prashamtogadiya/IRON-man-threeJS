@@ -9,7 +9,7 @@ const TINT = {
 export const glowOf = (w) => TINT[w].glow;
 /** A sculpted body from tools/foes.py on its bones. scale: how large the model stands in the game. */
 export function beast(kind, world, scale = 1, grain = 1) {
-  const { hide: pal, glow } = TINT[world], root = new THREE.Group(), S = new THREE.Group(); S.scale.setScalar(scale); root.add(S); const mat = hide(kind, pal, glow, { cinder: 11, cryon: 9, dune: 5 }[world] ?? 9, grain), B = flesh(kind, S, mat);
+  const { hide: pal, glow } = TINT[world], root = new THREE.Group(), S = new THREE.Group(); S.scale.setScalar(scale); root.add(S); const mat = hide(kind, pal, glow, world === 'cinder' ? 11 : 9, grain), B = flesh(kind, S, mat);
   return { root, S, mat, B, glow, dispose() { B.mesh.skeleton.dispose(); mat.dispose(); root.removeFromParent(); } };
 }
 export function brute(world, big = false) {

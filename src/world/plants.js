@@ -21,7 +21,7 @@ export async function loadPlants(base, small) {
 const TURN = '#ifdef USE_INSTANCING\n vRy=normalize(vec2(instanceMatrix[0].x,instanceMatrix[0].z)); vUp=normalize(mat3(instanceMatrix)*normal).y;\n#else\n vRy=vec2(1.,0.); vUp=normal.y;\n#endif\n vUk=uv;';
 /** Leaves: each one faces the way it did in the scan, lets sunlight through from behind and moves in the wind. */
 function leaves(K, { tint = 0xffffff, dye = 0, snow = 0, time = mood.time }) {
-  const m = new THREE.MeshStandardMaterial({ map: K.maps[0], alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.72 }), px = K.maps[0].image.width;
+  const m = new THREE.MeshPhysicalMaterial({ map: K.maps[0], alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.78, specularIntensity: 0.22 }), px = K.maps[0].image.width;
   m.onBeforeCompile = (s) => {
     farPatch(s); Object.assign(s.uniforms, { uTime: time, uGust: mood.wind, uSunD: mood.sun, uLn: { value: K.maps[1] }, uDye: { value: C.set(tint).clone() }, uMix: { value: new THREE.Vector3(dye, snow, K.tall) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime,uGust; uniform vec3 uMix; varying vec2 vRy,vUk; varying float vUp;').replace('#include <begin_vertex>', `#include <begin_vertex>

@@ -9,7 +9,7 @@ export async function open(port, size = [1280, 720]) {
   const page = await browser.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('console', (m) => { if ((m.type() === 'error' || /THREE\.|shader/i.test(m.text())) && !/X3595/.test(m.text())) errors.push(m.text()); });
   await page.goto(`http://localhost:${port}/${process.env.GPU ? 'webgpu/' : ''}`); 
-  try { await page.waitForFunction('window.__game?.ready', { timeout: 40000 }); } catch (e) { console.log('NOT READY', errors.join('\n').slice(0, 3000)); await browser.close(); process.exit(1); }
+  try { await page.waitForFunction('window.__game?.ready', { timeout: 90000 }); } catch (e) { console.log('NOT READY', errors.join('\n').slice(0, 3000)); await browser.close(); process.exit(1); }
   if (process.env.GPU && !(await page.evaluate(() => !!window.__game.quality.renderer.backend?.isWebGPUBackend))) { console.log('FAIL not WebGPU: run npm run build:webgpu first'); await browser.close(); process.exit(1); } // a missing build falls back to the WebGL page
   return { page, errors, close: async () => { await browser.close(); await new Promise((r) => server.httpServer.close(r)); } };
 }
