@@ -112,7 +112,7 @@ export class Enemies {
   /** Jump clear of obstacles when boxed in or left far behind. */
   hunt(e, P, moving, dt) {
     e.stuck = moving && e.spd < e.speed * 0.2 ? e.stuck + dt : Math.max(0, e.stuck - dt * 2); e.far = e.dist > 190 ? e.far + dt : 0;
-    if (!moving || !e.mark) { e.mark = e.pos.clone(); e.markT = 0; } else if ((e.markT += dt) > 5) { if (e.mark.distanceTo(e.pos) < e.speed * 1.1) e.stuck = 9; e.mark.copy(e.pos); e.markT = 0; } // walking for five seconds and still in the same place
+    if (!moving || !e.spot) { e.spot = e.pos.clone(); e.spotT = 0; } else if ((e.spotT += dt) > 5) { if (e.spot.distanceTo(e.pos) < e.speed * 1.1) e.stuck = 9; e.spot.copy(e.pos); e.spotT = 0; } // walking for five seconds and still in the same place
     if (e.stuck < 1.6 && e.far < 3) return false; e.stuck = e.far = 0;
     const s = e.dist > 120 ? this.g.world.spawnPoint(P.pos, 45, 110) : this.g.world.crossing(P.pos.x, P.pos.z); this.leap(e, s.x + rand(-3, 3), 0, s.z + rand(-3, 3)); return true;
   }
@@ -178,7 +178,7 @@ export class Enemies {
       if (e.cd <= 0 && e.dist < 75 && g.physics.clear(e.pos, P.pos)) { e.state = 'cast'; e.st = 0; this.tell(e, 'Fan of shots'); g.sound.play('charge', g.near(e.pos, 90) * 0.5, e.pos); }
     }
     if (e.mark - e.hp > e.max * 0.2 || (e.cd2 <= 0 && e.state !== 'cast')) { // blink to a clear spot around the player
-      for (let i = 0; i < 12; i++) { const a = rand(6.283), d = rand(15, 27); v.set(P.pos.x + Math.cos(a) * d, 0, P.pos.z + Math.sin(a) * d); v.y = Math.max(P.pos.y + rand(0, 6), g.physics.height(v.x, v.z) + 4); if (!g.physics.clear(P.pos, v) || g.physics.castBall(v, u.set(0, 1, 0), 3) < 3) continue; const c = glowOf(g.world.id); g.fx.bolt(e.pos, v, c, 0.35); g.fx.sparks(e.pos, 24, c, 9); g.fx.flash(v, 3, c, 0.2); e.pos.copy(v); e.prev.copy(v); e.orbit = a; e.vel.set(0, 0, 0); g.sound.play('blink', g.near(v, 120), v); break; }
+      for (let i = 0; i < 24; i++) { const a = rand(6.283), d = rand(15, 27); v.set(P.pos.x + Math.cos(a) * d, 0, P.pos.z + Math.sin(a) * d); v.y = Math.max(P.pos.y + rand(0, 6), g.physics.height(v.x, v.z) + 4); if (v.distanceTo(e.pos) < 9 || !g.physics.clear(P.pos, v) || g.physics.castBall(v, u.set(0, 1, 0), 3) < 3) continue; const c = glowOf(g.world.id); g.fx.bolt(e.pos, v, c, 0.35); g.fx.sparks(e.pos, 24, c, 9); g.fx.flash(v, 3, c, 0.2); e.pos.copy(v); e.prev.copy(v); e.orbit = a; e.vel.set(0, 0, 0); g.sound.play('blink', g.near(v, 120), v); break; }
       e.mark = e.hp; e.cd2 = rand(4, 7);
     }
     const s = e.vel.length() || 1; v.copy(e.vel).multiplyScalar(1 / s); if (g.physics.castBall(e.pos, v, s * dt + 1.8) < s * dt + 1.8) { e.vel.multiplyScalar(-0.3); e.vel.y += 6; } e.pos.addScaledVector(e.vel, dt); e.pos.y = Math.max(e.pos.y, g.physics.height(e.pos.x, e.pos.z) + 2.6); e.spd = s;
