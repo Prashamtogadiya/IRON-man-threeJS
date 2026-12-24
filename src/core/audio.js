@@ -180,6 +180,7 @@ export class Sound {
       case 'liftoff': T('liftoff', 0.95, { vary: 0.04 }); this.tone('sine', 50, 104, 0.42, 0.3, o); this.dip(0.3); break;
       case 'boost': T('boost', 0.85, { vary: 0.05 }); this.tone('sine', 84, 32, 0.5, 0.4, o); break;
       case 'brake': T('brake', 0.5); break;
+      case 'skid': T('metal', 0.22 * k, { rate: 0.55, len: 0.7, vary: 0.1 }); this.burst(2600, 700, 0.42, 0.2 * k, o, 'bandpass'); this.burst(420, 160, 0.4, 0.22 * k, o); T('servo', 0.12 * k, { rate: 0.7 }); break;
       case 'splash': T('stomp', 0.22, { rate: 0.7, cut: 700 }); this.burst(1500, 260, 0.5, 0.34, o); this.burst(5200, 1500, 0.8, 0.16, o, 'highpass'); this.burst(700, 2600, 0.35, 0.12, o, 'bandpass'); break;
       case 'land': T('stomp', 0.4, { rate: 1.12 }); this.burst(900, 180, 0.2, 0.12, o); break;
       case 'ignite': T('boost', 0.7, { rate: 1.22, len: 1 }); break;

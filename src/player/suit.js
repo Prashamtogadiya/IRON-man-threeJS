@@ -8,6 +8,7 @@ import { ease, lerp, clamp, smooth } from '../core/util.js';
 
 const PILOT = { h: 0.262, y: -0.036, z: 0.092 };
 const L1 = 0.45, L2 = 0.44, HIP = 0.95; // thigh, shin, hip height above the sole
+const LEGS = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'], ARMS = ['armL', 'foreL', 'handL', 'fingL', 'tipL', 'armR', 'foreR', 'handR', 'fingR', 'tipR'];
 const DOWN = new THREE.Vector3(0, -1, 0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
@@ -83,7 +84,7 @@ export class Suit {
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
-    this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin);
+    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin);
   }
   /** Whoever is inside: a flight hood, goggles and a mask, seen only while the faceplate is up. */
   pilot(head) {
@@ -175,7 +176,7 @@ export class Suit {
     let bob = 0, shift = 0, rate = 16, legYaw = 0, w = 1, look = 0.8, still = false, clip = 0; this.stick = 0;
     const open = s.mode === 'boost' ? 1 : s.mode === 'hover' ? 0.62 : 0.12, fast = clamp(s.v.length() / 60); P('finL', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, open * 0.35, open * 0.2); P('finR', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, -open * 0.35, -open * 0.2); this.visor += (this.visorTo - this.visor) * ease(7, dt); this.man.visible = this.visor > 0.04 && !this.inside; this.inner.visible = !this.man.visible && !this.inside; P('face', -this.visor * 1.75); J.face.position.set(0, 0.16 + this.visor * 0.012, -0.012 - this.visor * 0.004);
     // a landing is held for a moment when nothing pushes on, and shaken off at once when running
-    if (s.landT > this.lastLand) { this.landK = s.landHard; this.land = 0.35 + 0.65 * s.landHard; } this.lastLand = s.landT; this.land = Math.max(0, this.land - dt * (s.speed > 2 || s.mode !== 'ground' ? 3 : 1));
+    if (s.landT > this.lastLand) { this.landK = s.landHard; this.land = 0.35 + 0.65 * s.landHard; } this.lastLand = s.landT; this.land = Math.max(0, this.land - dt * (s.skid > 0.5 ? 0.55 : s.speed > 2 || s.mode !== 'ground' ? 3 : 1));
     if (s.mode === 'ground') {
       const v = s.speed; still = v <= 0.4; const G = M.planted(dt, s.yaw, still && !this.land); if (dt > 0) M.ground(dt, this.feel('L', s), this.feel('R', s)); const H = HIP - 0.06;
       const mv = this.moves, C = mv.clips, B = mv.clear(this.B), W = C.walk.gait * 0.89, JG = C.jog.gait * 0.89, SP = C.sprint.gait * 0.89;
@@ -194,6 +195,12 @@ export class Suit {
         A('R', { x: 0.09 + breath * 1.4 - 0.75 * palm - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, sw) * 0.03 - 0.05 * palm, y: 0.35 * palm, bend: 0.3 + 1.3 * palm + 0.4 * fist, tw: lerp(0.42, 0.04, palm), ext: 0.06 - 0.25 * palm, grip: lerp(lerp(0.42, 0.95, fist * flex), flex, palm) });
         P('torso', 0.02 + breath * 0.6 + low * 0.24 - 0.05 * fist, Math.sin(p) * S * 0.1 * is('look'), sw * 0.045); P('chest', breath - 0.09 * (sh + fist + is('sky')) + low * 0.08, Math.sin(p) * S * 0.2 * is('look') - 0.12 * palm, -sw * 0.05);
         P('head', -0.02 + low * 0.18 + 0.42 * palm - 0.5 * is('sky') + Math.sin(p) * 0.12 * is('neck'), Math.sin(t * 0.45) * 0.06 + Math.sin(p) * S * (0.85 * is('look') + 0.4 * is('sky')) - 0.32 * palm, Math.sin(p) * S * 0.34 * is('neck') + sw * 0.03); rate = a ? 7 : 11; look = 0.8 * (1 - k);
+      }
+      if (s.skid > 0.02 && Math.abs(s.moveAngle) < 1.7) { // boots dug in: one leg out in front, weight behind it
+        const k = smooth(s.skid) * smooth(v / 4), side = s.pivot || 1, F = side > 0 ? 'L' : 'R', K = side > 0 ? 'R' : 'L', m = side; bob = lerp(bob, -0.24, k); const keep = this.keep; for (const n of LEGS) keep[n].copy(this.q[n]);
+        this.legIK(F, 0.56, H + bob - 0.02, 0.22, 0.1 * m, 0.2 * m); this.legIK(K, -0.3, H + bob, 0.62, -0.16 * m, -0.45 * m); for (const n of LEGS) this.q[n].copy(q1.copy(keep[n]).slerp(this.q[n], k));
+        for (const [n, x, y] of [['torso', -0.3, 0.32 * m], ['chest', -0.02, 0.2 * m], ['head', 0.22, -0.4 * m]]) this.q[n].slerp(q1.setFromEuler(e1.set(x, y, -0.1 * m * (n !== 'head'), 'XYZ')), k); for (const n of ARMS) keep[n].copy(this.q[n]);
+        A(F, { x: 0.75, out: 0.85, bend: 0.55, tw: 0.7, ext: 0.7, grip: 0.1 }); A(K, { x: -0.7, out: 0.75, bend: 0.6, tw: 0.7, ext: 0.6, grip: 0.15 }); for (const n of ARMS) this.q[n].copy(q1.copy(keep[n]).slerp(this.q[n], k)); this.stick = Math.max(this.stick, k); rate = 24;
       }
       if (this.land > 0) { // one knee and one fist to the ground after a hard drop, then rise
         const k = smooth(this.land / 0.42) * this.landK, drop = 0.5 * k; bob -= drop;
