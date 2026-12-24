@@ -93,10 +93,10 @@ class Part:
     """name, paint, joint. pair: also exists mirrored on the other side. half: drawn as one half that meets its mirror image in the middle."""
     def __init__(s, joint, name, tint, make, pair=False, half=False, sharp=1.): s.joint, s.name, s.tint, s.make, s.pair, s.half, s.sharp = joint, name, tint, make, pair, half, sharp; PLATES.append(s)
 
-def plate(joint, name, tint, form, proj, pts, h=.013, t=.009, b=.0026, r=.006, steps=(), folds=(), cuts=(), bolts=(), slots=(), tilt=0., crown=0., pair=False, half=False, sharp=1., grid=.013, seam=0., shape=None):
+def plate(joint, name, tint, form, proj, pts, h=.013, t=.009, b=.0026, r=.006, steps=(), folds=(), cuts=(), bolts=(), slots=(), tilt=0., crown=0., pair=False, half=False, sharp=1., grid=.013, seam=0., shape=None, lined=False):
     """h height above the form, t wall depth, b edge radius, r corner radius.
     steps: [(outline, height, bevel)] raised or sunk areas. folds: [(line, width, height)] creases like those pressed into a car door.
-    cuts: [(line, width, depth)] fine grooves. bolts: [(u, v, radius)]. slots: [(u, v, length, width, angle)] vents. tilt: lifts the lower edge so that rows overlap. seam: a fine groove this far in from the edge."""
+    cuts: [(line, width, depth)] fine grooves. bolts: [(u, v, radius)]. slots: [(u, v, length, width, angle)] vents. tilt: lifts the lower edge so that rows overlap. seam: a fine groove this far in from the edge. lined: it also has an inner side, for plates that open."""
     closed = not half; skin = Skin(form, proj); mid = np.mean([p[1] for p in pts])
     def make(fine):
         k = 9 if fine else 3; gap = .003 if fine else .017; O = even(fillet(pts, r, k, closed), gap, closed); n2 = outward(O, closed); full = O if closed else np.concatenate([O, O[::-1] * A(-1, 1)])
@@ -173,7 +173,7 @@ def plate(joint, name, tint, form, proj, pts, h=.013, t=.009, b=.0026, r=.006, s
         if len(new): V.append(X + n * z[:, None]); NN.append(N); U.append(co[new])
         M = Mesh(np.concatenate(V), np.concatenate(NN), np.concatenate(U), np.concatenate(T + [idx[F]]))
         if half: e = np.abs(M.U[:, 0]) < 1e-6; M.V[e, 0] = 0; M.N[e, 0] = 0; M.N = unit(M.N)
-        used = np.zeros(len(M.V), bool); used[M.T] = True; re = np.cumsum(used) - 1; return Mesh(M.V[used], M.N[used], M.U[used], re[M.T]).turn()
+        used = np.zeros(len(M.V), bool); used[M.T] = True; re = np.cumsum(used) - 1; M = Mesh(M.V[used], M.N[used], M.U[used], re[M.T]).turn(); return join([M, Mesh(M.V - M.N * t * .8, -M.N, M.U, M.T.copy()).turn()]) if lined else M
     return Part(joint, name, tint, make, pair, half, sharp)
 
 def sleeve(joint, name, tint, form, proj, v0, v1, width, h=.0, rib=0., pitch=.01, sharp=.5, half=False, grid=.018):

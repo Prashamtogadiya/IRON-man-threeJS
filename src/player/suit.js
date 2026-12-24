@@ -6,7 +6,7 @@ import { crowd } from '../world/people.js';
 import { far } from '../world/sunshadow.js';
 import { ease, lerp, clamp, smooth } from '../core/util.js';
 
-const PILOT = { h: 0.278, y: -0.047, z: 0.096 };
+const PILOT = { h: 0.262, y: -0.036, z: 0.092 };
 const L1 = 0.45, L2 = 0.44, HIP = 0.95; // thigh, shin, hip height above the sole
 const DOWN = new THREE.Vector3(0, -1, 0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
@@ -61,7 +61,7 @@ const flameMat = () => new THREE.ShaderMaterial({
     }`,
 });
 
-/** Original powered armour, sculpted in tools/suit.py. Faces +Z; root origin sits at the hips. */
+/** Original powered armour, built in Blender by tools/hero.py. Faces +Z; root origin sits at the hips. */
 export class Suit {
   constructor(skin) {
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
@@ -95,7 +95,7 @@ export class Suit {
     }
     g.visible = false; head.add(g);
     // the front of the inner helmet is a separate piece, so it can leave with the faceplate
-    const m = head.children.find((c) => c.isMesh && c.material === this.mat), h = hero.joints.head, I = m.geometry.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) { const a = I[i]; (h.plates[h.id[a * 2 + 1]][0] === 'u_head' && h.pos[a * 3 + 2] / 32000 > 0.012 ? B : A).push(I[i], I[i + 1], I[i + 2]); }
+    const m = head.children.find((c) => c.isMesh && c.material === this.mat), h = hero.joints.head, I = m.geometry.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) { const a = I[i]; (h.plates[h.id[a * 2 + 1]][0] === 'u_head' ? B : A).push(I[i], I[i + 1], I[i + 2]); }
     const f = m.geometry.clone(); m.geometry.setIndex(A); f.setIndex(B); this.inner = new THREE.Mesh(f, this.mat); this.inner.frustumCulled = false; head.add(this.inner);
   }
   /** Inside the helmet only the arms stay in view. */
