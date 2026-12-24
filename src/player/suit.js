@@ -20,7 +20,7 @@ function armour(U) {
       vL=position; vLn=normal; vS=vec4(uv,aT);
       if(aC.w>=0.&&uBuild<1.){ float k=1.-smoothstep(0.,1.,clamp((uBuild*1.35-aC.w*.85)/.42,0.,1.)); vec3 o=normalize(vec3(aC.x,.15*aC.y,aC.z)+vec3(.001)); float a=k*(2.+aC.w*3.), c=cos(a), n=sin(a); vec3 q=(transformed-aC.xyz)*(k>.995?0.:1.); q.xz=mat2(c,n,-n,c)*q.xz; transformed=aC.xyz+q+o*k*(.35+aC.w*.6)+vec3(0.,k*(1.-k)*.5,0.); }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform float uDmg; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo;
+      varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut;
       float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float ns(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -30,7 +30,11 @@ function armour(U) {
         float grime=smoothstep(.06,.5,K.b); base*=1.-.78*grime; gR+=grime*.35;
         if(under>.5){ vec2 w=vec2(vL.y*240.,atan(vL.x,vL.z)*30.); base*=.62+.5*smoothstep(.15,.6,abs(fract(w.x)-.5)*2.)*smoothstep(.05,.4,abs(fract(w.y+floor(w.x)*.5)-.5)*2.); }
         base*=.3+.7*K.r;
-        float dn=ns(vL*9.+5.)*.62+ns(vL*34.)*.38, lim=1.02-uDmg*.42; gSoot=smoothstep(lim,lim+.16,dn); gEmber=smoothstep(lim-.015,lim+.02,dn)*(1.-smoothstep(lim+.02,lim+.055,dn))*step(.02,uDmg);
+        float dn=ns(vL*9.+5.)*.62+ns(vL*34.)*.38, lim=1.02-uDmg*.42; gSoot=smoothstep(lim,lim+.16,dn); gEmber=smoothstep(lim-.01,lim+.015,dn)*(1.-smoothstep(lim+.015,lim+.035,dn))*smoothstep(.6,1.,uDmg)*smoothstep(.55,.7,ns(vL*21.+3.));
+        // burns on the side that was hit, and scratches down to bare metal
+        vec3 wn=normalize((vec4(normalMatrix*vLn,0.)*viewMatrix).xyz); float burn=0.; for(int i=0;i<4;i++){ vec4 h=uScar[i]; burn=max(burn,smoothstep(.62,1.05,dot(wn,h.xyz)+(dn-.5)*1.1)*h.w); }
+        float cut=0.; for(int i=0;i<2;i++){ float a=i==0?.62:2.3; vec2 q=vec2(vL.x*.8+vL.z*.6,vL.y); q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))*(i==0?31.:23.); float id=floor(q.y), y=abs(q.y-id-.5), w=fwidth(q.y), n=hh(vec3(id*.37+float(i)*5.1,2.7,1.3)); cut=max(cut,step(1.-uDmg*.34-burn*.3,n)*smoothstep(.62,.7,ns(vec3(q.x*.24+id*3.7,id*1.3,float(i)*7.)))*(1.-smoothstep(.05,.05+max(w,.05),y))*clamp(.35/max(w,.01),0.,1.)); }
+        gCut=cut*(1.-under); base=mix(base,vec3(.62,.6,.57),gCut*.85); gR=mix(gR,.3,gCut); gM=mix(gM,1.,gCut); gSoot=max(gSoot,burn*.9*(1.-gCut*.7)); gEmber+=smoothstep(.55,.8,burn)*smoothstep(.7,.8,ns(vL*46.))*.3;
         diffuseColor.rgb=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(gR+gSoot*.45,.06,1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=gM*(1.-gSoot*.6);')
@@ -55,8 +59,8 @@ const flameMat = () => new THREE.ShaderMaterial({
 /** Original powered armour, sculpted in tools/suit.py. Faces +Z; root origin sits at the hips. */
 export class Suit {
   constructor(skin) {
-    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
-    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); this.mat = armour({ uDmg: this.dmg, uBuild: this.build, uSN: { value: hero.normal }, uSM: { value: hero.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } });
+    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
+    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); this.mat = armour({ uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: hero.normal }, uSM: { value: hero.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } });
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.lamps = [];
     const J = (name, parent, x, y, z, part = name, side = 1, dy = 0, dz = 0) => {
       const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this.joints[name] = g;
@@ -91,6 +95,8 @@ export class Suit {
   }
   /** Inside the helmet only the arms stay in view. */
   setInside(on) { if (this.inside === on) return; this.inside = on; for (const [n, g] of Object.entries(this.joints)) if (!/^(arm|fore|hand|fing|tip)/.test(n)) for (const c of g.children) if (c.isMesh && !this.flames.includes(c)) c.visible = !on; }
+  /** Remember where a hit came from (a world direction), so the burn stays on that side of the suit. */
+  scar(d, power) { this.root.getWorldQuaternion(q1).invert(); v1.copy(d).normalize().applyQuaternion(q1); let s = this.scars.find((o) => o.w > 0.05 && o.d.dot(v1) > 0.86); if (!s) { s = this.scars[this.scarN]; this.scarN = (this.scarN + 1) % 4; s.w = 0; s.d.copy(v1); } s.w = Math.min(1, s.w + power); }
   /** The suit mirrors the sky of the world it stands in. */
   setSky(tex, k) { this.mat.envMap = tex; this.mat.envMapIntensity = k; this.mat.needsUpdate = true; }
   setDetail(on) { this.mat.clearcoat = on ? 1 : 0; this.mat.needsUpdate = true; }
@@ -215,7 +221,7 @@ export class Suit {
       J['arm' + n].quaternion.slerp(q1.setFromUnitVectors(DOWN, v1), w); J['fore' + n].quaternion.slerp(q1.setFromEuler(e1.set(0, -sd * 0.95, 0, 'XYZ')), w); J['hand' + n].quaternion.slerp(q1.setFromEuler(e1.set(fist ? 0 : 1.3, -sd * 2.19, 0, 'YXZ')), w); const g = fist ? 1 : 0.02; J['fing' + n].quaternion.slerp(q1.setFromEuler(e1.set(-g * 1.45, 0, 0, 'XYZ')), w); J['tip' + n].quaternion.slerp(q1.setFromEuler(e1.set(-0.1 - g * 1.6, 0, 0, 'XYZ')), w);
     }
     // the suit shows how much it has taken: soot and embers, and lights that fail near the end
-    this.dmg.value += (clamp(s.hurt * 1.15) - this.dmg.value) * ease(3, dt); const fail = low > 0.1 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.62 ? 0.25 : 1; this.glow.color.copy(this.glowC).multiplyScalar(3 * fail * (1 + 0.8 * s.power) * (1 + 0.05 * Math.sin(t * 3)));
+    this.dmg.value += (clamp(s.hurt * 1.15) - this.dmg.value) * ease(3, dt); this.root.getWorldQuaternion(q1); this.scars.forEach((o, i) => { o.w = Math.max(0, Math.min(o.w, s.hurt * 5) - dt * 0.012); v1.copy(o.d).applyQuaternion(q1); this.scarU.value[i].set(v1.x, v1.y, v1.z, o.w); }); const fail = low > 0.1 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.62 ? 0.25 : 1; this.glow.color.copy(this.glowC).multiplyScalar(3 * fail * (1 + 0.8 * s.power) * (1 + 0.05 * Math.sin(t * 3)));
     this.flames.forEach((f) => {
       const kd = f.userData.kind, aim = kd === 'L' ? s.aimL : s.aimR, th = kd === 'L' || kd === 'R' ? s.thrust * (1 - aim) * 0.85 : kd === 'back' ? Math.max(0, s.thrust - 0.35) * 1.4 : s.thrust, u = f.material.uniforms;
       u.k.value += (th - u.k.value) * ease(18, dt); u.time.value = t; f.visible = u.k.value > 0.03 && !(this.inside && kd.length > 1);
