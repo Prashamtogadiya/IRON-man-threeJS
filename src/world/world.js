@@ -34,12 +34,14 @@ const MAPS = { prime: { plan: meridianPlan, build: buildMeridian }, neon: { plan
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
 const UPV = new THREE.Vector3(0, 1, 0), BLOCK = { tower: 0, mid: 1, park: 2, plaza: 3 };
 
+/** Colour of shadows and highlights per world, as film would show it: cool against warm. */
+const GRADE = { prime: [[-0.014, 0, 0.018], [0.014, 0.005, -0.014]], neon: [[0, -0.008, 0.02], [0.012, 0.002, -0.004]], cinder: [[-0.012, 0.003, 0.016], [0.012, 0.002, -0.014]], cryon: [[-0.012, 0, 0.012], [0.014, 0.006, -0.01]], dune: [[-0.016, 0.003, 0.02], [0.01, 0.003, -0.012]], xanthe: [[-0.004, 0.002, 0.012], [0.01, 0.002, -0.004]] };
 export class World {
   constructor(id, scene, physics, quality, photo) {
     this.photo = photo;
     this.id = id; this.def = WORLDS[id]; this.scene = scene; this.physics = physics; this.q = quality;
     this.group = new THREE.Group(); scene.add(this.group);
-    this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0;
+    this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0; const [lo, hi] = GRADE[id]; mood.lo.value.set(...lo); mood.hi.value.set(...hi);
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     this.breaks = new Breakables(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     if (id === 'prime') { const b = new Base(this); if (b.stands) this.base = b; }
