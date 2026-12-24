@@ -34,7 +34,7 @@ export class Director {
     const { g } = this; this.t -= dt;
     if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson && !g.events.active && !g.story.active && !g.modes.active) { if (!g.events.offer()) this.open(); }
     else if (this.state === 'warn' && this.t <= 0) {
-      this.state = 'fight'; this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p);
+      this.state = 'fight'; this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p); if (this.big) { const e = this.foes.find((q) => q.boss); if (e) g.lens.boss(e); }
       g.fx.explode(p, this.size * 0.8, glowOf(g.world.id));
     } else if (this.state === 'fight') {
       this.time += dt; if (!this.foes.length || !this.foes.every((e) => e.dead)) return;

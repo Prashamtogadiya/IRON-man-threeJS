@@ -29,6 +29,7 @@ import { Ally } from './player/ally.js';
 import { Voice } from './core/voice.js';
 import { Photo } from './ui/photo.js';
 import { smooth } from './core/util.js';
+import { Lens } from './core/lens.js';
 import { loadSheets } from './fx/sheets.js';
 
 const P0 = new THREE.Vector3();
@@ -41,7 +42,7 @@ class Game {
     this.quality = new Quality(canvas); this.quality.opt = this.save.opt; await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
     await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); this.sizeUi(); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)]))); this.photo.prime = { day: this.photo.prime, dusk: await loadSky('belfast_sunset'), storm: await loadSky('overcast_soil') };
-    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.g = this; this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
+    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.g = this; this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.lens = new Lens(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
     this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title');
     this.input.onLockLost = () => { if (this.state === 'play') this.menuPage('pause'); else if (this.state === 'photo') this.photo_.close(); };
     this.input.onKey = (c) => {
@@ -57,7 +58,7 @@ class Game {
   }
   load(id) {
     if (!WORLDS[id]) id = 'prime';
-    this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
+    this.lens?.end(true); this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
     this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = this.world.def.land?.type === 'sand' ? 0xd2a06c : this.world.def.land ? 0x6f66a0 : this.world.def.snow ? 0xe6eef4 : 0;
     this.fx.sunC.set(this.world.def.sky.sun).multiplyScalar(this.world.def.sun > 1.5 ? 1 : 0.32); this.player.spawn(); this.abilities.reset(); this.director.reset(); this.goals.setWorld(this.world); this.hud.setWorld(this.world); this.save.world = id; store(this.save);
     this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera);
@@ -96,19 +97,19 @@ class Game {
 
   /** One deterministic 60 Hz tick. */
   step() {
-    this.player.updateAim(this.camera); this.player.step(STEP); this.goals.step(STEP); this.abilities.step(STEP); this.enemies.step(this.abilities.timeT > 0 ? STEP * 0.22 : STEP); this.shots.step(STEP); this.events.step(this.abilities.timeT > 0 ? STEP * 0.5 : STEP); this.director.step(STEP); this.story.step(STEP); this.modes.step(STEP); if (this.input.hit('KeyN')) this.ally.call(); this.ally.step(STEP); this.world.step(STEP, this); this.physics.step(); this.input.pressed.clear();
+    this.player.updateAim(this.lens.live ? this.lens.eye : this.camera); this.player.step(STEP); this.goals.step(STEP); this.abilities.step(STEP); this.enemies.step(this.abilities.timeT > 0 ? STEP * 0.22 : STEP); this.shots.step(STEP); this.events.step(this.abilities.timeT > 0 ? STEP * 0.5 : STEP); this.director.step(STEP); this.story.step(STEP); this.modes.step(STEP); if (this.input.hit('KeyN')) this.ally.call(); this.ally.step(STEP); this.world.step(STEP, this); this.physics.step(); this.input.pressed.clear();
   }
   frame(now) {
     const ms = now - this.last; this.last = now; this.input.poll(Math.min(ms / 1000, 0.1), this); if (ms <= 0) return; const real = Math.min(ms / 1000, 0.1), playing = this.state === 'play'; let dt = 0;
     if (playing) {
       const i = this.input; if (i.dx || i.dy) { this.player.look(i.dx, i.dy); i.dx = i.dy = 0; }
-      this.slowT = Math.max(0, this.slowT - real); dt = real * (this.slowT > 0 ? 0.3 : 1); this.acc += dt; let n = 0;
+      this.slowT = Math.max(0, this.slowT - real); this.lens.tick(real); dt = real * Math.min(this.slowT > 0 ? 0.3 : 1, this.lens.rate); this.acc += dt; let n = 0;
       while (this.acc >= STEP && n++ < 6) { this.step(); this.acc -= STEP; } if (this.acc > STEP) this.acc = 0;
     } else if (this.state === 'photo') this.photo_.frame(real); else if (this.state === 'cine') dt = 0; else if (this.showcase) { const S = this.world.def.sunDir; if (this.state === 'title') this.player.facing = Math.atan2(S[0], S[2]) - 0.35; this.player.yaw = this.player.facing + (this.state === 'title' ? 0 : 0.2) - 0.42 + Math.sin(now * 0.00021) * (this.state === 'title' ? 0.3 : 1.2); this.player.pitch = -0.03; } else if (this.view) { this.player.yaw = this.view[0]; this.player.pitch = this.view[1]; }
     this.draw(dt, playing ? this.acc / STEP : 1, playing ? dt : this.showcase || this.state === 'cine' ? real : 0); if (playing) this.quality.tick(ms);
   }
   draw(dt, alpha, animDt = dt) {
-    this.player.render(animDt, alpha, this.camera); if (this.state === 'cine') this.scene_(animDt); if (this.blend?.t > 0) { const B = this.blend, C = this.camera, k = smooth(1 - B.t / B.d); B.t -= Math.max(dt, 1 / 120); C.position.lerpVectors(B.p, C.position, k); C.quaternion.slerpQuaternions(B.q, C.quaternion, k); C.updateMatrixWorld(); }
+    this.player.render(animDt, alpha, this.camera); if (this.state === 'cine') this.scene_(animDt); if (this.state === 'play') this.lens.apply(); if (this.blend?.t > 0) { const B = this.blend, C = this.camera, k = smooth(1 - B.t / B.d); B.t -= Math.max(dt, 1 / 120); C.position.lerpVectors(B.p, C.position, k); C.quaternion.slerpQuaternions(B.q, C.quaternion, k); C.updateMatrixWorld(); }
     this.events.render(dt, this.world.time); this.enemies.render(dt, alpha); this.shots.render(alpha); this.abilities.render(dt, alpha); this.director.render(dt, this.camera); this.goals.render(this.world.time); this.story.render(dt, this.world.time); this.ally.render(dt, alpha); this.voice.step();
     this.fx.render(dt, this.player, this.physics, this.camera, this.quality.renderer.domElement.height); this.world.render(animDt, this.camera, this.player.rpos, this.state === 'play' ? this.player : null);
     if (this.state === 'play') {

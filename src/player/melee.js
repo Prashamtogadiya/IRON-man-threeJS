@@ -42,7 +42,7 @@ export class Melee {
   start(b, e) {
     const p = this.g.player, S = p.suit; this.b = b; this.t = 0; this.done = this.first = this.queued = false; this.e = e; p.aimHold[0] = p.aimHold[1] = 0; p.evade = null; if (b !== FINISH) this.n = this.moves.indexOf(b); if (b.round) p.twirl = -Math.PI * 2;
     if (b.clip) { S.act = null; S.play(b.clip, { speed: b.speed, from: b.from ?? 0, to: b.to ?? 0.86, fade: 0.05 }); } else { S.clip = null; S.act = { name: b.act, t: 0, d: b.end }; }
-    if (e && p.mode !== 'ground' && p.mode !== 'hover') { p.mode = 'hover'; p.slam = false; } if (b === FINISH) { p.zoom = 1; this.g.enemies.stun(e, 3); e.stun = Math.max(e.stun, 1.8); this.g.goals.bump('finish'); this.g.hud.toast('Finishing move', true); } this.g.sound.play(b.cut ? 'slash' : 'swing', b.heavy ? 1 : 0.7); return true;
+    if (e && p.mode !== 'ground' && p.mode !== 'hover') { p.mode = 'hover'; p.slam = false; } if (b === FINISH) { p.zoom = 1; this.g.enemies.stun(e, 3); e.stun = Math.max(e.stun, 1.8); this.g.goals.bump('finish'); this.g.hud.toast('Finishing move', true); this.g.lens.finish(e, this); } this.g.sound.play(b.cut ? 'slash' : 'swing', b.heavy ? 1 : 0.7); return true;
   }
   /** Moves the body to where the blow will land. Called by the player instead of normal steering. */
   drive(p, dt) {

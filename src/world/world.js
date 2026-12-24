@@ -120,7 +120,7 @@ export class World {
   buildGround() {
     const px = new Uint8Array(N * N * 4); this.blocks.forEach((b, i) => { px[i * 4] = b; px[i * 4 + 3] = 255; });
     const tex = this.tex = new THREE.DataTexture(px, N, N); tex.needsUpdate = true;
-    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; const mat = groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror); this.land.build(mat, this.group, false, this.detail); this.land.beyond(mat, this.group, this.detail); this.physics.terrain(this.land); for (const m of pave(this.physics, (i) => this.id === 'prime' && i === 8, this.decks).meshes(mat)) { this.group.add(m); this.land.chunks.push(m); } // drawn after buildings, so covered ground is skipped
+    this.mirror = (this.def.wet || this.id === 'prime') && this.q.tier.mirror ? new Mirror() : null; const mat = groundMaterial(this.def, tex, this.shadeMap(), CITY, this.detail, this.mirror); this.land.build(mat, this.group, false, this.detail); this.land.beyond(mat, this.group, this.detail); this.physics.terrain(this.land); for (const m of pave(this.physics, (i) => this.id === 'prime' && i === 8, this.decks).meshes(mat)) { m.geometry.setAttribute('aL', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 2), 2)); this.group.add(m); this.land.chunks.push(m); } // drawn after buildings, so covered ground is skipped
     const over = this.span; if (over) this.span = (x, z) => { const y = over(x, z); return y === 0 ? -drop(x, z) : y; };
   }
   finishLand(paint) { this.landMat = landMaterial(this.def, this.detail, paint); this.land.build(this.landMat, this.group, true, this.detail); this.land.beyond(this.landMat, this.group, this.detail); this.physics.terrain(this.land); }
@@ -272,7 +272,7 @@ export class World {
     s.shadow.mapSize.set(t.shadow, t.shadow); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.12;
   }
   /** Run just before the main picture. */
-  reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), this.flora_, this.gateBase], this.time); }
+  reflect(camera) { if (this.mirror) this.mirror.level = clamp(mood.wet.value * 2.2); this.mirror?.render(this.q.renderer, this.scene, camera, [...this.land.chunks, ...(this.land.ranges ?? []), ...(this.woods?.meshes ?? []), this.grass, this.weather, this.hours?.rain, this.traffic?.lit, ...(this.people?.sets.flat() ?? []), this.life?.tm && null, ...(this.life?.cards ?? []), ...(this.kit?.fine ?? []), this.flora_, this.gateBase], this.time); }
   render(dt, camera, focus, player) {
     this.life?.update(dt, this.time, player); this.hours.render(dt, camera); this.people?.render(dt, camera); this.breaks.render(); this.street?.render(camera); this.scatter.render(camera); mood.time.value = this.time; if (this.traffic) { this.lights?.(this.traffic.t); this.traffic.sync(false); this.traffic.show(camera); } this.showTrees(camera); this.skylight?.update(dt);
     this.time += dt; this.wind.value = this.time; if (this.beacon) this.beacon.visible = this.time % 1.6 < 0.9;

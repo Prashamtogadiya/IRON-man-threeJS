@@ -58,7 +58,7 @@ export class Enemies {
   call(e, kind) { this.g.sound.creature(e.type, kind, this.g.near(e.center, e.boss ? 320 : e.solid || e.radius > 1.4 ? 130 : 75), e.center); }
   kill(e) {
     const { g } = this, glow = glowOf(g.world.id); e.hp = 0; e.dead = 1e-4; e.char?.remove(); e.char = null;
-    const body = this.fall(e); e.body = body; g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); } this.call(e, 'die');
+    const body = this.fall(e); e.body = body; g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); if (e.boss) g.lens.kill(e); } this.call(e, 'die');
     g.director.onKill(e); g.goals.bump('kills'); g.goals.bump(e.type); g.fx.flash(e.center, e.radius * 4, 0xffffff, 0.14); g.fx.ring(e.center, e.radius * 5, glow, undefined, 0.7);
   }
   stun(e, t) { if (e.broken > 0) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
