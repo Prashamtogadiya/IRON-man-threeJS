@@ -97,6 +97,8 @@ def plate(joint, name, tint, form, proj, pts, h=.013, t=.009, b=.0026, r=.006, s
     """h height above the form, t wall depth, b edge radius, r corner radius.
     steps: [(outline, height, bevel)] raised or sunk areas. folds: [(line, width, height)] creases like those pressed into a car door.
     cuts: [(line, width, depth)] fine grooves. bolts: [(u, v, radius)]. slots: [(u, v, length, width, angle)] vents. tilt: lifts the lower edge so that rows overlap. seam: a fine groove this far in from the edge. lined: it also has an inner side, for plates that open."""
+    if hasattr(proj, 'fit'): # drawn for a limb of another size
+        kx, ky = proj.fit; F = lambda P: [(p[0] * kx, p[1] * ky, *p[2:]) for p in P]; pts, bolts, slots = F(pts), F(bolts), F(slots); steps, folds, cuts = [[(F(q), *r_) for q, *r_ in G] for G in (steps, folds, cuts)]
     closed = not half; skin = Skin(form, proj); mid = np.mean([p[1] for p in pts])
     def make(fine):
         k = 9 if fine else 3; gap = .003 if fine else .017; O = even(fillet(pts, r, k, closed), gap, closed); n2 = outward(O, closed); full = O if closed else np.concatenate([O, O[::-1] * A(-1, 1)])

@@ -73,13 +73,13 @@ export class Suit {
       return g;
     };
     const PI = Math.PI, mark = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
-    const legs = J('legs', this.body, 0, 0, 0), torso = J('torso', this.body, 0, 0.12, 0), chest = J('chest', torso, 0, 0.2, 0), head = J('head', chest, 0, 0.335, 0); J('face', head, 0, 0.16, -0.012, 'face', 1, -0.16, 0.012); this.pilot(head); this.core = mark(chest, 0, 0.192, 0.14);
+    const legs = J('legs', this.body, 0, 0, 0), torso = J('torso', this.body, 0, 0.12, 0), chest = J('chest', torso, 0, 0.2, 0), head = J('head', chest, 0, 0.335, 0.012); J('face', head, 0, 0.16, -0.012, 'face', 1, -0.16, 0.012); this.pilot(head); this.core = mark(chest, 0, 0.158, 0.174);
     for (const [n, s] of [['L', 1], ['R', -1]]) {
-      J('fin' + n, chest, s * 0.11, 0.28, -0.15, 'fin', s);
-      const up = J('arm' + n, chest, s * 0.246, 0.252, 0, 'arm', s), fore = J('fore' + n, up, 0, -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, -0.29, 0, 'hand', s), fing = J('fing' + n, hand, 0, -0.082, 0, 'fing', s); J('tip' + n, fing, 0, -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, 0.02);
+      J('fin' + n, chest, s * 0.108, 0.248, -0.136, 'fin', s);
+      const up = J('arm' + n, chest, s * 0.224, 0.215, -0.012, 'arm', s), fore = J('fore' + n, up, 0, -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, -0.275, 0, 'hand', s), fing = J('fing' + n, hand, 0, -0.082, 0, 'fing', s); J('tip' + n, fing, 0, -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, 0.02);
       const th = J('thigh' + n, legs, s * 0.098, -0.01, 0, 'thigh', s), sh = J('shin' + n, th, 0, -L1, 0, 'shin', s); J('foot' + n, sh, 0, -L2, 0, 'foot', s);
       const flame = (p, y, w, len, kind, x = 0, z = 0, rx = 0) => { const g = new THREE.ConeGeometry(0.05, 1, 14, 6, true); g.rotateX(PI); g.translate(0, -0.5, 0); const m = new THREE.Mesh(g, flameMat()); m.position.set(x, y, z); m.rotation.x = rx; m.userData = { w, len, kind }; m.visible = false; m.frustumCulled = false; p.add(m); this.flames.push(m); };
-      flame(sh, -L2 - 0.05, 1.5, 1.5, 'foot'); flame(hand, -0.04, 1, 0.8, n, 0, 0.02, -PI / 2); flame(chest, 0.06, 0.95, 0.9, 'back', s * 0.115, -0.14, 0.35);
+      flame(sh, -L2 - 0.05, 1.5, 1.5, 'foot'); flame(hand, -0.04, 1, 0.8, n, 0, 0.02, -PI / 2); flame(chest, 0.014, 0.95, 0.9, 'back', s * 0.108, -0.127, 0.35);
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }

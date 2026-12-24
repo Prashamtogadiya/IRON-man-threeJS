@@ -9,7 +9,7 @@ from kit import A, Mesh, PLATES, unit
 ARGS = sys.argv[sys.argv.index('--') + 1:]; PAL = {0: ('8a0c12', .58, .26), 1: ('d9a24c', 1., .24), 2: ('1b1d21', .05, .7), 3: ('8b8f94', 1., .34), 4: ('9fe9ff', 0, .5)}
 lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)] + [1]
 # where each joint sits in the body, and whether it also exists mirrored
-SPOT = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0), 'head': (0, .655, 0), 'face': (0, .655, 0), 'fin': (.11, .6, -.15), 'arm': (.246, .572, 0), 'fore': (.246, .272, 0), 'hand': (.246, -.018, 0), 'fing': (.246, -.1, 0), 'tip': (.246, -.143, 0), 'thigh': (.098, -.01, 0), 'shin': (.098, -.46, 0), 'foot': (.098, -.9, 0)}
+SPOT = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0), 'head': (0, .655, .012), 'face': (0, .655, .012), 'fin': (.108, .568, -.136), 'arm': (.224, .535, -.012), 'fore': (.224, .235, -.012), 'hand': (.224, -.04, -.012), 'fing': (.224, -.122, -.012), 'tip': (.224, -.165, -.012), 'thigh': (.098, -.01, 0), 'shin': (.098, -.46, 0), 'foot': (.098, -.9, 0)}
 INBODY = {'legs', 'torso', 'chest'} # these are drawn in body space, the others around their own joint
 LIMB = {'fin', 'arm', 'fore', 'hand', 'fing', 'tip', 'thigh', 'shin', 'foot'}
 toB = lambda P: np.stack([P[..., 0], -P[..., 2], P[..., 1]], -1) # Blender is z up

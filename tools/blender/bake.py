@@ -16,7 +16,7 @@ def keys():
     for l in rd('suit.py').split('\n'):
         if l[:1] in (' ', '\t') and B: B[-1] += '\n' + l
         else: B.append(l)
-    made = [b for b in B if re.match(r'(plate|solid|sleeve|for )', b)]; base = rd('kit.py') + rd('../sculpt.py') + '\n'.join(b for b in B if b not in made); seen = {}; out = []
+    made = [b for b in B if re.match(r'(plate|solid|sleeve|for )', b)]; base = rd('kit.py') + rd('form.py') + hashlib.md5(open(os.path.join(HERE, 'body.npz'), 'rb').read()).hexdigest() + rd('../sculpt.py') + '\n'.join(b for b in B if b not in made); seen = {}; out = []
     for p in PLATES: n = seen.get((p.joint, p.name), 0); seen[p.joint, p.name] = n + 1; out.append(hashlib.md5((base + '\n'.join(b for b in made if f"'{p.joint}'" in b) + f'{p.joint}/{p.name}/{n}').encode()).hexdigest()[:16])
     return out
 def cut(cache, i, n):
