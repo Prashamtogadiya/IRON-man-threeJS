@@ -40,6 +40,7 @@ export class Missiles {
   /** One step of flight. Returns true when the motor should be left to coast into whatever is ahead (the fuse has seen the target slip past). */
   fly(o, dt) {
     const { g } = this, M = MISSILES[o.missile] ?? BIT, P = g.player; o.spin += dt * 5 * o.hand;
+    if (o.missile && o.t < o.cold && o.v.y < 0 && g.physics.cast(o.p, { x: 0, y: -1, z: 0 }, 1.4) < 1.4) { o.cold = o.t; o.dir.y = Math.max(o.dir.y, 0.3); o.dir.normalize(); } // about to touch the ground: start the motor now
     if (o.t < o.cold) { o.v.y -= 15 * dt; o.v.multiplyScalar(1 - 0.9 * dt); if (this.goal(o, c) && o.missile) { d.copy(c).sub(o.p).normalize(); turnTo(o.dir, d, 3.2 * dt); } return; }
     if (!o.lit) { o.lit = o.t; o.sp = Math.max(14, o.v.dot(o.dir)); o.last = o.p.clone(); g.fx.ignite(o.p, o.dir, M.size, P.pos); g.sound.play(o.missile === 'heavy' ? 'heavy' : 'missile', g.near(o.p, 150), o.p); if (o.missile === 'heavy') { P.shake = Math.max(P.shake, 0.3); P.punch.kick(10); } }
     const age = o.t - o.lit, goal = this.goal(o, c), dist = goal ? goal.distanceTo(o.p) : 60; o.sp = Math.min(M.top, o.sp + M.push * dt);

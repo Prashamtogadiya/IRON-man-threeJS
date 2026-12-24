@@ -15,6 +15,7 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Dodge | X, or double-tap A, D or S | B |
 | Pulse / Nova beam | Left / right click | RT / LT |
 | Missiles / Slam | Q / E | LB / RB |
+| Change missile type | Y or mouse wheel | |
 | Punch and kick combo, finishing move on a monster that is off balance | V | X |
 | Grab and throw a car or monster; wear a suit at the base | G | |
 | Call Vesper, your partner (after story chapter 2) | N | |
@@ -25,7 +26,9 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Helmet view / photo mode | H / O | From the pause menu |
 | Workshop / multiverse / pause | B / M / Esc | Back opens the map, Start pauses |
 
-Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash and camera strength, suit voice and subtitles.
+Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash, camera and speed blur strength, suit voice and subtitles.
+
+**Graphics:** High is meant for a card like the GTX 1650. Ultra adds clouds you can fly through and light that bounces between surfaces.
 
 ## Things to do
 **Story:** six chapters, one per world, against Vael, the Rift King. Rescue people, defend an anchor, break pylons, chase couriers. Falling in battle only restarts the current step.
@@ -53,7 +56,13 @@ Every attack has a warning first, and everything that chases you turns wider tha
 - Too hard or too easy? Change `HURT` in `src/config.js`.
 
 ## Worlds
-Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), Cryon Drift (frozen, low gravity), Sahrakan (dune sea, temple, villages), Xanthe Veil (alien planet, floating islands). Travel with M, or Enter at the gate.
+Every world has its own map. Travel with M, or Enter at the gate.
+- **Meridian**: home city on a river, with 13 bridges, a harbour, a pier with a big wheel, a stadium and curved glass towers
+- **Neon Umbra**: midnight city with market alleys, stacked homes, walkways, highways and a monorail on four levels, moving screens and giant hologram fish
+- **Cinder Reach**: ruined city with bare steel, broken highways, lava rivers and a volcano
+- **Cryon Drift**: frozen harbour with trapped ships, ice cliffs, a research base and a buried town. Low gravity
+- **Sahrakan**: dune sea with a canyon, a front carved into its wall, a hall of giant columns, an oasis and villages
+- **Xanthe Veil**: alien planet with floating islands, a crashed starship to fly through and a temple around a small star
 
 ## Where things are
 - `src/config.js`: every tuning number (speeds, enemy health, prices, worlds)
@@ -73,7 +82,10 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 - `src/ui`: flight display, menus, icons
 - `src/enemies`: monsters, AI, rift spawning and rewards
 - `src/world/life.js`: clouds, mist, birds, air traffic, wet street reflections
-- `src/world`: city generator (`world.js`), desert and alien worlds (`wild.js`), terrain, sky, shaders and baked sun shadows
+- `src/world/maps`: what makes each world different: `meridian.js`, `neon.js`, `cinder.js`, `cryon.js` (with `port.js` for ships and cranes), `places.js` (desert and alien places)
+- `src/world/kit.js`: the building set the maps are made with; `glass.js`: shaped glass towers; `trim.js`: balconies, ledges, fire stairs
+- `src/world/clouds.js`, `src/core/deep.js`: clouds, bounce light and speed blur
+- `src/world`: city generator (`world.js`), open land (`wild.js`), terrain, sky, shaders and baked sun shadows
 - `src/core/audio.js`: sound layers, echo per world, music that follows the fight
 - `src/core/voice.js`: plays the recorded lines in `public/assets/vo`. A line without a recording uses a voice installed on the computer, never an online one
 - `src/core/input.js`: keys, mouse, controller and key changes
@@ -84,7 +96,7 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 `Play Riftward (WebGPU test).bat` runs the same game and the same saved progress on the browser's newer graphics system. The normal version stays the default. If the browser has no WebGPU, it opens the normal version instead.
 - `src/gpu/glsl.js`: translates the game's shaders from GLSL to WGSL, so both versions share one set of shaders
 - `src/gpu/compat.js`: plugs translated shaders into three.js's WebGPU materials
-- `src/gpu/quality.js`: WebGPU renderer, fog and screen effects
+- `src/gpu/quality.js`: WebGPU renderer, fog and screen effects. The two Ultra extras (clouds to fly through and bounce light) are only in the normal version
 - `vite.webgpu.config.js`: builds it into `dist/webgpu`. Set `GPU=1` to run any test against it.
 
 ## Tests
@@ -98,6 +110,7 @@ Meridian (home city), Neon Umbra (midnight city), Cinder Reach (burning city), C
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `props.mjs`, `leaves.py`: street furniture and tree leaves
 - `voices.mjs`, `voices.py`: list the spoken lines and record them on this computer
+- `sounds.py`: mixes and packs the sound effects
 
 ## NVIDIA laptop or dual-GPU PC
 If the title screen says you are on integrated graphics: Windows Settings > System > Display > Graphics > add your browser > High performance, then restart the browser.
@@ -108,6 +121,7 @@ CC0, free for any use, unless a line says otherwise.
 - Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
 - Voices: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence. The model itself is not part of the game
 - Materials, skies, street furniture and rock scans: [Poly Haven](https://polyhaven.com); building fronts: [ambientCG](https://ambientcg.com)
-- Sounds: [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [50 CC0 Sci-Fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx); [Space Sound Effects](https://opengameart.org/content/space-sound-effects)
+- **Sounds with a licence to respect:** missile, explosion, ability and world sounds come from the [Sonniss GDC audio bundles](https://sonniss.com/gdc-bundle-license/). They are free to use inside a game without credit, but may not be passed on as separate sound files or used to train AI. They are packed into one game file for that reason. Keep this repository private while it holds them
+- More sounds: [Kenney, Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [50 CC0 Sci-Fi SFX](https://opengameart.org/content/50-cc0-sci-fi-sfx); [Space Sound Effects](https://opengameart.org/content/space-sound-effects)
 - Music: [Exploration Theme](https://opengameart.org/content/exploration-theme) by CleytonKauffman; "Sector" from the [Dark Sci-Fi Audio Pack](https://opengameart.org/content/dark-sci-fi-audio-pack); [Space Battle](https://opengameart.org/content/space-battle) by megaconde; [Heavy Boss Battle 1](https://opengameart.org/node/183631) by MintoDog. Levelled and compressed for the game
 - Explosions, smoke and clouds: Unity Labs VFX image sequences
