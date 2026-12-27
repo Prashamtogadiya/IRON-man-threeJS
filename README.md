@@ -89,6 +89,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/world/clouds.js`, `src/core/deep.js`: clouds, bounce light and speed blur
 - `src/world`: city generator (`world.js`), open land (`wild.js`), terrain, sky, shaders and baked sun shadows
 - `src/core/audio.js`: sound layers, echo per world, music that follows the fight
+- `src/visits.js`: counts visits with Vercel Web Analytics, only on the live site
 - `src/core/voice.js`: plays the recorded lines in `public/assets/vo`. A line without a recording uses a voice installed on the computer, never an online one
 - `src/core/input.js`: keys, mouse, controller and key changes
 - `public/assets`: scanned materials, skies, rocks, sound clips, world pictures
