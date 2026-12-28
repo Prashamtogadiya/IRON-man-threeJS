@@ -14,6 +14,7 @@ export class Physics {
     this.height = this.land = () => 0; this.posts = new Map(); this.live = new Map(); this.pc = null;
     this.world?.free();
     this.world = new RAPIER.World({ x: 0, y: -14 * gravityScale, z: 0 });
+    this.world.mapNewSoftBodies = () => {}; // after every step the library walks through all bodies and colliders to find new pieces of soft bodies. There are none here, and it took longer than the step itself
     this.world.timestep = STEP;
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this.probe = new RAPIER.Ball(0.28); this.fat = new RAPIER.Ball(1.7);

@@ -15,7 +15,7 @@ import { neonPlan, buildNeon } from './maps/neon.js';
 import { landMaterial } from './land.js';
 import { Life, Mirror } from './life.js';
 import { Clouds } from './clouds.js';
-import { bakeFar, far } from './sunshadow.js';
+import { FarBake, far } from './sunshadow.js';
 import { textured, MAT } from '../core/assets.js';
 import { Hours, hourSky } from './hours.js';
 import { Cars, signals } from './cars.js';
@@ -45,7 +45,7 @@ export class World {
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     this.breaks = new Breakables(this); this.claimed = new Uint8Array(N * N); const here = PLACES.filter((p) => p.worlds.includes(id)); for (const p of here) p.claim?.(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     this.spots = []; this.places = here.map((p) => p.build(this)).filter(Boolean);
-    if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); quality.begin?.(true); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
+    if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); quality.begin?.(true); this.hours = new Hours(this); (this.farMap ??= new FarBake(this, this.wild ? 1000 : 720)).now(this.sunDir); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 230 : 40) * (id === 'cryon' ? 0.5 : 1)));
     quality.begin?.(); physics.step(); // builds the query structures before the first ray cast

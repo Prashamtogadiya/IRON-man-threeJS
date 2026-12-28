@@ -35,15 +35,31 @@ export const farPatch = (s) => { Object.assign(s.uniforms, far); const d = '#def
 export const matte = (detail, o = {}) => { if (detail) return new THREE.MeshStandardMaterial({ roughness: 0.95, ...o }); const { roughness, metalness, ...p } = o; return new THREE.MeshLambertMaterial(p); };
 THREE.MeshStandardMaterial.prototype.onBeforeCompile = farPatch; // every plain lit material gets it
 
-export function bakeFar(world, half, old = null) {
-  const R = world.q.renderer, { scene, group } = world, d = world.sunDir, T = old ?? new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const sx = d.x / d.y, sz = d.z / d.y, sl = Math.max(0.2, Math.hypot(sx, sz));
-  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { s: { value: new THREE.Vector3(sx, sz, half) } },
-    vertexShader: 'uniform vec3 s; varying float y; void main(){ vec4 w=vec4(position,1.);\n#ifdef USE_INSTANCING\n w=instanceMatrix*w;\n#endif\n w=modelMatrix*w; y=w.y; gl_Position=vec4((w.xz-s.xy*w.y)/s.z,0.,1.); }', fragmentShader: 'varying float y; void main(){ gl_FragColor=vec4(y+100.); }' });
-  const hidden = []; const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
-  for (const o of scene.children) if (o !== group) hide(o); group.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLight) && (!o.castShadow || !o.isMesh || o.userData.moves)) hide(o); }); const cull = []; group.traverse((o) => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cull.push(o); } });
-  const cc = new THREE.Color(), ca = R.getClearAlpha(), was = R.shadowMap.autoUpdate; R.getClearColor(cc); R.shadowMap.autoUpdate = false; group.updateMatrixWorld(true);
-  scene.overrideMaterial = m; R.setClearColor(0, 0); R.setRenderTarget(T); R.clear(); R.render(scene, new THREE.OrthographicCamera()); R.setRenderTarget(null); scene.overrideMaterial = null; R.setClearColor(cc, ca); R.shadowMap.autoUpdate = was;
-  hidden.forEach((o) => (o.visible = true)); cull.forEach((o) => (o.frustumCulled = true)); m.dispose();
-  far.uFar.value = T.texture; far.uFarP.value.set(sx, sz, half, 0.35 + (1.3 * half) / 1024 / sl); return T;
+const HIGHEST = { m: null, eye: null, scene: null };
+const NONE = [];
+/** Draws that texture: all at once, or a few objects per picture into a second one that is swapped in when it is complete, so that no single picture has to wait for it. */
+export class FarBake {
+  constructor(world, half) { this.w = world; this.half = half; this.list = null; this.i = 0; this.dir = new THREE.Vector3(); this.pair = []; this.on = 0; }
+  target() { return (this.pair[1 - this.on] ??= new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); }
+  get busy() { return !!this.list; }
+  begin(dir) {
+    this.dir.copy(dir); this.list = []; this.i = 0; const walk = (o) => { if (!o.visible) return; if ((o.isMesh || o.isPoints || o.isLight) && (!o.castShadow || !o.isMesh || o.userData.moves)) return; if (o.isMesh) this.list.push(o); for (const c of o.children) walk(c); }; walk(this.w.group);
+    HIGHEST.m ??= new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { s: { value: new THREE.Vector3() } },
+      vertexShader: 'uniform vec3 s; varying float y; void main(){ vec4 w=vec4(position,1.);\n#ifdef USE_INSTANCING\n w=instanceMatrix*w;\n#endif\n w=modelMatrix*w; y=w.y; gl_Position=vec4((w.xz-s.xy*w.y)/s.z,0.,1.); }', fragmentShader: 'varying float y; void main(){ gl_FragColor=vec4(y+100.); }' });
+    if (!HIGHEST.scene) { HIGHEST.scene = new THREE.Scene(); HIGHEST.scene.matrixWorldAutoUpdate = false; HIGHEST.scene.overrideMaterial = HIGHEST.m; HIGHEST.eye = new THREE.OrthographicCamera(); }
+    this.draw(NONE, true);
+  }
+  /** The objects are only borrowed: they stay where they are in the world. */
+  draw(L, clear = false) {
+    const R = this.w.q.renderer, { scene, eye, m } = HIGHEST, d = this.dir, was = R.getRenderTarget(), auto = R.autoClear, su = R.shadowMap.autoUpdate, kids = L.map((o) => o.children), cull = L.map((o) => o.frustumCulled); m.uniforms.s.value.set(d.x / d.y, d.z / d.y, this.half);
+    R.shadowMap.autoUpdate = false; R.setRenderTarget(this.target()); if (clear) { const cc = new THREE.Color(), ca = R.getClearAlpha(); R.getClearColor(cc); R.setClearColor(0, 0); R.clear(); R.setClearColor(cc, ca); }
+    if (L.length) { for (const o of L) { o.children = NONE; o.frustumCulled = false; } R.autoClear = false; scene.children = L; R.render(scene, eye); scene.children = NONE; L.forEach((o, i) => { o.children = kids[i]; o.frustumCulled = cull[i]; }); } R.autoClear = auto; R.setRenderTarget(was); R.shadowMap.autoUpdate = su;
+  }
+  /** The next n objects. True when the new shadows are in place. */
+  step(n) {
+    if (!this.list) return false; const L = this.list.slice(this.i, this.i + n).filter((o) => o.visible && o.parent); this.i += n; if (L.length) this.draw(L); if (this.i < this.list.length) return false; this.list = null; this.on = 1 - this.on; const d = this.dir, sx = d.x / d.y, sz = d.z / d.y, sl = Math.max(0.2, Math.hypot(sx, sz));
+    far.uFar.value = this.pair[this.on].texture; far.uFarP.value.set(sx, sz, this.half, 0.35 + (1.3 * this.half) / 1024 / sl); return true;
+  }
+  now(dir) { this.w.group.updateMatrixWorld(true); this.begin(dir); this.step(1e9); return this; }
+  dispose() { for (const t of this.pair) t?.dispose(); this.list = null; }
 }

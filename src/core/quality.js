@@ -6,6 +6,7 @@ import { TIERS } from '../gpu/tiers.js';
 import { SunRays, Sharpen } from './rays.js';
 import { Bounce, Rush, Steady } from './deep.js';
 import { Shutter } from './half.js';
+import { Lite } from './lite.js';
 const sunC = new THREE.Color();
 
 export { TIERS };
@@ -27,7 +28,7 @@ export class Quality {
     this.name = choice === 'auto' ? (this.integrated ? 'low' : 'high') : choice;
     const t = this.tier = TIERS[this.name];
     this.scene = scene; this.camera = camera;
-    this.composer?.dispose(); this.composer = this.rays = this.rush = this.bounce = this.steady = null;
+    this.composer?.dispose(); this.lite?.dispose(); this.composer = this.lite = this.rays = this.rush = this.bounce = this.steady = null;
     const r = this.renderer;
     r.shadowMap.enabled = t.shadow > 0;
     if (t.bloom) {
@@ -45,26 +46,27 @@ export class Quality {
         new VignetteEffect({ darkness: 0.42, offset: 0.28 }),
         new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.06 })));
       c.addPass(new EffectPass(camera, new SMAAEffect())); if (t.steady) { this.steady = new Steady(this.shutter); this.steady.eye = camera; c.addPass(this.steady); } c.addPass(new EffectPass(camera, new Sharpen()));
-    } else r.toneMapping = THREE.ACESFilmicToneMapping;
+    } else { r.toneMapping = THREE.NoToneMapping; this.lite = new Lite(r); }
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
     this.scale = this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
     this.hold = 1.5; this.resize();
   }
   /** Gets the shaders of something that will soon appear, on other threads, so that the picture does not stop for them. Asked for in the same target as the real picture: the target is part of the program. */
-  prepare(root) { const r = this.renderer, was = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.inputBuffer); try { r.compileAsync(root, this.camera, this.scene).catch(() => {}); } finally { r.setRenderTarget(was); } }
+  prepare(root) { const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.composer?.inputBuffer ?? this.lite.target); try { r.compileAsync(root, this.camera, this.scene).catch(() => {}); } finally { r.setRenderTarget(was); } }
   /** Starts all shaders of the scene at once, so that the driver can work on them side by side instead of one by one, when each is first drawn.
-   *  They are made for what they will be drawn into: photos of the surroundings, and the picture itself. Those differ only when there are no screen effects. */
-  begin(photos = false) {
-    const r = this.renderer, was = r.getRenderTarget(), tone = r.toneMapping, go = (target, t) => { r.setRenderTarget(target); r.toneMapping = t; r.compile(this.scene, this.camera); };
-    if (this.composer || photos) go(this.composer?.inputBuffer ?? (this.dummy ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })), THREE.NoToneMapping); if (!this.composer) go(null, tone); r.setRenderTarget(was); r.toneMapping = tone;
+   *  They are made for what they will be drawn into, a buffer of bright light. Photos of the surroundings go into one of the same kind. */
+  begin() {
+    const r = this.renderer, was = r.getRenderTarget(); r.setRenderTarget(this.composer?.inputBuffer ?? this.lite.target); r.compile(this.scene, this.camera); r.setRenderTarget(was);
   }
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * this.scale);
-    this.renderer.setSize(w, h, false);
+    const full = Math.min(devicePixelRatio, 1.25), fit = this.lite ? Math.min(1, Math.sqrt(1.35e6 / (w * h * full * full))) : this.scale; // on Low the canvas stays as it is, and only the drawing behind it changes its size
+    if (!this.lite || this.fit !== `${w} ${h} ${full * fit}`) { this.renderer.setPixelRatio(full * fit); this.renderer.setSize(w, h, false); this.fit = this.lite ? `${w} ${h} ${full * fit}` : ''; } this.lite?.size(w * full * Math.min(this.scale, fit), h * full * Math.min(this.scale, fit));
     this.composer?.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
+  /** Height of the drawing in pixels, for things whose size is given in pixels. */
+  get high() { return this.lite ? this.lite.h : this.renderer.domElement.height; }
   aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.copy(world.hours.flare), world.hours.rays); }
   /** Speed blur: how far the camera moved since the last picture. */
   motion(P, dt) { if (!this.rush && !this.steady) return; const S = this.shutter, k = S.aim(this.camera, P, this.opt?.blur ?? 1, dt); if (!this.rush) return; const U = this.rush.uniforms; this.rushPass.enabled = k > 0.03; U.get('k').value = k; U.get('M').value.copy(S.M); U.get('hold').value = S.hold; }
@@ -87,6 +89,6 @@ export class Quality {
     // The sharp shadow map is redrawn every other frame; its matrix and image stay a matched pair.
     this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this.tier.shadow > 0 && (this.odd = !this.odd);
     this.renderer.info.reset();
-    if (this.steady && !this.plain) { const c = this.camera; this.shutter.shake(c, this.steady.w, this.steady.h); this.composer.render(dt); this.shutter.still(c); } else if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.steady && !this.plain) { const c = this.camera; this.shutter.shake(c, this.steady.w, this.steady.h); this.composer.render(dt); this.shutter.still(c); } else if (this.composer) this.composer.render(dt); else this.lite.render(this.scene, this.camera);
   }
 }

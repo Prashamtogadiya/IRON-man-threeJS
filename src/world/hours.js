@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, rand } from '../core/util.js';
 import { CITY } from '../config.js';
-import { bakeFar, far } from './sunshadow.js';
+import { FarBake, far } from './sunshadow.js';
 import { mood } from './mood.js';
 // Time of day and weather. The home city runs through a whole day; every world has its own kind of storm.
 const C = new THREE.Color(), D = new THREE.Color(), V = new THREE.Vector3(), sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, RAD = Math.PI / 180;
@@ -84,7 +84,8 @@ export class Hours {
     if (this.cycle) {
       const h = this.hour, t = (h - 6) / 13, e = t > 0 && t < 1 ? Math.sin(Math.PI * t) * 58 : -14 * Math.min(1, Math.min(Math.abs(h - 6), Math.abs(h - 19), Math.abs(h - 30)) / 1.4), az = (42 + (h - 14.5) * 9) * RAD, day = sm(9, 27, e), night = 1 - sm(-9, 3, e), dusk = Math.max(0, 1 - day - night), el = Math.max(e, 2) * RAD; Object.assign(k, { e, day, dusk, night }); const moon = e < -3;
       const sd = V.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); U.sunD.value.copy(sd); const fs = clamp(el / RAD / 90, 0.04, 0.7), L = Math.log(fs); U.pA.value = Math.log(0.543) / L; U.pB.value = Math.log(0.078) / L; U.uoA.value = 0.599 - az / 6.283185; U.uoB.value = 0.638 - az / 6.283185; const mz = az + 2.3; U.moonD.value.set(Math.cos(mz) * 0.78, 0.62, Math.sin(mz) * 0.78).normalize();
-      light = moon ? U.moonD.value : sd; if (light.y < 0.17) { light = V.copy(light); light.y = 0.17; light.normalize(); } const want = this.dir ??= new THREE.Vector3(); if (now || (this.sunT += dt) > 1.4 && want.angleTo(light) > 0.006 || want.angleTo(light) > 0.4) { this.sunT = 0; want.copy(light); w.sunDir.copy(light); w.farMap = bakeFar(w, 720, w.farMap); this.shadeNew = true; const a = (Math.atan2(light.z, light.x) / (2 * Math.PI) + 1) % 1; this.fa = Math.min(0.99, Math.max(0.01, a)); }
+      light = moon ? U.moonD.value : sd; if (light.y < 0.17) { light = V.copy(light); light.y = 0.17; light.normalize(); } const want = this.dir ??= new THREE.Vector3(); const B = w.farMap ??= new FarBake(w, 720), all = now || want.angleTo(light) > 0.4; this.sunT += dt; if (!all && !B.busy && this.sunT > 1.4 && want.angleTo(light) > 0.006) { this.sunT = 0; B.begin(light); }
+      if (all ? B.now(light) : B.step(Math.ceil(B.list?.length / 18) || 1)) { this.sunT = 0; light = B.dir; want.copy(light); w.sunDir.copy(light); this.shadeNew = true; const a = (Math.atan2(light.z, light.x) / (2 * Math.PI) + 1) % 1; this.fa = Math.min(0.99, Math.max(0.01, a)); }
       const up = sm(-1.5, 15, e); sun.color.copy(DUSK.sun).lerp(C.set(def.sky.sun), sm(3, 26, e)); sun.intensity = def.sun * up; if (moon) { sun.color.copy(NIGHT.moon); sun.intensity = 0.62 * sm(3, 8, -e); } this.flare.copy(sun.color); this.rays = moon ? 0 : lerp(0.75, def.rays, sm(6, 30, e)) * up;
       hemi.color.set(def.hemi[0]).multiplyScalar(day).add(C.copy(DUSK.sky).multiplyScalar(dusk)).add(C.copy(NIGHT.sky).multiplyScalar(night)); hemi.groundColor.set(def.hemi[1]).multiplyScalar(day).add(C.copy(DUSK.ground).multiplyScalar(dusk)).add(C.copy(NIGHT.ground).multiplyScalar(night)); hemi.intensity = def.hemi[2] * day + DUSK.hemi * dusk + NIGHT.hemi * night;
       this.fog.set(def.fog[0]).multiplyScalar(day).add(C.copy(DUSK.fog).multiplyScalar(dusk)).add(C.copy(NIGHT.fog).multiplyScalar(night)); lum = day + dusk * 0.62 + night * 0.07; U.sunC.value.copy(sun.color).multiplyScalar(moon ? 0 : up * (1 - s)); U.kDay.value = day; U.kDusk.value = dusk; U.kNight.value = night; U.kStorm.value = sm(0.05, 0.75, s); U.flash.value = this.flash; U.time.value = w.time;
