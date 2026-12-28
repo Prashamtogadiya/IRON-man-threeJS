@@ -53,7 +53,7 @@ class Parser {
 }
 export const parseTop = (s) => new Parser(s).top(), parseBody = (s) => new Parser(s).all();
 
-const SAME = new Set(['abs', 'floor', 'fract', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'asin', 'acos', 'sign', 'normalize', 'ceil', 'reflect', 'fwidth', 'exp2', 'log2', 'transpose', 'round']), SPLAT = new Set(['min', 'max', 'clamp', 'step', 'smoothstep', 'pow', 'mix', 'mod']);
+const SAME = new Set(['abs', 'floor', 'fract', 'sqrt', 'exp', 'log', 'sin', 'cos', 'tan', 'asin', 'acos', 'sign', 'normalize', 'ceil', 'reflect', 'refract', 'fwidth', 'exp2', 'log2', 'transpose', 'round']), SPLAT = new Set(['min', 'max', 'clamp', 'step', 'smoothstep', 'pow', 'mix', 'mod']);
 const HELP = { mod_1: 'fn mod_1(a:f32,b:f32)->f32{return a-b*floor(a/b);}', mod_2: 'fn mod_2(a:vec2f,b:vec2f)->vec2f{return a-b*floor(a/b);}', mod_3: 'fn mod_3(a:vec3f,b:vec3f)->vec3f{return a-b*floor(a/b);}', mod_4: 'fn mod_4(a:vec4f,b:vec4f)->vec4f{return a-b*floor(a/b);}' };
 
 /**
