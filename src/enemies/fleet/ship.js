@@ -65,7 +65,7 @@ export class Ship {
   aimBar(p, name, bar) { const { e } = this; e.pos.copy(p); e.name = name; e.bar = clamp(bar); e.height = 1; }
   go(stage) { this.stage = stage; this.st = 0; }
   enter(dt, P) {
-    this.aimBar(this.to(v.set(0, 0, 60), a), 'Dreadnought', 1); const out = -LONG - this.s; if (this.g.near(this.pp, 700)) P.shake = Math.max(P.shake, 0.13 + 0.3 * this.g.near(this.pp, 340) * (this.v > 20 ? 1 : 0.3)); if ((this.hornT ??= 0.7) > 0 && (this.hornT -= dt) <= 0) this.horn(); if (this.st > 5.2 && !this.horn2) { this.horn2 = 1; this.horn(); }
+    this.aimBar(this.to(v.set(0, 0, 60), a), 'Dreadnought', 1); const out = this.s + LONG; if (this.g.near(this.pp, 700)) P.shake = Math.max(P.shake, 0.13 + 0.3 * this.g.near(this.pp, 340) * (this.v > 20 ? 1 : 0.3)); if ((this.hornT ??= 0.7) > 0 && (this.hornT -= dt) <= 0) this.horn(); if (this.st > 5.2 && !this.horn2) { this.horn2 = 1; this.horn(); }
     if (out > BOW + 4 && !this.hull.on) { this.hull.solid(true); this.unstick(P); } if (this.s < -44) return; this.go('siege'); this.say('Dreadnought Cinderwake', 'Break the four shield emitters on its hull', true);
   }
   horn() { const s = this.g.sound; for (const [n, k] of [['leviathan', 1], ['rumble', 1], ['bigoff', 0.45]]) s.play(n, k, this.pp); this.g.player.shake = Math.max(this.g.player.shake, 0.5); }
