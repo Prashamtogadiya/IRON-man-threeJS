@@ -11,6 +11,9 @@ const sunC = new THREE.Color();
 
 export { TIERS };
 
+/** Low: what is near is painted first, so that it hides the rest. Things at about the same distance stay together by material. */
+const nearFirst = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (Math.min(a.z, 1) * 60 | 0) - (Math.min(b.z, 1) * 60 | 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+
 /** Picks a tier from the GPU, then trims render resolution live to hold 60 fps. */
 export class Quality {
   constructor(canvas) {
@@ -47,6 +50,7 @@ export class Quality {
         new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.06 })));
       c.addPass(new EffectPass(camera, new SMAAEffect())); if (t.steady) { this.steady = new Steady(this.shutter); this.steady.eye = camera; c.addPass(this.steady); } c.addPass(new EffectPass(camera, new Sharpen()));
     } else { r.toneMapping = THREE.NoToneMapping; this.lite = new Lite(r); }
+    r.setOpaqueSort(this.lite ? nearFirst : null);
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
     this.scale = this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
     this.hold = 1.5; this.resize();

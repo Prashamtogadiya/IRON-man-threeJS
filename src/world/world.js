@@ -111,7 +111,7 @@ export class World {
       const list = this.buildings.filter((b) => !b.ghost && b.round === round); if (!list.length) continue;
       const geo = round ? new THREE.CylinderGeometry(0.5, 0.5, 1, 28) : new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
       const size = new Float32Array(list.length * 3), data = new Float32Array(list.length * 3);
-      const mesh = this.instanced(geo, facadeMaterial(this.def, round, this.detail), list.length);
+      const mesh = this.instanced(geo, facadeMaterial(this.def, round, this.detail), list.length); mesh.userData.walls = true; if (!this.detail) mesh.renderOrder = -0.5;
       list.forEach((b, i) => {
         mesh.setMatrixAt(i, M.compose(V.set(b.x, b.y, b.z), Q.identity(), S.set(b.sx, b.sy, b.sz))); mesh.setColorAt(i, C.set(b.color));
         size.set([b.sx, b.sy, b.sz], i * 3); data.set([b.seed, b.style + 0.5, b.trim], i * 3);

@@ -14,14 +14,15 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Painted metal. Panel lines, bolts, contact shadow and worn edges come from the baked sheets; dust, scratches and battle damage are added live. */
-function armour(U) {
+function armour(U, joints = null) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, { uAmb: far.uAmb });
+    Object.assign(s.uniforms, U, { uAmb: far.uAmb }); if (joints) s.uniforms.uJ = joints;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aT; attribute vec4 aC; varying vec3 vL,vLn; varying vec4 vS; uniform float uBuild;`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vL=position; vLn=normal; vS=vec4(uv,aT);
       if(aC.w>=0.&&uBuild<1.){ float k=1.-smoothstep(0.,1.,clamp((uBuild*1.35-aC.w*.85)/.42,0.,1.)); vec3 o=normalize(vec3(aC.x,.15*aC.y,aC.z)+vec3(.001)); float a=k*(2.+aC.w*3.), c=cos(a), n=sin(a); vec3 q=(transformed-aC.xyz)*(k>.995?0.:1.); q.xz=mat2(c,n,-n,c)*q.xz; transformed=aC.xyz+q+o*k*(.35+aC.w*.6)+vec3(0.,k*(1.-k)*.5,0.); }`);
+    if (joints) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; varying float vJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'vJ=aJ; transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform vec3 uAmb; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut; vec3 gC;
       float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -48,9 +49,20 @@ function armour(U) {
         vec3 r=reflect(-normalize(vViewPosition),normalize(normal)); float up=smoothstep(-.35,.35,r.y), k=smoothstep(.34,.46,-r.x)*smoothstep(.8,.68,-r.x)*up+.8*smoothstep(.7,.78,r.x)*smoothstep(.97,.9,r.x)*up+.55*smoothstep(.6,.72,r.y)*smoothstep(.95,.84,r.y);
         totalEmissiveRadiance+=(gC*gM*1.5+vec3(.05))*dot(uAmb,vec3(.34))*k*(1.-smoothstep(.45,.75,gR))*(.25+.75*gAo)*(1.-gSoot*.8); }
       totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.);`);
+    if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying float vJ; uniform mat4 uJ[${MOST}];`).replace('normalMatrix*vLn', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*vLn)').replace('normalMatrix*(normalize(vLn)+d)', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*(normalize(vLn)+d))');
   };
-  m.customProgramCacheKey = () => 'armour6'; return m;
+  m.customProgramCacheKey = () => (joints ? 'armour6f' : 'armour6'); return m;
 }
+const MOST = 30, GONE = new THREE.Matrix4().makeScale(0, 0, 0), WHOLE = new Map();
+/** Low: all parts of a suit as one mesh. They still hang on their joints and are moved there, but only one thing is drawn; each corner knows its part, and the places of the parts go along as a list. */
+function fuse(parts, make, key) {
+  let g = WHOLE.get(key); if (!g) { let nv = 0, ni = 0; for (const { geometry: q } of parts) { nv += q.attributes.position.count; ni += q.index.count; } g = new THREE.BufferGeometry(); const I = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), J = new Float32Array(nv), names = Object.keys(parts[0].geometry.attributes), A = Object.fromEntries(names.map((n) => [n, new Float32Array(nv * parts[0].geometry.attributes[n].itemSize)])); let v = 0, i = 0;
+    parts.forEach(({ geometry: q }, k) => { const n = q.attributes.position.count; for (const a of names) A[a].set(q.attributes[a].array, v * q.attributes[a].itemSize); J.fill(k, v, v + n); for (let e = 0; e < q.index.count; e++) I[i++] = q.index.getX(e) + v; v += n; }); for (const a of names) g.setAttribute(a, new THREE.BufferAttribute(A[a], parts[0].geometry.attributes[a].itemSize)); g.setAttribute('aJ', new THREE.BufferAttribute(J, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); WHOLE.set(key, g); }
+  const list = { value: Array.from({ length: MOST }, () => new THREE.Matrix4()) }, o = new THREE.Mesh(g, make(list)); o.frustumCulled = false; o.receiveShadow = true; o.updateMatrixWorld = function () { this.matrixWorld.identity(); }; const seen = (m) => { for (let p = m; p; p = p.parent) if (!p.visible) return false; return true; };
+  o.onBeforeRender = () => parts.forEach((m, k) => list.value[k].copy(seen(m) ? m.matrixWorld : GONE)); for (const m of parts) m.layers.mask = 0; return o;
+}
+/** The lamps of a fused suit. */
+const lampMat = (joints, color) => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.color = color; m.onBeforeCompile = (s) => { s.uniforms.uJ = joints; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>'); }; m.customProgramCacheKey = () => 'lampsf'; return m; };
 const flameMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   uniforms: { c: { value: new THREE.Color(0x8fe9ff) }, k: { value: 0 }, time: { value: 0 } },
@@ -65,9 +77,10 @@ const flameMat = () => new THREE.ShaderMaterial({
 
 /** Original powered armour, built in Blender by tools/hero.py. Faces +Z; root origin sits at the hips. */
 export class Suit {
+  static light = false; static all = [];
   constructor(skin, kind = 'suit') {
     const big = (this.big = kind === 'colossus'), src = big ? hero.big : hero; this.size = 1; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
-    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); this.mat = armour({ uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } });
+    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); const U = { uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } }; this.mat = armour(U);
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.lamps = [];
     const J = (name, parent, x, y, z, part = name, side = 1, dy = 0, dz = 0) => {
       const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this.joints[name] = g;
@@ -85,8 +98,10 @@ export class Suit {
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
-    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin);
+    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(this);
   }
+  fuse(U) { const parts = [[], []]; for (const g of Object.values(this.joints)) for (const m of g.children) if (m.isMesh && m.material === this.mat) parts[0].push(m); else if (m.isMesh && m.material === this.glow) parts[1].push(m); if (parts[0].length > MOST || parts[1].length > MOST) return; const kind = `${this.big}${hero.light}`; this.one = fuse(parts[0], (l) => armour(U, l), kind + 0); this.two = fuse(parts[1], (l) => lampMat(l, this.glow.color), kind + 1); this.root.add(this.one, this.two); this.parts = parts.flat(); }
+  unfuse() { if (!this.one) return; for (const o of [this.one, this.two]) { o.removeFromParent(); o.material.dispose(); } for (const m of this.parts) m.layers.mask = 1; this.one = this.two = null; }
   /** Whoever is inside: a flight hood, goggles and a mask, seen only while the faceplate is up. */
   pilot(head) {
     const g = this.man = new THREE.Group(), cloth = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.92 }), lens = new THREE.MeshPhysicalMaterial({ color: 0x140a04, roughness: 0.06, metalness: 0.2, clearcoat: 1, emissive: 0x2a5a66, emissiveIntensity: 0.55 }), rub = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.6 }), put = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; g.add(m); return m; }, ball = new THREE.SphereGeometry(1, 28, 20);
@@ -105,8 +120,8 @@ export class Suit {
   /** Remember where a hit came from (a world direction), so the burn stays on that side of the suit. */
   scar(d, power) { this.root.getWorldQuaternion(q1).invert(); v1.copy(d).normalize().applyQuaternion(q1); let s = this.scars.find((o) => o.w > 0.05 && o.d.dot(v1) > 0.86); if (!s) { s = this.scars[this.scarN]; this.scarN = (this.scarN + 1) % 4; s.w = 0; s.d.copy(v1); } s.w = Math.min(1, s.w + power); }
   /** The suit mirrors the sky of the world it stands in. */
-  setSky(tex, k) { this.mat.envMap = tex; this.mat.envMapIntensity = k; this.mat.needsUpdate = true; }
-  setDetail(on) { this.mat.clearcoat = on ? 1 : 0; this.mat.needsUpdate = true; }
+  setSky(tex, k) { for (const m of [this.mat, this.one?.material]) if (m) { m.envMap = tex; m.envMapIntensity = k; m.needsUpdate = true; } }
+  setDetail(on) { if (!Suit.light) this.unfuse(); else if (!this.one) this.fuse(this.U); for (const m of [this.mat, this.one?.material]) if (m) { m.clearcoat = on ? 1 : 0; m.needsUpdate = true; } }
   /** Skins: three paints, a light, and how the paint behaves (metal, polish, roughness). */
   setSkin(id) {
     const S = SKINS[id] ?? OTHERS[id], p = S.c, f = S.coat ?? [0.6, 0, 0.3]; [p[0], p[1], p[2], S.steel ?? 0x8b8f94].forEach((c, i) => this.pal[i].set(c)); this.coat.set(f[0], f[1], f[2], 0); this.glowC = new THREE.Color(p[3]); this.glow.color.copy(this.glowC).multiplyScalar(3); this.flames.forEach((m) => m.material.uniforms.c.value.set(p[3])); this.glowHex = p[3];

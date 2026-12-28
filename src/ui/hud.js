@@ -49,7 +49,18 @@ export class Hud {
   }
   weakAt(e) { const o = (this.wk ??= { p: new THREE.Vector3(), r: 1 }); if (e.ws) { const q = e.ws.find((x) => x.weak); if (!q) return null; o.p.copy(q.p); o.r = q.r; return o; } const w = e.rig.spheres[e.rig.weak]; if (!w) return null; const s = Math.sin(e.yaw), k = Math.cos(e.yaw); o.p.set(e.pos.x + w[0] * k + w[2] * s, e.pos.y + w[1], e.pos.z - w[0] * s + w[2] * k); o.r = w[3]; return o; }
   project(p, cam) { v.copy(p).applyMatrix4(cam.matrixWorldInverse); const behind = v.z > 0; v.applyMatrix4(cam.projectionMatrix); return { x: v.x, y: v.y, behind }; }
+  /** Every change makes the browser paint, which weak graphics feel. So on Low the numbers and bars follow fifteen times a second, and only what moves over the picture moves with every picture. */
   render(dt, cam) {
+    if (this.g.quality.name !== 'low') { this.numbers(dt, cam); this.full(dt, cam); return; } this.numbers(dt, cam); this.due = (this.due ?? 0) + dt; if (this.due < 0.064 && this.due > 0) { this.pin(cam); return; } const t = this.due; this.due = 1e-6; this.full(t, cam);
+  }
+  /** Damage numbers. */
+  numbers(dt, cam) { const W = innerWidth, H = innerHeight; for (const o of this.nums) { if (o.t > 0.8) continue; o.t += dt; o.p.y += dt * 1.6; const q = this.project(o.p, cam); o.el.style.opacity = q.behind || o.t > 0.8 ? 0 : clamp(1.4 - o.t * 1.7); o.el.style.transform = `translate(${((q.x + 1) * W) / 2}px,${((1 - q.y) * H) / 2}px) scale(${1 + Math.max(0, 0.14 - o.t) * 5})`; } }
+  /** The mark over the target, at the edge of the screen when it lies outside. */
+  pin(cam) {
+    const t = this.pinned; if (!t) return false; const W = innerWidth, H = innerHeight, tag = $('tag'), q = this.project(t, cam); let { x, y } = q, off = false; if (q.behind) { x = -x; y = -Math.abs(y) - 0.5; } const m = Math.max(Math.abs(x) / 0.82, Math.abs(y) / 0.62); if (m > 1 || q.behind) { off = true; x /= Math.max(m, 0.01); y /= Math.max(m, 0.01); }
+    tag.style.transform = `translate(${((x + 1) * W) / 2}px,${((1 - y) * H) / 2}px) translate(-50%,-100%)`; if (off) tag.style.setProperty('--r', `${Math.atan2(x * W, y * H)}rad`); if (off !== this.wasOff) { this.wasOff = off; cls(tag, 'off', off); } return off;
+  }
+  full(dt, cam) {
     const { g } = this, p = g.player, W = innerWidth, H = innerHeight, ab = g.abilities, sv = g.save, G = g.goals;
     this.shown += (sv.credits - this.shown) * Math.min(1, dt * 6); if (Math.abs(this.shown - sv.credits) < 1) this.shown = sv.credits;
     set($('credits'), Math.round(this.shown).toLocaleString('en-US')); set($('rank'), G.rank.name); set($('wins'), `${sv.wins} ${sv.wins === 1 ? 'rift' : 'rifts'} closed`);
@@ -68,7 +79,6 @@ export class Hud {
     if (g.quality.name !== 'low' && sv.opt.shake > 0 && dt > 0) { const m = p.suit.motion, k = Math.min(1, dt * 8), tx = clamp((this.yaw0 ?? p.yaw) - p.yaw, -0.2, 0.2) / dt, ty = clamp((this.pit0 ?? p.pitch) - p.pitch, -0.2, 0.2) / dt; this.yaw0 = p.yaw; this.pit0 = p.pitch; this.sx += (clamp(-tx * 3.2 + m.a.l * 0.12, -16, 16) - this.sx) * k; this.sy += (clamp(-ty * 3.2 + p.dip.x * 26 + m.a.u * 0.1, -14, 14) - this.sy) * k; const t = `${this.sx.toFixed(1)}px ${this.sy.toFixed(1)}px`; if (t !== this.st) { this.st = t; for (const e of this.clusters) e.style.translate = t; } }
     $('chill').style.opacity = Math.min(1, ab.timeT * 2); $('surge').style.opacity = ab.overdrive > 0 ? Math.min(0.8, ab.overdrive) : 0;
     this.markK = Math.max(0, this.markK - dt * 6); $('mark').style.opacity = this.markK; if (this.markK) $('mark').style.transform = `scale(${0.8 + this.markK * 0.5})`;
-    for (const o of this.nums) { if (o.t > 0.8) continue; o.t += dt; o.p.y += dt * 1.6; const q = this.project(o.p, cam); o.el.style.opacity = q.behind || o.t > 0.8 ? 0 : clamp(1.4 - o.t * 1.7); o.el.style.transform = `translate(${((q.x + 1) * W) / 2}px,${((1 - q.y) * H) / 2}px) scale(${1 + Math.max(0, 0.14 - o.t) * 5})`; }
     if (this.sayT > 0 && (this.sayT -= dt) <= 0) $('say').className = ''; if (this.toastT > 0 && (this.toastT -= dt) <= 0) $('toast').className = ''; if (this.edgeT > 0 && (this.edgeT -= dt) <= 0) this.hint('');
     { const c = $('combo'); cls(c, 'on', ab.combo >= 5); if (ab.combo >= 5) { set(c.children[0], String(ab.combo)); bar(c.children[2].firstChild, ab.comboT / 3.5); } }
     { const b = $('banner'); if (this.bannerT > 0) { if ((this.bannerT -= dt) <= 0) b.className = ''; } else if (this.banners.length && (this.gapT = (this.gapT ?? 0) - dt) <= 0) { const [a, t, pay] = this.banners.shift(); b.children[0].textContent = a; b.children[1].textContent = t; b.children[2].textContent = pay ? `+${pay.toLocaleString('en-US')}` : ''; b.className = 'on'; this.bannerT = 3; this.gapT = 0.35; } }
@@ -78,14 +88,10 @@ export class Hud {
     else if (foes.length) { const e = d.lead ?? foes.reduce((a, b) => (a.center.distanceToSquared(p.pos) < b.center.distanceToSquared(p.pos) ? a : b)); t = v.copy(e.center).setY(e.pos.y + e.height + 1).clone(); name = e.name + (foes.length > 1 && !d.lead ? ` (${foes.length})` : ''); }
     const st = g.story.marker; if (st && !foes.length) { t = st.p; name = st.name; }
     const ev = g.events.marker, foe = name; if (ev) { t = ev.p; name = ev.name; }
-    tag.style.display = t ? 'block' : 'none'; let off = false;
-    if (t) {
-      const q = this.project(t, cam); let { x, y } = q; if (q.behind) { x = -x; y = -Math.abs(y) - 0.5; } const m = Math.max(Math.abs(x) / 0.82, Math.abs(y) / 0.62); if (m > 1 || q.behind) { off = true; x /= Math.max(m, 0.01); y /= Math.max(m, 0.01); }
-      tag.style.transform = `translate(${((x + 1) * W) / 2}px,${((1 - y) * H) / 2}px) translate(-50%,-100%)`; if (off) tag.style.setProperty('--r', `${Math.atan2(x * W, y * H)}rad`); cls(tag, 'off', off); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`);
-    }
+    tag.style.display = t ? 'block' : 'none'; this.pinned = t ?? null; if (t) { this.pin(cam); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`); }
     $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? ((e) => `${e.name}${e.broken > 0 ? ', off balance' : ''}`)(foes.find((e) => e.boss)) : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : foe)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
     { const t = this.hintT || (this.tick % 6 === 0 ? (this.moveT = ab.melee.hint()) : this.moveT) || ''; set($('hint'), t); } this.warnings(cam); this.goalsPanel(G);
-    const lite = g.quality.name === 'low' ? 2 : 1; ++this.tick; if (this.tick % (2 * lite) === 0) this.compass(p, foes, d, G); if (this.tick % (3 * lite) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
+    const lite = 1; ++this.tick; if (this.tick % (2 * lite) === 0) this.compass(p, foes, d, G); if (this.tick % (3 * lite) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
   }
   /** Arrows round the crosshair for anything about to hit from outside the view, plus the hunter count. */
   warnings(cam) {
