@@ -1,3 +1,4 @@
+import { ARDENT, HALCYON } from '../home/index.js';
 /**
  * Large things that stand in a world, one file each.
  *
@@ -6,4 +7,4 @@
  *   build(world) -> place       after the city stands, before reflections and shadows are taken. place: { step(dt, game), render(dt, camera, player), dispose(), hide: [meshes left out of the road's mirror] }, all optional
  * }
  */
-export const PLACES = [];
+export const PLACES = [ARDENT, HALCYON];

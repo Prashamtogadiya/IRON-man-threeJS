@@ -125,7 +125,12 @@ class Geo:
         for k in np.unique(mi): t = T[mi == k]; w, inv = np.unique(t.ravel(), return_inverse=True); s.add(P[w] @ Rm.T + o3, nn[w] @ Rm.T, inv.reshape(-1, 3), pick(k) if pick else m, None if U is None else U[w])
     def arrays(s):
         if s.n == 0: return None
+        s.right()
         P, N, U, C, M, I = np.concatenate(s.P), np.concatenate(s.N), np.concatenate(s.U), np.concatenate(s.C), np.concatenate(s.M), np.concatenate(s.I); return P, N, U, C, M, I
+    def right(s):  # every triangle faces the way its corners point
+        for k, (P, N, I) in enumerate(zip(s.P, s.N, s.I)):
+            o = I.min() if len(I) else 0; J = I - o; f = np.sum(np.cross(P[J[:, 1]] - P[J[:, 0]], P[J[:, 2]] - P[J[:, 0]]) * N[J].sum(1), 1) < 0
+            if f.any(): I = I.copy(); I[f] = I[f][:, ::-1]; s.I[k] = I
     def join(s, o): s.stack.append((s.R, s.T)); s.R, s.T = np.eye(3), np.zeros(3); [(s.P.append(p), s.N.append(n), s.U.append(u), s.C.append(c), s.M.append(m), s.I.append(i + s.n)) for p, n, u, c, m, i in zip(o.P, o.N, o.U, o.C, o.M, o.I)]; s.n += o.n; s.solids += o.solids; s.tris += o.tris; s.pop()
 
 _G = np.random.default_rng(3)

@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { CITY } from '../../config.js';
 import { Grove, plants } from '../plants.js';
-import { mood } from '../mood.js';
+import { SITE } from './site.js';
+import { Hall } from './hall.js';
 import { kits, solidMaterial, towerGlass, clearGlass, poolMaterial, Mirror } from './parts.js';
-const { N, PITCH, HALF } = CITY, I = 5, J = 4, X = -HALF + (I + 0.5) * PITCH, Z = -HALF + (J + 0.5) * PITCH, V = new THREE.Vector3(), M = new THREE.Matrix4();
-/** Where the tower stands, and the height of its flight deck. */
-export const SITE = { x: X, z: Z, deck: 262, pad: 35, walk: 26 };
+const { N } = CITY, X = SITE.x, Z = SITE.z, M = new THREE.Matrix4();
 /** Ardent Tower: the pilot's own tower at the north edge of the park. Made by tools/home/tower.py. */
 export class Tower {
-  static claim(w) { w.claimed[J * N + I] = 1; }
+  static claim(w) { w.claimed[SITE.j * N + SITE.i] = 1; }
   constructor(w) {
     const K = kits.tower, G = this.group = new THREE.Group(), D = w.detail; this.w = w; this.K = K; G.position.set(X, 0, Z); w.group.add(G); this.t = 0;
     const put = (n, m, o = {}) => { const g = K.geo(n); if (!g) return null; const x = new THREE.Mesh(g, m); x.castShadow = o.cast ?? true; x.receiveShadow = true; x.name = n; if (o.order) x.renderOrder = o.order; G.add(x); return x; };
@@ -18,14 +17,14 @@ export class Tower {
     if (plants.street) w.groves.push(new Grove(w, 'street', K.J.trees.map(([x, y, z, h]) => [X + x, y - 0.1, Z + z, h]), { tint: 0x8fae4e, time: w.wind })); if (plants.scrub) { const l = []; K.J.beds.forEach(([x, z, sx, sz], b) => { for (let i = 0; i < 9; i++) { const u = ((i * 0.618 + b * 0.31) % 1) - 0.5, v = ((i * 0.414 + b * 0.17) % 1) - 0.5; l.push([X + x + u * (sx - 1.2), 0.72, Z + z + v * (sz - 1.2), 0.9 + ((i * 7) % 5) * 0.16]); } }); w.groves.push(new Grove(w, 'scrub', l, { dye: 0.4, tint: 0x7f9a4a, time: w.wind, near: 0.6 })); }
     // red lights that warn aircraft
     const g = new THREE.SphereGeometry(0.34, 10, 8), B = this.lights = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xff2a14 }), K.J.beacons.length); K.J.beacons.forEach(([x, y, z], i) => B.setMatrixAt(i, M.makeTranslation(x, y, z))); B.frustumCulled = false; G.add(B);
-    this.sky = new Mirror(w, new THREE.Vector3(X, 176, Z + 44)); G.updateMatrixWorld(true); this.hide = [];
+    this.sky = new Mirror(w, new THREE.Vector3(X, 176, Z + 44)); G.updateMatrixWorld(true); this.hall = w.base = new Hall(w, this);
   }
-  snap() { this.group.visible = false; this.sky.snap(); this.group.visible = true; const e = this.sky.texture; if (e) this.setSky(e); }
+  snap() { this.hall.snap(); this.group.visible = false; this.sky.snap(); this.group.visible = true; const e = this.sky.texture; if (e) this.setSky(e); }
   setSky(e) { if (this.env === e) return; this.env = e; this.glassMat.envMap = e; this.glassMat.needsUpdate = true; }
   render(dt, cam) {
     const e = cam.matrixWorld.elements, dx = e[12] - X, dz = e[14] - Z, d = Math.hypot(dx, dz), k = this.w.hours.k; this.sky.render(dt); this.setSky(this.sky.texture ?? null); this.glassMat.envMapIntensity = this.w.def.env * 1.05; this.glassMat.userData.day.value = Math.max(0.02, k.day + k.dusk * 0.45) * (1 - this.w.hours.storm * 0.5);
     this.near.visible = d < 240 && this.w.detail; this.panes.visible = this.pool.visible = d < 420; this.foot.visible = d < 700; this.t += dt; const a = Math.max(0, Math.sin(this.t * 2.1)) ** 3; this.lights.material.color.setRGB(0.5 + 5.5 * a, 0.05 + 0.5 * a, 0.03 + 0.22 * a);
-    const y = 110 + 38 * Math.sin(this.t * 0.021), c = this.cradle; c.visible = d < 300; c.position.set(8.5, y, 0); const s = 8.5 / 24.2, f = Math.sqrt(1 - s * s); c.position.z = 1.35 + 16.3 * f ** 1.7 + 1.1; c.rotation.y = Math.atan2(27.7 * f ** 0.7 * s, 24.2) * 0.95;
+    this.hall.render(dt, cam); const y = 110 + 38 * Math.sin(this.t * 0.021), c = this.cradle; c.visible = d < 300; c.position.set(8.5, y, 0); const s = 8.5 / 24.2, f = Math.sqrt(1 - s * s); c.position.z = 1.35 + 16.3 * f ** 1.7 + 1.1; c.rotation.y = Math.atan2(27.7 * f ** 0.7 * s, 24.2) * 0.95;
   }
   dispose() { this.sky.dispose(); }
 }

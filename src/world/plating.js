@@ -44,8 +44,8 @@ export class Plates {
 }
 
 /** Painted and bare metal with seams, bolts, dirt running down, lit windows and glowing parts. Pieces drawn many times carry `aH`: how hot each one is. */
-export function platingMaterial(detail, { hull = 0x4b525b, trim = 0x7a1610, glow = 0xff4a22, lamp = 0xbfd8ff, win = 0xffc890, rust = 0.5, key = '' } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.6 }), U = (m.userData.u = { uPow: { value: 1 }, uGo: { value: 1 }, uT: { value: 0 }, cH: { value: new THREE.Color(hull) }, cR: { value: new THREE.Color(trim) }, cG: { value: new THREE.Color(glow) }, cL: { value: new THREE.Color(lamp) }, cW: { value: new THREE.Color(win) }, uRu: { value: rust } }); m.userData.t = U.uT;
+export function platingMaterial(detail, { hull = 0x4b525b, trim = 0x7a1610, glow = 0xff4a22, lamp = 0xbfd8ff, win = 0xffc890, rust = 0.5, dirt = 1, key = '' } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.6 }), U = (m.userData.u = { uPow: { value: 1 }, uGo: { value: 1 }, uT: { value: 0 }, cH: { value: new THREE.Color(hull) }, cR: { value: new THREE.Color(trim) }, cG: { value: new THREE.Color(glow) }, cL: { value: new THREE.Color(lamp) }, cW: { value: new THREE.Color(win) }, uRu: { value: rust }, uDi: { value: dirt } }); m.userData.t = U.uT;
   m.onBeforeCompile = (s) => { farPatch(s); Object.assign(s.uniforms, tex, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aK; varying vec3 vPl,vNl,vNo,vR0,vR1,vR2; varying vec3 vK;
@@ -58,7 +58,7 @@ export function platingMaterial(detail, { hull = 0x4b525b, trim = 0x7a1610, glow
       #endif
       vR0=Mr[0]; vR1=Mr[1]; vR2=Mr[2]; vNo=Mr*normal;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vPl,vNl,vNo,vR0,vR1,vR2; varying vec3 vK; uniform float uPow,uGo,uT,uRu; uniform vec3 cH,cR,cG,cL,cW; ${NOISE} ${MATLIB} float gRg,gMe; vec3 gE;
+      varying vec3 vPl,vNl,vNo,vR0,vR1,vR2; varying vec3 vK; uniform float uPow,uGo,uT,uRu,uDi; uniform vec3 cH,cR,cG,cL,cW; ${NOISE} ${MATLIB} float gRg,gMe; vec3 gE;
       vec2 seam(vec2 q,vec2 s){ float row=floor(q.y/s.y); q.x+=h21(vec2(row,s.x+7.))*s.x; vec2 c=floor(q/s), f=q-c*s; float half_=step(.55,h21(c+3.1)); f.x=mix(f.x,mod(f.x,s.x*.5),half_); float w=mix(s.x,s.x*.5,half_); return vec2(min(min(f.x,w-f.x),min(f.y,s.y-f.y)),h21(c+vec2(half_*step(s.x*.5,q.x-c.x*s.x)*.37,1.7))); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 A=abs(vNl), p=vPl; vec2 q=A.x>A.y&&A.x>A.z?p.zy:(A.y>A.z?p.zx:p.xy); float kd=floor(vK.x+.5), sd=vK.y, px=max(length(dFdx(q)),length(dFdy(q))); gE=vec3(0.); gNw=normalize(vNo); gNk=0.; gRg=.5; gMe=.6; vec3 c;
@@ -66,8 +66,8 @@ export function platingMaterial(detail, { hull = 0x4b525b, trim = 0x7a1610, glow
           vec3 base=kd==4.?cR:(kd==5.?vec3(.17,.175,.18):(kd==1.?vec3(.045,.047,.05):(kd==8.?vec3(.33,.31,.28):cH))); vec2 s1=seam(q,kd==5.?vec2(2.6,1.7):vec2(4.6,2.3)), s2=seam(q+17.3,vec2(1.25,.72)); float some=step(.62,s1.y);
           float d=s1.x, near_=clamp(.055/max(px,1e-4),0.,1.), ln=max((1.-smoothstep(.014,.03+px,d)),(1.-smoothstep(.006,.016+px,s2.x))*some*.4)*near_, tone=.82+.3*sd+.22*(s1.y-.5)*near_+.12*(s2.y-.5)*some*near_;
           ${detail ? `vec2 mq=q*.23, dx=dFdx(mq), dy=dFdy(mq); vec3 mt=matC(mq,dx,dy,${MAT.metal}.), mn=matN(mq,dx,dy,${MAT.metal}.), ru=matC(q*.31+3.,dx*1.35,dy*1.35,${MAT.rust}.); float run=vn(vec2(q.x*2.1,q.y*.16)+sd*31.)*.6+vn(vec2(q.x*7.,q.y*.5))*.4, blot=vn(q*.35+sd*9.)*.6+vn(q*1.7)*.4;` : 'vec3 mt=vec3(1.), mn=vec3(0.,0.,.6), ru=vec3(.35,.16,.07); float run=vn(vec2(q.x*2.1,q.y*.16)), blot=vn(q*.35);'}
-          float wear=smoothstep(.72,.86,blot*.55+run*.25+.3*(1.-smoothstep(0.,.22,d))*near_)*uRu, dirt=smoothstep(.45,.85,run)*step(A.y,.7);
-          c=base*tone*mix(vec3(1.),mt,.55); c=mix(c,c*vec3(.5,.45,.4),dirt*.55); c=mix(c,ru*vec3(.2,.12,.08),wear*(kd==4.?.7:.6)); c*=1.-.72*ln; float rv=length(fract(q/.42)-.5)*.42; float edge=1.-smoothstep(.1,.16,d); c*=1.+.5*edge*(1.-smoothstep(.02,.035+px,rv))*near_*near_;
+          float wear=smoothstep(.72,.86,blot*.55+run*.25+.3*(1.-smoothstep(0.,.22,d))*near_)*uRu, dirt=smoothstep(.45,.85,run)*step(A.y,.7)*uDi;
+          c=base*tone*mix(vec3(1.),mix(vec3(dot(mt,vec3(.33))),mt,uDi),.55); c=mix(c,c*vec3(.5,.45,.4),dirt*.55); c=mix(c,ru*vec3(.2,.12,.08),wear*(kd==4.?.7:.6)); c*=1.-.72*ln; float rv=length(fract(q/.42)-.5)*.42; float edge=1.-smoothstep(.1,.16,d); c*=1.+.5*edge*(1.-smoothstep(.02,.035+px,rv))*near_*near_;
           gRg=clamp(mix(.34,.62,sd*.5+blot*.5)+mn.z*.12+dirt*.2+wear*.2,.2,.95); gMe=mix(kd==5.?.35:.72,.15,wear*.8+dirt*.3); if(kd==8.) gMe=.95;
           vec3 T=A.x>A.y&&A.x>A.z?vR2:(A.y>A.z?vR2:vR0), B=A.x>A.y&&A.x>A.z?vR1:(A.y>A.z?vR0:vR1); gNw=normalize(normalize(vNo)+normalize(T)*mn.x*.7-normalize(B)*mn.y*.7); gNk=near_; }
         else if(kd==2.){ vec2 g=vec2((q.x+q.y*.0)/1.35,0.), f=vec2(fract(g.x),0.); float on=step(.38,h21(vec2(floor(g.x),sd*91.))), bar=smoothstep(.06,.1,f.x)*smoothstep(.94,.9,f.x); c=vec3(.012); float fl=.65+.7*h21(vec2(floor(g.x)+5.,sd*37.)); gE=cW*mix(on*bar*fl,.5,clamp(px*1.2-.2,0.,1.))*2.6*uPow; gRg=.15; gMe=.2; }

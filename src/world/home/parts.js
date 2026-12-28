@@ -8,7 +8,7 @@ import { blendMaterial } from '../hours.js';
 const LAYERS = 10, FIRST = 20;
 /** { tower, hall, carrier }: each { J: numbers from the maker, geo(name) }. */
 export const kits = {};
-export const own = { uOwnC: { value: null }, uOwnN: { value: null }, uOwnM: { value: Array.from({ length: LAYERS }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0.5)) } };
+export const own = { light: null, uOwnC: { value: null }, uOwnN: { value: null }, uOwnM: { value: Array.from({ length: LAYERS }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0.5)) } };
 const lin = (x) => (x < 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i / 255));
 async function pack(dir, suffix, size, srgb) {
   const out = new Uint8Array(size * size * 4 * LAYERS), c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
@@ -30,17 +30,17 @@ export async function loadHome(base, small) {
       if (m.u2 !== undefined) { const u = new THREE.BufferAttribute(Float32Array.from(new Uint16Array(b, m.u2, N * 2), (x) => x / 65535), 2); g.setAttribute('uv1', u); g.setAttribute('aU2', u); } g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(b, m.id, m.i), 1)); g.computeBoundingSphere(); made.set(k, g); return g;
     } };
   };
-  const [c, n] = await Promise.all([pack(dir, 'c', size, true), pack(dir, 'n', size, false), kit('tower')]); own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
+  const [c, n] = await Promise.all([pack(dir, 'c', size, true), pack(dir, 'n', size, false), kit('tower'), kit('hall')]); if (!own.light) { const t = (own.light = await new THREE.TextureLoader().loadAsync(dir + 'hall_light.jpg')); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.channel = 1; } own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
 }
 /** Surface direction from a picture, for any uv: no tangents needed. gTn: slope in the picture. */
 const BUMP = `#include <normal_fragment_maps>
  { vec3 N=normalize(normal), P=-vViewPosition, q0=dFdx(P), q1=dFdy(P); vec2 s0=dFdx(vTu), s1=dFdy(vTu); vec3 a=cross(q1,N), b=cross(N,q0), T=a*s0.x+b*s1.x, B=a*s0.y+b*s1.y; float k=sign(dot(cross(q0,q1),N))/sqrt(max(max(dot(T,T),dot(B,B)),1e-24)); normal=normalize(N+T*(gTn.x*k)+B*(gTn.y*k)); }`;
 /** One material for everything that is not glass. Colour, contact shade, picture, roughness, metal and glow come from the corners of the mesh.
  *  lamps: baked lamp light on the second uv. wet: rain darkens and polishes it. */
-export function solidMaterial(detail, { lamps = null, wet = true, gain = 5, side = THREE.FrontSide, moving = false } = {}) {
+export function solidMaterial(detail, { lamps = null, wet = true, gain = 5, side = THREE.FrontSide, amb = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({ side }); m.userData.u = { uGain: { value: gain }, uLampK: { value: 1 }, uLamps: { value: lamps } };
   m.onBeforeCompile = (s) => {
-    farPatch(s); Object.assign(s.uniforms, tex, own, { uNight: mood.night, uWet: mood.wet }, { uGain: m.userData.u.uGain }, lamps ? { uLamps: m.userData.u.uLamps, uLampK: m.userData.u.uLampK } : {});
+    farPatch(s); Object.assign(s.uniforms, tex, { uOwnC: own.uOwnC, uOwnN: own.uOwnN, uOwnM: own.uOwnM }, { uNight: mood.night, uWet: mood.wet }, { uGain: m.userData.u.uGain }, lamps ? { uLamps: m.userData.u.uLamps, uLampK: m.userData.u.uLampK } : {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute vec4 aC; attribute vec4 aM; varying vec4 vC4; varying vec4 vM4; varying vec2 vTu; varying float vUpw; ${lamps ? 'attribute vec2 aU2; varying vec2 vLu;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vC4=aC; vM4=aM; vTu=uv; ${lamps ? 'vLu=aU2;' : ''}\n#ifdef USE_INSTANCING\n vUpw=(mat3(modelMatrix)*(mat3(instanceMatrix)*normal)).y;\n#else\n vUpw=(mat3(modelMatrix)*normal).y;\n#endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec4 vC4; varying vec4 vM4; varying vec2 vTu; varying float vUpw; uniform float uNight,uWet,uGain; ${lamps ? 'varying vec2 vLu; uniform sampler2D uLamps; uniform float uLampK;' : ''} ${MATLIB} uniform mediump sampler2DArray uOwnC; uniform mediump sampler2DArray uOwnN; uniform vec4 uOwnM[${LAYERS}]; vec2 gTn; float gRg,gMt; vec3 gGl;`)
@@ -48,12 +48,12 @@ export function solidMaterial(detail, { lamps = null, wet = true, gain = 5, side
       { float L=floor(vM4.x*255.+.5); vec2 dx=dFdx(vTu), dy=dFdy(vTu); vec3 tc=vec3(1.); gTn=vec2(0.); gRg=vM4.y; gMt=vM4.z;
         if(L<${FIRST - 0.5}){ tc=matC(vTu,dx,dy,L); ${detail ? 'vec3 t=matN(vTu,dx,dy,L); gTn=t.xy; gRg*=.45+.75*t.z;' : ''} }
         else if(L<${FIRST + LAYERS - 0.5}){ float O=L-${FIRST}.; vec4 mm=uOwnM[int(O+.5)]; tc=clamp(textureGrad(uOwnC,vec3(vTu,O),dx,dy).rgb/mm.rgb,0.,3.); ${detail ? 'vec3 t=textureGrad(uOwnN,vec3(vTu,O),dx,dy).xyz; gTn=vec2(t.x*2.-1.,1.-t.y*2.); gRg*=t.z/mm.w;' : ''} }
-        vec3 b=pow(vC4.rgb,vec3(2.2)); diffuseColor.rgb=b*tc*vC4.a; ${wet ? 'float wt=uWet*smoothstep(.6,.95,vUpw)*(1.-gMt); diffuseColor.rgb*=1.-.42*wt; gRg*=1.-.7*wt;' : ''} gRg=clamp(gRg,.05,1.);
-        float g=vM4.w*2.; gGl=b*uGain*(g<=1.004?g:(g-1.)*uNight); if(g>.02) diffuseColor.rgb*=.4; ${lamps ? 'vec3 lm=texture2D(uLamps,vLu).rgb; gGl+=diffuseColor.rgb*(1.-gMt*.65)*lm*lm*uLampK;' : ''} }`)
+        vec3 b=pow(vC4.rgb,vec3(2.2)); diffuseColor.rgb*=b*tc*vC4.a; ${wet ? 'float wt=uWet*smoothstep(.6,.95,vUpw)*(1.-gMt); diffuseColor.rgb*=1.-.42*wt; gRg*=1.-.7*wt;' : ''} gRg=clamp(gRg,.05,1.);
+        float g=vM4.w*2.; gGl=b*uGain*(g<=1.004?g:(g-1.)*uNight); if(g>.02) diffuseColor.rgb*=.4; ${lamps ? 'vec3 lm=texture2D(uLamps,vLu).rgb; gGl+=diffuseColor.rgb*(1.-gMt*.65)*lm*lm*uLampK;' : ''} ${amb ? `gGl+=diffuseColor.rgb*vec3(1.,.9,.78)*${amb.toFixed(2)};` : ''} }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRg;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=gMt;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=gGl;');
     if (detail) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', BUMP);
   };
-  const k = `homeS${detail}|${!!lamps}|${wet}|${side}`; m.customProgramCacheKey = () => k; return m;
+  const k = `homeS${detail}|${!!lamps}|${wet}|${side}|${amb}`; m.customProgramCacheKey = () => k; return m;
 }
 /** Coated tower glass. uv: metres round the building and up it. aM.x: 0 offices, 1 louvres, 2 garden floors, 3 and 5 crown, 4 closed.
  *  Coated glass shows two things at once: a tinted mirror of the sky, stronger at flat angles, and the rooms behind it. */
@@ -101,7 +101,7 @@ export function poolMaterial() {
 export class Mirror {
   constructor(world, at) { this.w = world; this.at = at; this.envs = []; this.lod = 0; this.t = 0; }
   /** One photograph. Called once an hour is set up; the parts that would block the view are hidden by the owner. */
-  snap() { this.envs.push(this.w.capture(this.at)); if (this.envs.length === 3) this.join(); }
+  snap() { if (!this.w.detail) return; this.envs.push(this.w.capture(this.at)); if (this.envs.length === 3) this.join(); }
   join() {
     if (this.w.q.renderer.isWebGPURenderer) { this.texture = this.envs[0].texture; return; } const e = this.envs[0], T = this.mix = new THREE.WebGLCubeRenderTarget(e.width, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false }); for (const m of e.texture.mipmaps) T.texture.mipmaps.push({ width: m.width, height: m.height }); T.texture.name = 'PMREM'; T.texture.isPMREMTexture = true;
     this.box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), blendMaterial()); this.box.frustumCulled = false; this.eye = new THREE.CubeCamera(0.1, 10, T); this.texture = T.texture; this.blend(true);

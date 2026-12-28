@@ -1,4 +1,3 @@
-import { Base } from './base.js';
 import { wound, heal, smoulder } from './wounds.js';
 import * as THREE from 'three';
 import { CITY, WORLDS } from '../config.js';
@@ -45,7 +44,7 @@ export class World {
     this.r = rng(this.def.seed); this.buildings = []; this.props = []; this.time = 0; this.detail = quality.tier.detail; far.fast = !this.detail; this.wind = { value: 0 }; mood.night.value = { neon: 0.7, cinder: 0.3 }[id] ?? 0; mood.lit.value = this.def.lit; mood.glow.value = this.def.glow; mood.day.value = this.def.day ?? 0.3; mood.wet.value = this.def.wet ?? 0; const [lo, hi] = GRADE[id]; mood.lo.value.set(...lo); mood.hi.value.set(...hi);
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     this.breaks = new Breakables(this); this.claimed = new Uint8Array(N * N); const here = PLACES.filter((p) => p.worlds.includes(id)); for (const p of here) p.claim?.(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
-    this.places = here.map((p) => p.build(this)).filter(Boolean); if (id === 'prime' && !this.base) { const b = new Base(this); if (b.stands) this.base = b; }
+    this.spots = []; this.places = here.map((p) => p.build(this)).filter(Boolean);
     if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
@@ -174,10 +173,11 @@ export class World {
   }
   /** Capture the finished city once, so glass, armour and puddles reflect real buildings. */
   bakeReflections() { const was = this.env; this.env = this.capture(); this.scene.environment = this.env.texture; was.dispose(); }
-  capture() {
+  /** Photograph of the surroundings for reflections, from the middle of town or from a given place. */
+  capture(at) {
     const R = this.q.renderer, pm = new THREE.PMREMGenerator(R), w = this.weather, U = this.sky.material.uniforms, sun = U.sunD.value, keep = sun.clone();
     this.group.updateMatrixWorld(true); if (w) w.visible = false; if (this.grass) this.grass.visible = false; if (U.mA) U.sunC.value.set(0); else sun.set(0, -1, 0); this.sun.position.copy(this.sunDir).multiplyScalar(330); this.sky.position.set(0, 0, 0);
-    const env = pm.fromScene(this.scene, 0, 0.5, 7000, { size: this.q.tier.env ?? (this.detail ? 256 : 128), position: this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
+    const env = pm.fromScene(this.scene, 0, 0.5, 7000, { size: this.q.tier.env ?? (this.detail ? 256 : 128), position: at ?? (this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129)) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
   }
   /** Random open spots in parks and outside the city. */
   buildFlora() {

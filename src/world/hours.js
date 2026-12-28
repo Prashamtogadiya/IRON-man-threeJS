@@ -49,7 +49,7 @@ function rainMesh(n, color) {
     }` })); m.frustumCulled = false; m.renderOrder = 60; m.visible = false; return m;
 }
 /** Blends the noon, dusk and night reflections into one cube, a blur level at a time. */
-const blendMaterial = () => new THREE.ShaderMaterial({ side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false, uniforms: { a: { value: null }, b: { value: null }, n: { value: null }, w: { value: new THREE.Vector4(1, 0, 0, 0) }, lod: { value: 0 } }, vertexShader: THREE.ShaderChunk.cube_vert,
+export const blendMaterial = () => new THREE.ShaderMaterial({ side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false, uniforms: { a: { value: null }, b: { value: null }, n: { value: null }, w: { value: new THREE.Vector4(1, 0, 0, 0) }, lod: { value: 0 } }, vertexShader: THREE.ShaderChunk.cube_vert,
   fragmentShader: 'varying vec3 vWorldDirection; uniform samplerCube a,b,n; uniform vec4 w; uniform float lod; void main(){ vec3 v=normalize(vWorldDirection), c=textureLod(a,v,lod).rgb*w.x+textureLod(b,v,lod).rgb*w.y+textureLod(n,v,lod).rgb*w.z; c=mix(c,vec3(dot(c,vec3(.3,.55,.15)))*vec3(.92,.98,1.06),w.w); gl_FragColor=vec4(c,1.); }' });
 
 export class Hours {
@@ -61,7 +61,7 @@ export class Hours {
   /** Called once the city stands: photographs it at noon, dusk and night, so reflections can follow the light. */
   start(hour) {
     this.hour = hour ?? HOURS.late; if (!this.cycle) { this.apply(0, true); return; }
-    this.envs = [['day', 13], ['sunset', 18.35], ['night', 23]].map(([, h]) => { this.hour = h; this.apply(0, true); return this.w.capture(); });
+    this.envs = [['day', 13], ['sunset', 18.35], ['night', 23]].map(([, h]) => { this.hour = h; this.apply(0, true); const e = this.w.capture(); for (const p of this.w.places) p.snap?.(); return e; });
     this.hour = hour ?? HOURS.late; this.lod = 0; if (!this.w.q.renderer.isWebGPURenderer) {
       const e = this.envs[0], T = this.mix = new THREE.WebGLCubeRenderTarget(e.width, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false }); for (const m of e.texture.mipmaps) T.texture.mipmaps.push({ width: m.width, height: m.height }); T.texture.name = 'PMREM'; T.texture.isPMREMTexture = true;
       this.box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), blendMaterial()); this.box.frustumCulled = false; this.eye = new THREE.CubeCamera(0.1, 10, T); this.apply(0, true); this.blend(true); this.w.scene.environment = T.texture;
