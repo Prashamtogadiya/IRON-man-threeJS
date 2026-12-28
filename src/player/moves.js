@@ -23,7 +23,7 @@ const sheet = async (f, small) => { const t = await new THREE.TextureLoader().lo
 const swap = (old, t) => { if (!old) return t; old.image = t.image; old.dispose(); old.needsUpdate = true; return old; };
 export async function loadHero(small) {
   const [n, m] = await Promise.all([sheet('n.jpg', small), sheet('m.jpg', small)]); hero.normal = swap(hero.normal, n); hero.mask = swap(hero.mask, m); const body = small ? 'hero/suit_low' : 'hero/suit'; if (hero.ready && (small || !hero.light)) return;
-  if (hero.ready) { hero.joints = unpack(...(await Promise.all([json(`${body}.json`), bin(`${body}.bin`)]))); hero.light = false; for (const [key, g] of made) { const [big, j, side, light] = key.split('|'); if (big === 'true' || !g) continue; made.delete(key); const n = limb(j, +side, light === 'true'); g.dispose(); g.copy(n); made.set(key, g); } return; }
+  if (hero.ready) { hero.joints = unpack(...(await Promise.all([json(`${body}.json`), bin(`${body}.bin`)]))); hero.light = false; for (const [key, g] of [...made]) { const [big, j, side, light] = key.split('|'); if (big === 'true' || !g) continue; made.delete(key); const n = limb(j, +side, light === 'true'); const { two } = g.userData; g.dispose(); g.copy(n); made.set(key, g); if (two) halves(g, two); } return; }
   const [meta, buf, mm, mb] = await Promise.all([json(`${body}.json`), bin(`${body}.bin`), json('hero/moves.json'), bin('hero/moves.bin')]); hero.light = small; hero.joints = unpack(meta, buf); hero.moves = new Moves(mm, mb); hero.ready = true;
 }
 /** Colossus. */
@@ -36,6 +36,11 @@ function unpack(meta, bin) {
   return out;
 }
 const made = new Map();
+/** The head in two pieces: the front of the inner helmet leaves with the faceplate. old: fill these again instead of making new ones. */
+export function halves(g, old = null) {
+  const h = hero.joints.head, I = g.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) (h.plates[h.id[I[i] * 2 + 1]][0] === 'u_head' ? B : A).push(I[i], I[i + 1], I[i + 2]);
+  return (g.userData.two = [A, B].map((ix, i) => { const n = old?.[i] ?? new THREE.BufferGeometry(); if (old) n.dispose(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(ix); return n; }));
+}
 /** Geometry for one joint, made once and shared by every suit. side -1 mirrors it. light: only the lamps, or everything else. */
 export function limb(j, side, light, big = false) {
   const key = `${big}|${j}|${side}|${light}`; if (made.has(key)) return made.get(key); const want = light ? (t) => t === 4 : (t) => t < 4, h = (big ? hero.big : hero).joints[j]; if (!h) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(h.V * 3), N = new Float32Array(h.V * 3), U = new Float32Array(h.V * 2), A = new Float32Array(h.V * 2), C = new Float32Array(h.V * 4), I = [];

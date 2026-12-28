@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SKINS, OTHERS } from '../config.js';
 import { Motion } from './motion.js';
-import { hero, limb } from './moves.js';
+import { hero, limb, halves } from './moves.js';
 import { pose } from './poses.js';
 import { crowd } from '../world/people.js';
 import { far } from '../world/sunshadow.js';
@@ -112,8 +112,7 @@ export class Suit {
     }
     g.visible = false; head.add(g);
     // the front of the inner helmet is a separate piece, so it can leave with the faceplate
-    const m = head.children.find((c) => c.isMesh && c.material === this.mat), h = hero.joints.head, I = m.geometry.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) { const a = I[i]; (h.plates[h.id[a * 2 + 1]][0] === 'u_head' ? B : A).push(I[i], I[i + 1], I[i + 2]); }
-    const part = (ix) => { const n = new THREE.BufferGeometry(); for (const k in m.geometry.attributes) n.setAttribute(k, m.geometry.attributes[k]); n.setIndex(ix); return n; }; const two = (m.geometry.userData.two ??= [part(A), part(B)]); m.geometry = two[0]; this.inner = new THREE.Mesh(two[1], this.mat); this.inner.frustumCulled = false; head.add(this.inner);
+    const m = head.children.find((c) => c.isMesh && c.material === this.mat), two = m.geometry.userData.two ?? halves(m.geometry); m.geometry = two[0]; this.inner = new THREE.Mesh(two[1], this.mat); this.inner.frustumCulled = false; head.add(this.inner);
   }
   /** Inside the helmet only the arms stay in view. */
   setInside(on) { if (this.inside === on) return; this.inside = on; for (const [n, g] of Object.entries(this.joints)) if (!/^(arm|fore|hand|fing|tip)/.test(n)) for (const c of g.children) if (c.isMesh && !this.flames.includes(c)) c.visible = !on; }
