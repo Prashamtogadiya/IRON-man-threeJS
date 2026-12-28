@@ -4,10 +4,10 @@
 import bpy, os, re, json, time, hashlib
 import numpy as np
 from kit import A, PLATES, unit, Mesh
-from make import SPOT, INBODY, LIMB, MODEL, toB, both, mesh_object, clean
-HERE = os.path.dirname(os.path.abspath(__file__)); SIZE = 2048 if MODEL == 'suit' else 1536; WIDE = 1. if MODEL == 'suit' else 1.8 # the big one has bigger edges and gaps
+from make import SPOT, INBODY, LIMB, MODEL, DRAWN, toB, both, mesh_object, clean
+HERE = os.path.dirname(os.path.abspath(__file__)); SIZE = getattr(DRAWN, 'SIZE', 2048 if MODEL == 'suit' else 1536); WIDE = getattr(DRAWN, 'WIDE', 1. if MODEL == 'suit' else 1.8) # the big one has bigger edges and gaps
 DENSE = {'face': 1.9, 'head': 1.35, 'hand': 1.3, 'fing': 1.2, 'tip': 1.1, 'chest': 1.1, 'fore': 1.1} # sharper where the camera looks
-IN = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0)} # joints drawn in body space
+DENSE = getattr(DRAWN, 'DENSE', DENSE); IN = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0)} # joints drawn in body space
 spot = lambda p: A(*SPOT[p.joint]) if p.joint not in INBODY else A(0, 0, 0)
 
 def keys():
@@ -72,6 +72,6 @@ def sheet(cache, out):
             L['b'].append((W.V - o, W.N, u, np.tile([p.tint + (128 if sg < 0 else 0), len(L['plates']) - 1], (len(W.V), 1)), W.T + L['n'])); L['n'] += len(W.V)
     head = {}
     for j in sorted(J):
-        P, N, u, i, T = [np.concatenate(x) for x in zip(*J[j]['b'])]; assert len(P) < 65536 and len(J[j]['plates']) < 256; head[j] = dict(at=len(buf), v=len(P), t=len(T), plates=J[j]['plates'])
-        for x in ((P * 32000).round().astype(np.int16), (N * 32767).round().clip(-32767, 32767).astype(np.int16), (u * 65535).round().clip(0, 65535).astype(np.uint16), i.astype(np.uint8), T.astype(np.uint16)): buf += x.tobytes(); buf += b'\0' * (-len(buf) % 4)
+        P, N, u, i, T = [np.concatenate(x) for x in zip(*J[j]['b'])]; assert len(P) < 65536 and len(J[j]['plates']) < 256; head[j] = dict(at=len(buf), v=len(P), t=len(T), plates=J[j]['plates']); far = np.abs(P).max(); k = 32000 if far < 1.02 else int(32000 / far); head[j] |= {} if k == 32000 else {'k': k} # long things need a smaller scale to fit
+        for x in ((P * k).round().astype(np.int16), (N * 32767).round().clip(-32767, 32767).astype(np.int16), (u * 65535).round().clip(0, 65535).astype(np.uint16), i.astype(np.uint8), T.astype(np.uint16)): buf += x.tobytes(); buf += b'\0' * (-len(buf) % 4)
     open(f'{out}/suit.bin', 'wb').write(buf); json.dump(head, open(f'{out}/suit.json', 'w'), separators=(',', ':')); say('done', {j: h['t'] for j, h in head.items()}, 'KB', len(buf) // 1024)
