@@ -91,6 +91,8 @@ class Game {
     setTimeout(async () => { this.load(id); await this.quality.warm?.(); this.play(); this.hud.say(this.world.def.name, this.world.def.tag); this.story.begin(); this.modes.begin(); if (this.wantHome) this.home(); f.style.opacity = 0; }, 420);
   }
   onDeath() { const fee = Math.min(this.save.credits, Math.round(this.save.credits * 0.1)); this.save.credits -= fee; store(this.save); this.hud.say('Suit offline', fee ? `Repairs cost ${fee.toLocaleString('en-US')} credits` : 'Rebooting', true); this.sound.play('boom'); this.voice.say('down', true); this.input.rumble(1, 500); this.fx.explode(this.player.pos, 4, 0xffa050); }
+  /** A mission from the menu. */
+  mission(id) { this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
   respawn() { this.enemies.clear(); this.shots.clear(); this.events.clear(); this.player.char.remove(); this.player.spawn(); this.abilities.reset(); this.director.reset(9); this.story.retry(); this.modes.fell(); }
   near(p, range) { return Math.max(0, 1 - p.distanceTo(this.player.pos) / range); }
   slow(t) { this.slowT = Math.max(this.slowT, t); }

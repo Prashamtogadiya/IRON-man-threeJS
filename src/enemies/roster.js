@@ -7,6 +7,7 @@ import './army/ship.js';
 import './deep/sandmaw.js';
 import './deep/undertow.js';
 import './cairn/cairn.js';
+import './sky/stone.js';
 import './engine/tick.js';
 import './engine/mirage.js';
 import './engine/lattice.js';

@@ -16,7 +16,7 @@ export class Physics {
     this.world = new RAPIER.World({ x: 0, y: -14 * gravityScale, z: 0 });
     this.world.timestep = STEP;
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
-    this.probe = new RAPIER.Ball(0.28);
+    this.probe = new RAPIER.Ball(0.28); this.fat = new RAPIER.Ball(1.7);
   }
   box(x, y, z, hx, hy, hz, ry = 0) {
     return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8));
@@ -122,8 +122,8 @@ export class Physics {
     const h = this.world.castRayAndGetNormal(this.ray, max, true, undefined, groups(0xffff, SOLID));
     return h && { t: h.timeOfImpact ?? h.toi, n: h.normal };
   }
-  castBall(o, d, max) {
-    const h = this.world.castShape(o, Q_ID, d, this.probe, 0, max, true, undefined, groups(0xffff, SOLID));
+  castBall(o, d, max, ball = this.probe) {
+    const h = this.world.castShape(o, Q_ID, d, ball, 0, max, true, undefined, groups(0xffff, SOLID));
     return h ? h.time_of_impact ?? h.timeOfImpact ?? h.toi : max;
   }
   clear(a, b) { // line of sight between two points

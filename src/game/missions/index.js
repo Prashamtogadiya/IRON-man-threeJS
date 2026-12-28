@@ -17,4 +17,8 @@
  * Most of them build on Mission in kit.js, which also keeps medals, pay and the lines on the HUD. title and about: for lists.
  */
 import { FallingJet } from './jet.js';
-export const MISSIONS = [FallingJet];
+import { Warhead } from './warhead.js';
+import { HighFire } from './highfire.js';
+import { StarFall } from './starfall.js';
+import { RunawayTrain } from './train.js';
+export const MISSIONS = [FallingJet, Warhead, HighFire, StarFall, RunawayTrain];

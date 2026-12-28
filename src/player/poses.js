@@ -9,6 +9,13 @@ export const POSES = {
     const u = smooth(a.t / 0.4), k = a.k ?? 0.5, q = Math.sin(suit.t * 23) * 0.022 * k + Math.sin(suit.t * 2.3) * 0.03, b = 0.42 + 0.5 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1.1, -2.86, u) + q * s, out: 0.34, bend: b, tw: 0.92, ext: 1.28, grip: 0.06 });
     P('torso', 0.05 - 0.1 * k + q, 0, (a.lr ?? 0) * 0.16); P('chest', -0.16 - 0.08 * k); P('head', -0.34 * u + 0.1 * k); P('thighL', -0.34 - 0.16 * k + q, 0, 0.1); P('shinL', 0.62 + 0.3 * k); P('footL', 0.5); P('thighR', 0.16 + 0.1 * k, 0, -0.08); P('shinR', 0.34 + q * 2); P('footR', 0.62);
   },
+  /** Stretched out below something that flies: both hands on it, legs straight, body in the wind. */
+  haul(a, P, A, suit) {
+    const u = smooth(a.t / 0.3), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 27) * 0.025 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1.4, -2.42, u) + q * s, out: 0.16, bend: 0.5 + 0.3 * k, tw: 0.9, ext: 1.1, grip: 0.3 });
+    P('torso', -0.12 * u + q, 0, lr * 0.2); P('chest', -0.12); P('head', -0.62 * u); P('thighL', 0.12 + q, 0, 0.06); P('shinL', 0.2 + 0.12 * k); P('footL', 0.75); P('thighR', -0.06 - q, 0, -0.06); P('shinR', 0.34 + 0.12 * k); P('footR', 0.75);
+  },
+  /** No power: arms and legs trail behind the fall. */
+  limp(a, P, A, suit) { const t = suit.t * 2.3; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: 0.5 + Math.sin(t + s) * 0.25, out: 0.7 + Math.sin(t * 1.3 + s) * 0.2, bend: 0.5, tw: 0.2, ext: 0, grip: 0.3 }); P('torso', 0.3 + Math.sin(t) * 0.08, 0.2); P('head', 0.4); P('thighL', -0.7 + Math.sin(t) * 0.1, 0, 0.14); P('shinL', 0.8); P('thighR', -0.3, 0, -0.14); P('shinR', 0.5); },
   /** Feet dug in, both hands against something that keeps coming. */
   brace(a, P, A, suit) {
     const u = smooth(a.t / 0.25), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 31) * 0.03 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-0.6, -1.34 - 0.1 * k, u) + q * s, out: 0.2 - 0.12 * lr * s, bend: 0.34 + 0.62 * k + 0.2 * lr * s, tw: 0.95, ext: 1.22, grip: 0.04 });

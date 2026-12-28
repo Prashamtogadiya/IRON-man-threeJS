@@ -14,7 +14,7 @@ export const TIE = [-1, -1, -1, 0, 3, -1, 5, 0, 0, 7, 8, 9, 10, 11, 12, 6, 6, 15
 
 const made = {};
 /** The scans, each stretched to fill a box from -1 to 1. */
-function shapes(small) {
+export function shapes(small) {
   return (made[small ? 1 : 0] ??= (small ? pebbles : rocks).map((r) => {
     const g = new THREE.BufferGeometry(), p = r.attributes.position.clone(), n = r.attributes.normal.clone(); r.computeBoundingBox(); const b = r.boundingBox, c = b.getCenter(new THREE.Vector3()), h = b.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     for (let i = 0; i < p.count; i++) { p.setXYZ(i, (p.getX(i) - c.x) / h.x, (p.getY(i) - c.y) / h.y, (p.getZ(i) - c.z) / h.z); P.set(n.getX(i) * h.x, n.getY(i) * h.y, n.getZ(i) * h.z).normalize(); n.setXYZ(i, P.x, P.y, P.z); }
@@ -22,7 +22,7 @@ function shapes(small) {
   }));
 }
 /** Black basalt with glowing seams. It is lit from inside by the heart. */
-function basalt(detail) {
+export function basalt(detail) {
   const m = new THREE.MeshStandardMaterial({ color: 0x8a8480, roughness: 0.92, metalness: 0 }), U = (m.userData.u = { uCore: { value: new THREE.Vector3() }, uPow: { value: 1 }, uTm: { value: 0 } });
   m.onBeforeCompile = (s) => {
     farPatch(s); Object.assign(s.uniforms, tex, U);
