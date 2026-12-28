@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 // Simulated explosions, smoke and clouds (Unity Labs, CC0), played back frame by frame on cards that face the camera.
-export const SHEETS = { boom0: 5, boom1: 5, boom2: 5, wisp: 8, cloud: 8 }, sheet = {};
-export async function loadSheets() { const L = new THREE.TextureLoader(); await Promise.all(Object.keys(SHEETS).map(async (k) => { if (sheet[k]) return; const t = await L.loadAsync(`${import.meta.env.BASE_URL}assets/fx/${k}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; sheet[k] = t; })); }
+export const SHEETS = { boom0: 5, boom1: 5, boom2: 5, wisp: 8, cloud: 8, fire: 8 }, sheet = {};
+export async function loadSheets() { const L = new THREE.TextureLoader(); await Promise.all(Object.keys(SHEETS).map(async (k) => { if (sheet[k]) return; const t = await L.loadAsync(`${import.meta.env.BASE_URL}assets/fx/${k}.webp`); t.colorSpace = k === 'fire' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; sheet[k] = t; })); }
 const FRAME = 'vec4 fr(sampler2D m,vec2 u,float f,float n){ f=clamp(f,0.,n*n-1.001); float a=floor(f); vec2 p=vec2(mod(a,n),floor(a/n)), q=vec2(mod(a+1.,n),floor((a+1.)/n)); u=clamp(u,.01,.99); vec4 A=texture2D(m,vec2((p.x+u.x)/n,1.-(p.y+1.-u.y)/n)), B=texture2D(m,vec2((q.x+u.x)/n,1.-(q.y+1.-u.y)/n)); return mix(A,B,f-a); }';
 /** One explosion. The fire can be recoloured, so rift blasts burn violet and missiles burn orange. */
 export const boomMaterial = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { m: { value: null }, c: { value: new THREE.Color() }, k: { value: 0 }, seed: { value: 0 }, floor_: { value: -1e4 }, sun: { value: new THREE.Color(1, 1, 1) } },

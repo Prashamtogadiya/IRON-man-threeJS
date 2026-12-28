@@ -8,6 +8,7 @@ import { Debris } from './debris.js';
 import { shimmer } from './haze.js';
 import { Puffs, Sparks, Plumes, air } from './smoke.js';
 import { Decals } from './decals.js';
+import { Blazes } from './flames.js';
 import { PowerFX, ringMaterial, boltMaterial, boltGeometry, zoneMaterial } from './powers.js';
 
 const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), v = new THREE.Vector3(), w = new THREE.Vector3(), C = new THREE.Color();
@@ -60,7 +61,7 @@ function streaks() { const n = 170, p = new Float32Array(n * 6), e = new Float32
 export class FX {
   constructor(scene, physics) {
     this.scene = scene; this.scale = 1; this.physics = physics; this.debris = new Debris(scene, physics, this);
-    this.hot = new Particles(scene, 5000, true); this.hot.floor = (x, z) => physics.height(x, z); this.puffs = new Puffs(scene); this.streak = new Sparks(scene); this.plumes = new Plumes(scene); this.flying = []; this.vents = [];
+    this.hot = new Particles(scene, 5000, true); this.hot.floor = (x, z) => physics.height(x, z); this.puffs = new Puffs(scene); this.streak = new Sparks(scene); this.plumes = new Plumes(scene); this.flying = []; this.vents = []; this.blazes = new Blazes(scene);
     this.smoke = { emit: (p, vx, vy, vz, r, g, b, life, size, grav) => this.puffs.emit(p, vx, vy, vz, { size: size * 0.28, to: size * 1.05, life: life * 1.3, a: 0.62, color: [r, g, b], lift: grav * 0.6, floor: this.ground(p) }) };
     this.jets = []; this.waits = []; this.rings = this.pool(16, () => new THREE.CircleGeometry(1, 56), ringMaterial); this.balls = this.pool(16, () => new THREE.PlaneGeometry(2, 2), boomMaterial); this.balls.forEach((o) => (o.m.frustumCulled = false)); this.bolts = this.pool(30, boltGeometry, boltMaterial); this.bolts.forEach((o) => (o.m.frustumCulled = false)); this.zones = this.pool(8, () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), zoneMaterial); this.lanes = this.pool(5, () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.translate(0, 0, 0.5); return g; }, laneMaterial); this.trails = new Trails(scene); this.aimLine = new Line(scene); this.chain = new Line(scene); this.sunC = new THREE.Color(1, 1, 1); this.px = new PowerFX(scene); this.flashes = this.pool(16, () => new THREE.PlaneGeometry(2, 2), flashMaterial);
     this.shells = this.pool(8, () => new THREE.SphereGeometry(1, 40, 26), shellMaterial); this.decals = new Decals(scene); this.streaks = streaks(); scene.add(this.streaks);
@@ -84,7 +85,7 @@ export class FX {
   /** The ground under a point, or nothing at all when the point is under a roof or against a wall. */
   ground(p) { const y = this.physics.height(p.x, p.z); return y > p.y + 0.6 ? -1e4 : y; }
   /** Empties the air when the world changes. */
-  clear() { this.puffs.clear(); this.streak.clear(); this.decals.clear(); this.flying.length = this.vents.length = this.jets.length = this.waits.length = 0; shimmer.clear(); for (const o of [...this.balls, ...this.flashes, ...this.shells, ...this.bolts, ...this.rings]) { o.m.visible = false; o.t = o.d = 1; } }
+  clear() { this.puffs.clear(); this.streak.clear(); this.decals.clear(); this.blazes.clear(); this.flying.length = this.vents.length = this.jets.length = this.waits.length = 0; shimmer.clear(); for (const o of [...this.balls, ...this.flashes, ...this.shells, ...this.bolts, ...this.rings]) { o.m.visible = false; o.t = o.d = 1; } }
   fire(pool, p, r, color, d) { const o = pool.reduce((a, b) => (b.t / b.d > a.t / a.d ? b : a)); o.t = 0; o.d = d; o.r = r; o.c.set(color); o.m.position.copy(p); o.m.visible = true; o.m.scale.setScalar(0.01); return o; }
   /** Do something a moment later, on the game's own clock. */
   after(t, fn) { this.waits.push({ t, fn }); }
@@ -115,7 +116,7 @@ export class FX {
     for (let i = 0; i < n; i++) { v.randomDirection().multiplyScalar(rand(0.25, 1.25) * speed); this.streak.emit(p, v.x, v.y + speed * 0.25, v.z, C.r, C.g, C.b, rand(0.25, 0.8), w * rand(0.5, 1.4), -16, f); }
   }
   /** One puff of a burning thing: flame, a spark and dark smoke. */
-  fireAt(p, k = 1) { this.hot.emit(p, rand(-0.5, 0.5), rand(1.4, 3.4), rand(-0.5, 0.5), 1, 0.36, 0.08, rand(0.35, 0.7), rand(0.5, 1.1) * k, 1.5); if (Math.random() < 0.3) this.puffs.emit(p, rand(-0.6, 0.6), rand(1.5, 2.6), rand(-0.6, 0.6), { size: 0.3 * k, to: rand(1.3, 2.2) * k, life: rand(2.2, 3.8), a: 0.6, color: [0.13, 0.125, 0.12], hot: 0.8, lift: 1.7 }); if (Math.random() < 0.16) this.streak.emit(p, rand(-2, 2), rand(3, 7), rand(-2, 2), 1, 0.5, 0.15, rand(0.6, 1.2), 0.02, -3, -1e4); }
+  fireAt(p, k = 1) { this.blazes.at(p, 0.3 + 0.62 * k); if (Math.random() < 0.35) this.hot.emit(p, rand(-0.8, 0.8), rand(2.4, 5), rand(-0.8, 0.8), 1, 0.4, 0.1, rand(0.4, 1), rand(0.05, 0.12), 0.6); if (Math.random() < 0.3) this.puffs.emit(p, rand(-0.6, 0.6), rand(1.5, 2.6), rand(-0.6, 0.6), { size: 0.3 * k, to: rand(1.3, 2.2) * k, life: rand(2.2, 3.8), a: 0.6, color: [0.13, 0.125, 0.12], hot: 0.8, lift: 1.7 }); if (Math.random() < 0.16) this.streak.emit(p, rand(-2, 2), rand(3, 7), rand(-2, 2), 1, 0.5, 0.15, rand(0.6, 1.2), 0.02, -3, -1e4); }
   dust(p, n, color = 0x8d8578) {
     C.set(color); n = Math.ceil(n * this.scale); w.copy(p); w.y = Math.max(this.physics.height(p.x, p.z) + 0.2, p.y - 0.8); if (color === 0x8d8578 && this.dustC) C.set(this.dustC);
     n = Math.ceil(n * 0.7); const fl = this.ground(p); for (let i = 0; i < n; i++) { const a = rand(6.283), s = rand(2, 9), k = rand(0.8, 1.1); this.puffs.emit(w, Math.cos(a) * s, rand(0.3, 1.9), Math.sin(a) * s, { size: rand(0.2, 0.4), to: rand(0.9, 2.1), life: rand(1, 2.4), a: 0.5, color: [C.r * k, C.g * k, C.b * k], lift: 0.25, floor: fl }); }
@@ -160,7 +161,7 @@ export class FX {
         w.addScaledVector(player.vel, -k); if (boost) { this.hot.emit(w, rand(-1, 1), rand(-1, 1), rand(-1, 1), C.r * 0.13, C.g * 0.13, C.b * 0.13, rand(0.25, 0.6), 0.62, 0); if (i % 14 === 0) this.smoke.emit(w, rand(-1, 1), rand(-1, 1), rand(-1, 1), 0.8, 0.84, 0.9, rand(0.6, 1.1), 0.5, 0); } else this.hot.emit(w, rand(-1, 1), -9, rand(-1, 1), C.r * 0.5, C.g * 0.5, C.b * 0.5, 0.25, 0.2, 0); }
     }
     if (dt > 0) { for (const o of this.waits) if ((o.t -= dt) <= 0) o.fn(); this.waits = this.waits.filter((o) => o.t > 0); this.aftermath(dt); } air.time.value += dt; air.flash.value.w *= Math.exp(-7 * dt); const W = this.world; if (W) { camera.updateMatrixWorld(); air.sunV.value.copy(W.sunDir).transformDirection(camera.matrixWorldInverse); air.sun.value.copy(this.sunC).multiplyScalar(1.12); air.sky.value.copy(W.hemi.color).multiplyScalar(Math.min(0.62, 0.2 * W.hemi.intensity)); }
-    this.hot.flush(dt); this.puffs.flush(); this.streak.flush(); this.decals.flush();
+    this.blazes.render(dt); this.hot.flush(dt); this.puffs.flush(); this.streak.flush(); this.decals.flush();
     this.debris.step(Math.min(dt, 0.05), player); this.debris.render(dt); this.dt = dt; for (const pool of [this.balls, this.flashes, this.shells, this.bolts, this.zones, this.lanes]) for (const o of pool) {
       if (!o.m.visible) continue; o.t += dt; const k = Math.max(0, o.t / o.d); if (k >= 1) { o.m.visible = false; o.t = o.d = 1; continue; }
       const u = o.m.material.uniforms; u.k.value = k; u.c.value.copy(o.c); o.m.scale.setScalar(o.r * (pool === this.balls ? (o.t < 0 ? 0.001 : 0.9 + 0.2 * k) : pool === this.shells ? 0.12 + 0.88 * (1 - (1 - k) ** 3) : pool === this.flashes ? 0.7 + 0.5 * k : 1)); if (pool === this.flashes) o.m.quaternion.copy(camera.quaternion); if (o.lw) o.m.scale.set(o.lw[0], 1, o.lw[1]);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import './kit.css';
 import { clamp, ease, lerp, rand } from '../../core/util.js';
-import { far } from '../../world/sunshadow.js';
-import { air, NZ, TONE } from '../../fx/smoke.js';
-const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), DOWN = { x: 0, y: -1, z: 0 }, quad = new THREE.PlaneGeometry(2, 2);
+import { air, TONE } from '../../fx/smoke.js';
+import { Flames } from '../../fx/flames.js';
+const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), DOWN = { x: 0, y: -1, z: 0 };
 export const GRADES = ['', 'Bronze', 'Silver', 'Gold'], PAY = [0, 1, 1.35, 1.8];
 /** Best medal of a mission: 0 none, 1 bronze, 2 silver, 3 gold. */
 export const best = (save, id) => save.missions?.[id]?.best ?? 0;
@@ -77,26 +77,13 @@ export class Mission {
   spray(p, k = 1, vx = 0, vz = 0) { const { fx } = this.g; for (let i = 0; i < 5; i++) fx.puffs.emit(w.copy(p).add(v.set(rand(-k, k), 0.1, rand(-k, k))), vx + rand(-2, 2) * k, rand(4, 9) * Math.sqrt(k), vz + rand(-2, 2) * k, { size: 0.5 * k, to: rand(1.6, 2.6) * k, life: rand(1, 1.9), a: 0.62, color: [0.86, 0.91, 0.94], lift: -4.5, floor: p.y - 0.4 }); }
 }
 
-/** Flames that stay in one place: one card per tongue, standing up and leaning with the wind. begin(), add(...) for each, end(). */
-export class Flames {
-  constructor(parent, n = 64) {
-    this.n = n; this.k = 0; const g = this.geo = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.instanceCount = 0; const at = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }; this.P = at('iP'); this.L = at('iL');
-    // iP: foot of the flame, width. iL: which way it reaches, how strong
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { time: air.time, uNz: far.uNz },
-      vertexShader: `attribute vec4 iP,iL; varying vec2 q; varying float sd,k_,en; void main(){ q=position.xy; k_=iL.w; sd=fract(iP.x*.731+iP.z*.377+iP.y*.13)*37.; float len=length(iL.xyz); vec3 d=iL.xyz/max(len,.001); vec4 f=viewMatrix*vec4(iP.xyz,1.); vec3 dv=(viewMatrix*vec4(d,0.)).xyz; float l=length(dv.xy); en=1.-smoothstep(.0,.6,l); vec2 u=l>.02?dv.xy/l:vec2(0.,1.); float z=q.y*.5+.5; vec4 p=f; p.xyz+=dv*len*z*(1.-en*.5); p.xy+=u*(z-.45)*iP.w*(.3+en*1.4)+vec2(u.y,-u.x)*q.x*iP.w; p.xyz-=normalize(f.xyz)*iP.w*.35; gl_Position=projectionMatrix*p; }`,
-      fragmentShader: `varying vec2 q; varying float sd,k_,en; uniform float time; ${NZ} void main(){ float z=q.y*.5+.5, t=time+sd*3.; float n=vn(vec2(q.x*1.5+sd,z*1.7-t*1.7))*.6+vn(vec2(q.x*3.4-sd,z*3.9-t*3.3))*.28+vn(vec2(q.x*8.+sd,z*8.5-t*5.6))*.12; float side=(vn(vec2(sd,z*1.3-t*1.25))-.5)*1.15*z; float wd=mix(.78,.1,pow(z,.85))*smoothstep(-.02,.16,z); float f=(wd-abs(q.x+side))/.5+(n-.52)*2.1*(.35+z); f*=smoothstep(1.,.72,z+ (1.-n)*.35); f=mix(f,1.1-length(q)*1.5+(n-.5)*1.6,en); f=clamp(f*k_*1.25,0.,1.); if(f<.02) discard; float h=clamp(f*1.25-z*.42+(n-.5)*.5,0.,1.); vec3 c=mix(vec3(.75,.055,.008),vec3(2.7,.62,.07),smoothstep(.05,.5,h)); c=mix(c,vec3(4.4,2.35,.75),smoothstep(.5,1.,h)); gl_FragColor=vec4(c*(.75+.35*k_),smoothstep(0.,.34,f)*.94);` + TONE })); this.m.frustumCulled = false; this.m.renderOrder = 4; this.m.visible = false; parent.add(this.m);
-  }
-  begin() { this.k = 0; }
-  add(p, size, x, y, z, k = 1) { const i = this.k; if (i >= this.n || k < 0.03) return; this.k++; this.P.setXYZW(i, p.x, p.y, p.z, size); this.L.setXYZW(i, x, y, z, k); }
-  end() { this.geo.instanceCount = this.k; this.m.visible = this.k > 0; if (this.k) for (const a of [this.P, this.L]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.k * 4); a.needsUpdate = true; } }
-}
 /** A light column over a place that matters. */
 export class Beacon {
   constructor(parent, color = 0x7dffb0, r = 3, h = 60) {
-    this.u = { c: { value: new THREE.Color(color) }, time: air.time, k: { value: 1 } }; this.m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true).translate(0, h / 2, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: this.u, vertexShader: 'varying vec2 u_; void main(){ u_=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u_; uniform vec3 c; uniform float time,k; void main(){ float a=pow(1.-u_.y,2.6)*.34+smoothstep(.035,0.,u_.y)*1.1; a*=.82+.18*sin(u_.y*46.-time*5.); gl_FragColor=vec4(c*a*k,1.);' + TONE })); this.m.renderOrder = 3; this.m.visible = false; parent.add(this.m);
+    this.u = { c: { value: new THREE.Color(color) }, time: air.time, k: { value: 1 } }; this.m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true).translate(0, h / 2, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: this.u, vertexShader: 'varying vec2 u_; varying vec3 n,v; void main(){ u_=uv; n=normalMatrix*normal; vec4 p=modelViewMatrix*vec4(position,1.); v=-p.xyz; gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 u_; varying vec3 n,v; uniform vec3 c; uniform float time,k; void main(){ float f=abs(dot(normalize(n),normalize(v))), a=pow(1.-u_.y,2.6)*.34*smoothstep(0.,.9,f)+smoothstep(.02,0.,u_.y)*.6; a*=.82+.18*sin(u_.y*46.-time*5.); gl_FragColor=vec4(c*a*k,1.);' + TONE })); this.m.renderOrder = 3; this.m.visible = false; parent.add(this.m);
   }
   set(p, k = 1) { this.m.visible = !!p; if (p) this.m.position.copy(p); this.u.k.value = k; }
 }
 /** First solid thing below a point: { y, wet }. */
 export function floor(g, x, z, from) { const h = g.physics.height(x, z), wet = g.world.water !== undefined && h < g.world.water - 0.5, top = from === undefined ? h : Math.max(h, from - g.physics.cast({ x, y: from, z }, DOWN, from - h + 1)); return wet && top < g.world.water ? { y: g.world.water, wet: true } : { y: top, wet: false }; }
-export { clamp, ease, lerp, rand };
+export { clamp, ease, lerp, rand, Flames };
