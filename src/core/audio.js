@@ -22,6 +22,12 @@ const VOX = {
   siege: { n: 1, f: [58, 88], len: 1.1, band: 300, q: 2, v: 0.36, type: 'square', trem: 11, clip: ['engine', 0.4, 0.5, 1] }, drake: { n: 1, f: [820, 330], len: 0.75, band: 1700, q: 3, v: 0.15, type: 'sawtooth', trem: 24, clip: ['snarl', 0.7, 0.6, 1.1] },
   wraith: { n: 1, f: [300, 520], len: 1.2, band: 900, q: 9, v: 0.12, type: 'triangle', trem: 6, breath: 0.4, clip: ['weird', 0.35, 1.3, 1.1] }, titan: { n: 1, f: [58, 34], len: 1.7, band: 260, q: 1.4, v: 0.5, type: 'sawtooth', trem: 13, clip: ['roar', 1, 0.55, 2.6, 1300] },
   leviathan: { n: 2, gap: 0.7, f: [92, 41], len: 1.6, band: 420, q: 2.6, v: 0.34, type: 'sawtooth', trem: 8, clip: ['howl', 0.8, 0.3, 2.6, 1000] },
+  // machines: clicks, clipped speech and heavy joints
+  tick: { n: 3, gap: 0.05, f: [1500, 2400], len: 0.03, band: 3600, q: 6, v: 0.07, type: 'square' }, mirage: { n: 5, gap: 0.08, f: [620, 170], len: 0.1, band: 1500, q: 9, v: 0.1, type: 'square', trem: 61 }, lattice: { n: 2, gap: 0.5, f: [72, 50], len: 1.3, band: 480, q: 3.5, v: 0.34, type: 'square', trem: 21, clip: ['creak', 0.75, 0.42, 1.7, 1900] },
+  trooper: { n: 4, gap: 0.075, f: [310, 270], len: 0.05, band: 1150, q: 7, v: 0.08, type: 'square', trem: 90 }, lancer: { n: 3, gap: 0.1, f: [230, 170], len: 0.08, band: 900, q: 6, v: 0.1, type: 'sawtooth', trem: 70 }, marksman: { n: 2, gap: 0.12, f: [520, 760], len: 0.07, band: 1900, q: 9, v: 0.07, type: 'square' }, raptor: { n: 3, gap: 0.06, f: [420, 640], len: 0.05, band: 1700, q: 7, v: 0.08, type: 'square', trem: 80 },
+  goliath: { n: 2, gap: 0.34, f: [66, 54], len: 0.6, band: 380, q: 3, v: 0.36, type: 'square', trem: 27, clip: ['servo', 0.6, 0.5, 0.9, 1500] }, vulture: { n: 1, f: [150, 210], len: 0.9, band: 800, q: 3, v: 0.14, type: 'sawtooth', trem: 33, clip: ['engine', 0.35, 0.8, 0.9] }, dart: { n: 2, gap: 0.09, f: [700, 1150], len: 0.07, band: 2300, q: 8, v: 0.08, type: 'sawtooth', trem: 55 }, dreadnought: { n: 1, f: [55, 52], len: 3.2, band: 280, q: 1.3, v: 0.46, type: 'sawtooth', chord: 1, trem: 4 },
+  // the great ones
+  cairn: { n: 1, f: [50, 29], len: 2.1, band: 230, q: 1.3, v: 0.55, type: 'sawtooth', trem: 9, clip: ['rumble', 0.95, 0.6, 2.4, 950] }, worm: { n: 1, f: [66, 29], len: 2.5, band: 310, q: 1.5, v: 0.55, type: 'sawtooth', trem: 15, breath: 0.7, clip: ['roar', 1, 0.42, 3.1, 1150] }, undertow: { n: 2, gap: 0.9, f: [112, 43], len: 1.9, band: 540, q: 3, v: 0.36, type: 'sawtooth', trem: 6, clip: ['howl', 0.9, 0.24, 3.1, 900] },
 };
 export class Sound {
   constructor() { this.volume = 0.6; this.music = 0.5; this.effects = 1; this.songs = {}; this.mood = 'calm'; this.last = {}; this.buf = {}; this.kit = {}; this.was = {}; this.lag = 0; this.place = 'prime'; this.pack = Promise.all([fetch(`${import.meta.env.BASE_URL}assets/snd/pack.json`).then((r) => r.json()), fetch(`${import.meta.env.BASE_URL}assets/snd/pack.bin`).then((r) => r.arrayBuffer())]).catch(() => null); this.raw = Promise.all(FILES.map(async (f) => [f, await (await fetch(`${import.meta.env.BASE_URL}assets/snd/${f}.ogg`)).arrayBuffer()])).catch(() => []); }
@@ -253,6 +259,7 @@ export class Sound {
       case 'launch': T('ignite', 0.95, { rate: 0.85, vary: 0.1, cut: far }); this.tone('sawtooth', 120, 420, 0.5, 0.06, o); break;
       case 'spit': this.clip(this.any('spit', 3), 0.4, o, { rate: 0.62 }); T('eject', 0.2, { rate: 0.7 }); break;
       case 'groan': T('creak', 0.9, { rate: 0.55, len: 1.5 }); T('metal', 0.28, { rate: 0.32, vary: 0.1 }); this.tone('sawtooth', 62, 47, 1.1, 0.05, o); break; // metal under a great load
+      case 'scrape': this.burst(2700, 1900, 0.62, 0.15, o, 'bandpass'); this.tone('sawtooth', 1420 + Math.random() * 300, 1280, 0.6, 0.011, o); T('metal', 0.2, { rate: 0.8, vary: 0.2 }); break; // wheels locked on a rail
       case 'rumble': T('rumble', 1.25, { vary: 0.08 }); if (near > 0.4) T('stone', 0.45, { cut: 1100, vary: 0.1 }); break;
       case 'roar': T('roar', 1.05, { vary: 0.08, cut: near < 0.45 ? 1400 : 0 }); this.tone('sawtooth', 71, 33, 1.5, 0.08, o); break;
       case 'buzz': this.tone('sawtooth', 210, 340, 0.55, 0.1, o); this.tone('sawtooth', 217, 352, 0.55, 0.1, o); break;
