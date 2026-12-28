@@ -16,26 +16,37 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Pulse / Nova beam | Left / right click | RT / LT |
 | Missiles / Slam | Q / E | LB / RB |
 | Change missile type | Y or mouse wheel | |
-| Punch and kick combo, finishing move on a monster that is off balance | V | X |
-| Grab and throw a car or monster; wear a suit at the base | G | |
+| Punch and kick combo, finishing move on a monster that is weak or off balance | V | X |
+| Grab and throw a car or monster; take hold in a mission; use things in the tower | G | |
+| Held blast: keep it down, let go to fire | Hold middle click | Hold LB |
+| Flares, against missiles that follow you | ` (key above Tab) | |
+| Scan: shows monsters through walls, and which copies are false | Tab | |
 | Call Vesper, your partner (after story chapter 2) | N | |
 | Faceplate up or down | J | |
 | Aegis shield (raise late to send shots back) | T | L3 |
 | Overdrive | R | R3 |
 | Powers: arc storm, singularity, wing drones, time fracture, orbital lance | 1 to 5 | D-pad (first four) |
+| Energy blade, wrist lasers, Colossus (the giant suit), Legion (all your suits fight) | 6 to 9 | Hold the D-pad |
 | Helmet view / photo mode | H / O | From the pause menu |
 | Workshop / multiverse / pause | B / M / Esc | Back opens the map, Start pauses |
 
 Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash, camera and speed blur strength, suit voice and subtitles.
 
-**Graphics:** High is meant for a card like the GTX 1650. Ultra adds clouds you can fly through and light that bounces between surfaces.
+**Graphics:** High is meant for a card like the GTX 1650. Ultra adds light that bounces between surfaces and sharper shadows.
 
 ## Things to do
 **Story:** six chapters, one per world, against Vael, the Rift King. Rescue people, defend an anchor, break pylons, chase couriers. Falling in battle only restarts the current step.
 
 **Challenges:** survival waves, a daily challenge and timed sky runs. All of it stays on your computer.
 
-**Base:** the glass hall on a tower roof in Meridian (Pause, then Go to the base). All suits stand there; walk up and press G to wear or buy one. Ghost is for stealth, Bastion is heavy, Apogee is for space.
+**Missions:** hands-on rescues, from the pause menu or as they come up between rifts. Each gives a bronze, silver or gold medal.
+- **Falling jet:** take hold of a burning airliner and set it down
+- **Rogue warhead:** catch it, hold on, and steer it up and away
+- **High fire:** carry people off the roof of a burning tower and blow the flames back
+- **Star fall:** break burning rocks in the air before they reach a shelter
+- **Runaway train:** stand in front of a monorail without brakes and stop it, gently
+
+**Ardent Tower:** your own tower at the north edge of the park in Meridian (Pause, then Go to the base). Land on the ring and walk in: mechanical arms work on the suit as you pass. All suits stand in the hall; press G to wear or buy one. The war table shows the city, and the carrier Halcyon holds its place over the harbour with a deck, a catapult and three fighters that help in big fights. Ghost is for stealth, Bastion is heavy, Apogee is for space.
 
 **Skills:** three branches in the Workshop, paid with points from rifts, chapters and ranks.
 
@@ -52,6 +63,17 @@ Every attack has a warning first, and everything that chases you turns wider tha
 - **Gorehorn**: stand in front of a wall and dodge the charge.
 - **Harrower**: dodge, or put a corner between you, to cut its chain.
 - **Warden**: shields the others, so break it first. **Siegeback**: launches the hunters.
+- **Hollow Guard** (robot soldiers): troopers, marksmen with a laser sight, lancers with a shield, flying raptors, the walking tank Goliath and the Vulture that drops them off.
+
+Every world has its own boss, and each one is beaten in its own way:
+- **Dreadnought Cinderwake** (Meridian): a warship. Break the shield emitters, fly inside, destroy the reactor, and get out
+- **The Lattice** (Neon Umbra): a machine that walks on the buildings. Break its knees or knock it off the wall
+- **Cairn** (Cinder Reach): a burning heart that wears the rocks. Make it break them on the walls
+- **Undertow** (Cryon Drift): something huge under the ice. Cut the arms, then wait for the head
+- **Sandmaw** (Sahrakan): a worm that hunts by sound. Stay off the sand
+- **The Prism** (Xanthe Veil): crystal and light. Closed, it bends your shots away; hit the white heart when it opens
+
+There are five finishing moves. Which one you get depends on the monster, and on whether the blade is out.
 - Each world changes its monsters: Volt drains energy, Molten leaves fire, Frost slows you, and so on.
 - Too hard or too easy? Change `HURT` in `src/config.js`.
 
@@ -73,20 +95,27 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/core/lines.js`: every spoken line and the chapter list
 - `src/enemies/vael.js`: the main villain and the three stages of a boss fight
 - `src/world/hours.js`, `mood.js`: time of day, rain and storms
-- `src/world/people.js`, `cars.js`, `street.js`: people, traffic, street furniture
+- `src/world/people.js`, `cars.js`, `carbody.js`, `street.js`, `breakables.js`: people, traffic and parked cars, street furniture and how it breaks
+- `src/enemies/roster.js`, `packs.js`: the list of the newer monsters and how one joins the game. Each has its own folder: `fleet`, `army`, `engine`, `deep`, `cairn`, `prism`
+- `src/game/missions`: the hands-on missions; `kit.js` is what they share
+- `src/player/arsenal.js`, `colossus.js`, `legion.js`, `finish.js`: blast, blade, lasers, giant suit, the flying suits, finishing moves
+- `src/core/lens.js`: film shots when a boss arrives, a finishing move lands or a boss falls (can be switched off in Settings)
+- `src/core/extras.js`: files that are loaded with the game by the parts above
 - `src/world/skylight.js`: soft light that knows where it is. A grid of points over the world stores how much sky each spot sees and how much sunlight reaches it from the walls and ground around it (all settings but Low)
 - `src/world/wall.js`: walls with real depth: windows, frames, ledges and shopfronts stand out and cast shadows (all settings but Low)
 - `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
-- `src/world/base.js`: the hall with the suits
+- `src/world/home`: Ardent Tower, its hall, and the carrier
 - `src/game/events.js`: escape pods and the courier drone
 - `src/game/goals.js`: contracts, rank, shards, sky runs, training
 - `src/fx`: explosions, powers, shots and particles
 - `src/ui`: flight display, menus, icons
 - `src/enemies`: monsters, AI, rift spawning and rewards
 - `src/world/life.js`: clouds, mist, birds, air traffic, wet street reflections
-- `src/world/maps`: what makes each world different: `meridian.js`, `neon.js`, `cinder.js`, `cryon.js` (with `port.js` for ships and cranes), `places.js` (desert and alien places)
+- `src/world/maps`: what makes each world different: `meridian.js`, `neon.js`, `cinder.js`, `cryon.js` (with `port.js` for ships and cranes), `places.js` (desert and alien places), `village.js` (clay houses and tents), `veil.js` (alien plants and crystals), `train.js` (the monorail)
 - `src/world/kit.js`: the building set the maps are made with; `glass.js`: shaped glass towers; `trim.js`: balconies, ledges, fire stairs
-- `src/world/clouds.js`, `src/core/deep.js`: clouds, bounce light and speed blur
+- `src/world/clouds.js`, `src/core/deep.js`: clouds, bounce light, speed blur and calm edges
+- `src/world/ground.js`, `pavement.js`, `scatter.js`: streets, kerbs, parks, litter; `erode.js`, `crag.js`: mountains shaped by rain and their rock
+- `src/fx/flames.js`, `column.js`: fire and smoke columns
 - `src/world`: city generator (`world.js`), open land (`wild.js`), terrain, sky, shaders and baked sun shadows
 - `src/core/audio.js`: sound layers, echo per world, music that follows the fight
 - `src/visits.js`: counts visits with Vercel Web Analytics, only on the live site
@@ -103,7 +132,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `vite.webgpu.config.js`: builds it into `dist/webgpu`. Set `GPU=1` to run any test against it (run `npm run build:webgpu` first; a plain build removes this version).
 
 ## Tests
-`npm test` builds the game and checks movement, collisions, weapons, monsters, rewards and world loading in headless Chrome.
+`npm test` builds the game and checks movement, collisions, weapons, monsters, rewards and world loading in headless Chrome. Bosses, soldiers, missions, the tower and finishing moves have their own files: `node tests/more/<name>.mjs`, listed in `tests/more/README.txt`.
 `node tests/live.mjs 5301 prime` plays in real time and reports frame rate (build first). `node tests/audio.mjs` measures every sound; `node tests/profile.mjs 5302 dune low` shows GPU cost per feature.
 
 ## Tools
@@ -115,6 +144,10 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `plants.py`: turns tree and shrub scans with millions of leaves into light plants: every clump of leaves is photographed onto two crossed cards, thick wood stays a real mesh. The game plants them in `src/world/plants.js`
 - `props.mjs`, `bark.py`: street furniture and palm bark
+- `army.py`, `army_moves.py`: the robot soldiers and how they move; `worm.py`, `kraken.py`: the two giants
+- `home/`: the tower, the hall with its baked light, and the carrier; `missions/`: the airliner
+- `fire.py`: burns a real fire in Blender and stores it as a loop of pictures; `sheets.py`: smoke and explosions; `cloudnoise.py`: what the clouds are shaped from
+- `mats.py`: packs the scanned ground materials
 - `voices.mjs`, `voices.py`: list the spoken lines and record them on this computer
 - `sounds.py`: mixes and packs the sound effects
 
@@ -126,6 +159,7 @@ CC0, free for any use, unless a line says otherwise.
 - People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, Copyright (c) 2020 Microsoft. Full text in `public/assets/crowd/LICENSE.txt`
 - The body under the hero's armour, and the skull and muscles some monsters are stretched from: [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio
 - Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
+- Movement of the robot soldiers: [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) human animations, CC0
 - Voices: recorded with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0 licence. The model itself is not part of the game
 - Trees and shrubs: Jacaranda, Tree Small 02, Fir Tree 01, Searsia Burchellii and Quiver Tree 01 from [Poly Haven](https://polyhaven.com/models)
 - Materials, skies, street furniture and rock scans: [Poly Haven](https://polyhaven.com); building fronts: [ambientCG](https://ambientcg.com)

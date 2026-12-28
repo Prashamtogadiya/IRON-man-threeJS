@@ -26,7 +26,7 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
       vec3 turf(vec3 c,vec2 q,float n,float fine){ float big=vn(q*.021+3.); vec3 dry=mix(c,vec3(dot(c,vec3(.4,.5,.1)))*vec3(1.25,1.12,.62),.45); c=mix(c,dry,smoothstep(.35,.8,big)); return c*(.66+.5*n)*(.8+.36*fine); }`)
       .replace('#include <color_fragment>', `
       gE=vec3(0.); gR=.95; vec2 q=vW; vec3 Nw=normalize(vNw.xyz); vec2 w2=fwidth(q); float w=max(max(w2.x,w2.y),.004), wa=max(length(dFdx(q)),length(dFdy(q)));
-      float hill=0.; vec3 rock_=Nw; float L_=0.,SC=.2,TK=.85,leaf=0.,dent=0.,pool=0.; vec2 bump=vec2(0.); vec3 c; vec2 aq=abs(q); float m0=max(aq.x,aq.y);
+      float hill=0.; vec3 rock_=Nw; float L_=0.,SC=.2,TK=.85,leaf=0.,dent=0.,pool=0.,soak=1.; vec2 bump=vec2(0.); vec3 c; vec2 aq=abs(q); float m0=max(aq.x,aq.y);
       float nearK=clamp(1.-w*5.,0.,1.), n=vn(q*.09)*.6+vn(q*.7)*.4, fine=${D('mix(.5,vn(q*4.)*.55+vn(q*17.)*.45,clamp(1.-w*3.,0.,1.))', 'mix(.5,vn(q*4.),clamp(1.-w*3.,0.,1.))')};
       bool inPark=m0<P_-R_, town=m0<H_+R_, side=Nw.y<.5; float kd=town?kerb_(q):-9., stone=0.;
       vec2 rc=floor((q+H_)/P_+.5)*P_-H_, d=abs(q-rc); float dr=min(d.x,d.y); bool alongZ=d.x<d.y; vec2 a=alongZ?q-rc:(q-rc).yx; float al=abs(a.y), as=abs(a.x), cross=step(max(d.x,d.y),R_);
@@ -88,7 +88,7 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
             float ring=max(max(band(r,12.7,.3,w),band(r,18.2,.3,w)),band(r,23.7,.45,w)), ray=band(abs(fract(atan(q.y,q.x)*2.546479+.5)-.5)*r*.3927,0.,.16,w)*step(12.7,r)*step(r,23.7); L_=19.; SC=.2; c=mix(c_walk*(.86+.16*n+.1*(fine-.5)),c_walk*vec3(.36,.35,.36),max(ring,ray)); gR=.62; edge=r-24.15; TK=.9; leaf=uLeaf*.5*smoothstep(.62,.74,vn(q*.17+3.));
           } else { bool main_=inPark&&min(aq.x,aq.y)<2.4; L_=main_?17.:8.; SC=main_?.3125:.24; c=c_walk*(main_?.92:.74)*(.78+.2*n+.22*(fine-.5)); leaf=uLeaf*.5*smoothstep(.6,.72,vn(q*.21+3.)); }
           float k=smoothstep(-w,w,edge+(plaza?0.:rag*.6*(1.-min(w,1.)))), bald=smoothstep(1.5,.1,edge+rag*2.)*.75+smoothstep(.74,.84,vn(q*.12+31.)*.7+vn(q*.9)*.3)*.7; vec3 tf=turf(c_park,q,n,fine); float cl=smoothstep(.58,.66,vn(q*.19+13.)*.65+vn(q*1.1)*.35); tf=mix(tf,tf*vec3(.62,.92,.6),cl*.6);
-          if(k>.5){ float soil=step(.5,bald+(vn(q*6.)-.5)*.5); L_=soil>.5?8.:7.; SC=.24; TK=.85; gR=.95; tf=mix(tf,vec3(.17,.125,.08)*(.7+.6*fine),soil*.8); leaf=uLeaf*(.42*smoothstep(.62,.78,vn(q*.085+6.))+.2*smoothstep(.65,.8,vn(q*.5))); } c=mix(c,tf,k); c*=1.-.3*band(edge,.02,.12,.12);
+          soak=1.-k*.9; if(k>.5){ float soil=step(.5,bald+(vn(q*6.)-.5)*.5); L_=soil>.5?8.:7.; SC=.24; TK=.85; gR=.95; tf=mix(tf,vec3(.17,.125,.08)*(.7+.6*fine),soil*.8); leaf=uLeaf*(.42*smoothstep(.62,.78,vn(q*.085+6.))+.2*smoothstep(.65,.8,vn(q*.5))); } c=mix(c,tf,k); c*=1.-.3*band(edge,.02,.12,.12);
         } else { bool sq=t>2.5; L_=sq?17.:19.; SC=sq?.3125:.1667; c=(sq?mix(c_walk,c_lot,.4):c_lot)*(.78+.24*n+.16*(fine-.5)+.1*(h21(floor(q/4.))-.5)); gR=.8; TK=.9; leaf=uLeaf*.4*smoothstep(.66,.78,vn(q*.16+3.)); }
       }
       { vec2 uv=side?vec2(alongZ?q.y:q.x,vNw.w):q, mu=uv*SC, mx=dFdx(uv)*SC, my=dFdy(uv)*SC; vec3 mc=matC(mu,mx,my,L_), mn=vec3(0.,0.,.8); bool tiled=L_>13.5&&L_!=15.;
@@ -97,9 +97,9 @@ export function groundMaterial(def, blockTex, shadeTex, city, detail, mirror) {
         c*=mix(vec3(1.),mc,TK); ${D(`if(leaf>.02&&wa<.6){ vec2 lu=q*.42, lx=dFdx(q)*.42, ly=dFdy(q)*.42; vec3 lc=textureGrad(uMatC,vec3(lu,15.),lx,ly).rgb; float lum=dot(lc,vec3(.5,.4,.1)), on=smoothstep(.015,.045,lum-mix(.17,.02,min(leaf,1.))); lc*=mix(vec3(1.7,1.05,.55),vec3(1.2,1.1,.7),vn(q*2.7)); c=mix(c,lc*1.35,on*.94); mn=mix(mn,matN(lu,lx,ly,15.),on); gR=mix(gR,.8,on); dent*=1.-on; }`)}
         gNw=Nw; gNk=0.; ${D(`gNw=normalize(gNw+vec3(mn.x+bump.x,0.,mn.y+bump.y)*(side?.35:1.15)); gNk=clamp(1.2-w*2.5,0.,1.); c*=1.-.25*dent;`)} gR*=.55+.55*mn.z; if(hill>0.){ gNw=normalize(mix(gNw,rock_,hill)); gNk=max(gNk,hill*(1.-smoothstep(12.,40.,w))); } }
       // rain pools on streets and paving; they mirror the baked city
-      if(uWet>0.&&!side){ float pud=smoothstep(.5,.62,vn(q*.16+9.)*.7+vn(q*.55)*.3+pool*1.2)*uWet; c*=mix(1.,.45,max(pud,uWet*.35)); gR=mix(mix(gR,.42,uWet),.03,pud); gNk*=1.-pud*.97;
+      if(uWet>0.&&!side){ float pud=smoothstep(.5,.62,vn(q*.16+9.)*.7+vn(q*.55)*.3+pool*1.2)*uWet*soak*soak; c*=mix(1.,.45,max(pud,uWet*.35)); gR=mix(mix(gR,.42,uWet*soak),.03,pud); /* grass drinks the rain */ gNk*=1.-pud*.97;
         ${mirror ? `if(uRk>0.){ vec3 vd=cameraPosition-vec3(q.x,vNw.w,q.y); float ds=length(vd), fr=pow(1.-clamp(vd.y/ds,0.,1.),3.); vec2 rp=ds<38.?drops(q)*(1.-smoothstep(12.,38.,ds)):vec2(0.); vec4 h=uRM*vec4(q.x,vNw.w,q.y,1.); vec2 gt=vec2(h21(floor(q*40.)),h21(floor(q*40.)+3.)); vec2 ruv=h.xy/h.w+(rp*.012+(vec2(vn(q*2.3+uRT*.6),vn(q*2.3-uRT*.5+9.))-.5)*.01)*pud+(gt-.5)*.03*(1.-pud);
-          vec3 rf=texture2D(uRef,ruv).rgb*.4, far2=vec3(0.); for(int i=1;i<3;i++){ float o=float(i)*1.7; far2+=texture2D(uRef,ruv+vec2(0.,o*.012)).rgb+texture2D(uRef,ruv-vec2(0.,o*.009)).rgb; } rf=mix(far2*.21,rf+far2*.11,pud); gE+=min(rf,vec3(3.))*(.16+.84*fr)*mix(.42,.95,pud)*uRk; gR=mix(gR,.5,uRk*.8); c+=vec3(.5,.55,.8)*max(0.,rp.x+rp.y)*.1; } }` : '}'}
+          vec3 rf=texture2D(uRef,ruv).rgb*.4, far2=vec3(0.); for(int i=1;i<3;i++){ float o=float(i)*1.7; far2+=texture2D(uRef,ruv+vec2(0.,o*.012)).rgb+texture2D(uRef,ruv-vec2(0.,o*.009)).rgb; } rf=mix(far2*.21,rf+far2*.11,pud); gE+=min(rf,vec3(3.))*(.16+.84*fr)*mix(.42,.95,pud)*uRk*soak; gR=mix(gR,.5,uRk*.8*soak); c+=vec3(.5,.55,.8)*max(0.,rp.x+rp.y)*.1; } }` : '}'}
       if(uNight>.01&&town&&m0>P_){ gE+=c*vec3(1.,.68,.38)*lamps_(q)*uNight*1.5; }
       c*=mix(1.,texture2D(uAO,q/${(2 * (city.HALF + city.ROAD)).toFixed(1)}+.5).r,step(m0,H_+R_));   // soft contact shade around buildings
       diffuseColor.rgb=c;`)
