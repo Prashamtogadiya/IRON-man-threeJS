@@ -1,3 +1,6 @@
 // One line per file with new monsters. Importing it is enough: each file calls pack().
 import './fleet/dreadnought.js';
 import './fleet/dart.js';
+import './army/guard.js';
+import './army/goliath.js';
+import './army/ship.js';

@@ -210,7 +210,7 @@ export class Enemies {
     const A = this.list.find((e) => e.line && !e.dead && e.state === 'aim'); if (A) { const [hx, hy, hz] = A.rig.hand, s = Math.sin(A.yaw), k = Math.cos(A.yaw); v.set(A.pos.x + hx * k + hz * s, A.pos.y + hy, A.pos.z - hx * s + hz * k); u.copy(A.at).sub(v).normalize(); w.copy(v).addScaledVector(u, this.g.physics.cast(v, u, 120)); fx.aimLine.set(v, w, 0xff4030, 0.025 + 0.03 * A.wind, 0, dt); } else fx.aimLine.hide();
     this.renderBodies(); for (const e of this.list) {
       if (e.body) continue; if (dt > 0) this.unflinch(e); if (e.tr) e.tr.head.lerpVectors(e.prev, e.pos, alpha);
-      if (e.rig.free) { c.lerpVectors(e.prev, e.pos, alpha); e.rig.root.scale.setScalar(1); e.rig.place(e, c, 0, e.t, alpha, dt); this.glow(e, e.dead ? 1.2 : 0); if (e.rig.mat.userData.t) e.rig.mat.userData.t.value = e.t; if (dt > 0) this.reel(e, dt); continue; }
+      if (e.rig.free) { c.lerpVectors(e.prev, e.pos, alpha); e.rig.root.scale.setScalar(1); e.rig.place(e, c, 0, e.t, alpha, dt); this.glow(e, e.dead && !e.meta.wake ? 1.2 : 0); if (e.rig.mat.userData.t) e.rig.mat.userData.t.value = e.t; if (dt > 0) this.reel(e, dt); continue; }
       const r = e.rig.root; r.position.lerpVectors(e.prev, e.pos, alpha); r.rotation.set(0, (e.pyaw ?? e.yaw) + angDiff(e.pyaw ?? e.yaw, e.yaw) * alpha, 0, 'YXZ');
       if (e.type === 'drake' || e.type === 'stinger') { r.rotation.x = -Math.atan2(e.vel.y, Math.hypot(e.vel.x, e.vel.z) + 6) * 0.7; const lat = (e.vel.x * Math.cos(e.yaw) - e.vel.z * Math.sin(e.yaw)) / 30; r.rotation.z = -clamp(lat, -1, 1) * 0.6; }
       const g = e.grow, over = 1 + 0.12 * Math.sin(g * Math.PI); r.scale.setScalar(Math.max(0.01, e.dead ? Math.max(0.01, 1 - e.dead * 1.6) : g * over));

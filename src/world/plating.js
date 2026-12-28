@@ -5,7 +5,7 @@ import { NOISE } from './shaders.js';
 // Big machines made of plates: a small kit that builds them piece by piece, and the one material they all share.
 // Used for the dreadnought, its guns and fighters, and the carrier Halcyon.
 /** What a face is made of. Kept per corner, together with a number that varies the shade. */
-export const K = { hull: 0, dark: 1, window: 2, glow: 3, trim: 4, inside: 5, lamp: 6, jet: 7, bare: 8 };
+export const K = { hull: 0, dark: 1, window: 2, glow: 3, trim: 4, inside: 5, lamp: 6, jet: 7, bare: 8, glass: 9 };
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
 const mix3 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t], add = (p, q, k = 1) => [p[0] + q[0] * k, p[1] + q[1] * k, p[2] + q[2] * k];
 
@@ -71,6 +71,7 @@ export function platingMaterial(detail, { hull = 0x4b525b, trim = 0x7a1610, glow
           gRg=clamp(mix(.34,.62,sd*.5+blot*.5)+mn.z*.12+dirt*.2+wear*.2,.2,.95); gMe=mix(kd==5.?.35:.72,.15,wear*.8+dirt*.3); if(kd==8.) gMe=.95;
           vec3 T=A.x>A.y&&A.x>A.z?vR2:(A.y>A.z?vR2:vR0), B=A.x>A.y&&A.x>A.z?vR1:(A.y>A.z?vR0:vR1); gNw=normalize(normalize(vNo)+normalize(T)*mn.x*.7-normalize(B)*mn.y*.7); gNk=near_; }
         else if(kd==2.){ vec2 g=vec2((q.x+q.y*.0)/1.35,0.), f=vec2(fract(g.x),0.); float on=step(.38,h21(vec2(floor(g.x),sd*91.))), bar=smoothstep(.06,.1,f.x)*smoothstep(.94,.9,f.x); c=vec3(.012); float fl=.65+.7*h21(vec2(floor(g.x)+5.,sd*37.)); gE=cW*mix(on*bar*fl,.5,clamp(px*1.2-.2,0.,1.))*2.6*uPow; gRg=.15; gMe=.2; }
+        else if(kd==9.){ c=vec3(.09,.1,.11)*(.8+.4*sd); gRg=.06; gMe=.8; }
         else if(kd==3.){ c=vec3(.02); gE=cG*(.1+2.3*vK.z)*uPow; }
         else if(kd==6.){ c=vec3(.2); gE=cL*3.4*uPow; }
         else { c=vec3(.01); float fl=.85+.15*sin(uT*31.+q.x*2.)+.12*vn(q*1.3+uT*9.); gE=mix(cG,vec3(1.,.82,.62),.45)*(1.+6.*uGo)*fl*uPow; }

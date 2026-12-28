@@ -1,5 +1,5 @@
-"""Builds the Hollow Guard:  python tools/army.py [guard | goliath | ship]   Needs Blender 5 (BLENDER = its path; RUN = words to put in front of the command), Pillow and node.
-Shapes: tools/blender/guard.py, goliath.py, ship.py. Blender cuts the fine parts (kept in a cache), bakes them onto the light ones, and army_pack.mjs thins those out for a distance."""
+"""Builds the Hollow Guard:  python tools/army.py [guard]   Needs Blender 5 (BLENDER = its path; RUN = words to put in front of the command), Pillow and node.
+Shapes: tools/blender/guard.py, which also holds the cannon and rockets of the Goliath. Blender cuts the fine parts (kept in a cache), bakes them onto the light ones, and army_pack.mjs thins those out for a distance."""
 import os, sys, glob, time, subprocess, tempfile, shlex
 import numpy as np
 from PIL import Image
