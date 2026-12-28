@@ -28,7 +28,7 @@ export class Menu {
     this.g = game; this.tab = 'systems'; el.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b && !b.disabled && performance.now() - (this.bound ?? -999) > 250) this.act(b.dataset.do, b.dataset.id); }); el.addEventListener('input', (e) => this.option(e.target));
     el.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && b !== this.over) game.sound.play('tick'); this.over = b; });
   }
-  hide() { this.g.input.catch = null; this.asking = null; el.className = ''; el.innerHTML = ''; this.page = null; }
+  hide() { if (this.g.hud) this.g.hud.due = 1; this.g.input.catch = null; this.asking = null; el.className = ''; el.innerHTML = ''; this.page = null; }
   show(page) {
     const same = this.page === page, top = el.scrollTop, act = document.activeElement?.dataset, key = act?.do && `[data-do="${act.do}"]${act.id ? `[data-id="${act.id}"]` : ''}`; if (page !== 'controls') { this.asking = null; this.g.input.catch = null; } this.page = page; el.className = `on p-${page}`; const title = this.g.state === 'title';
     const tabs = page === 'title' ? '' : `<nav>${TABS.filter(([k]) => k !== 'pause' || !title).map(([k, t]) => `<button data-do="${k}" class="${k === page ? 'cur' : ''}" ${k === page ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>`;

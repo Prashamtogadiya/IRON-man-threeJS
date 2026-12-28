@@ -31,6 +31,6 @@ function ground(world) {
 export function settle(world) {
   ground(world);
   const sets = new Map(), gone = new Set(); for (const o of world.group.children) { const k = kind(o); if (k) (sets.get(k) ?? sets.set(k, []).get(k)).push(o); }
-  for (const [k, l] of sets) { if (l.length < 2) continue; const glass = k.startsWith('glass'), g = join(l, glass), m = l[0].material, o = new THREE.Mesh(g, g.attributes.color ? (glass || !m.vertexColors ? paint(m, glass) : m) : m); o.castShadow = l[0].castShadow; o.receiveShadow = l.some((x) => x.receiveShadow); world.group.add(o); for (const x of l) { gone.add(x); x.removeFromParent(); } }
+  for (const [k, l] of sets) { if (l.length < 2) continue; const glass = k.startsWith('glass'), g = join(l, glass), m = l[0].material, o = new THREE.Mesh(g, g.attributes.color ? (glass || !m.vertexColors ? paint(m, glass) : m) : m); o.castShadow = l[0].castShadow; o.receiveShadow = l.some((x) => x.receiveShadow); world.group.add(o); for (const x of l) { gone.add(x); x.removeFromParent(); x.geometry.dispose(); } }
   for (const kit of world.kits ?? []) if (kit.cut) kit.cut = kit.cut.filter(([o]) => !gone.has(o)); return gone.size;
 }
