@@ -40,7 +40,7 @@ async function rock(i) {
 /** Relief of windows and shopfronts, for every setting but Low. */
 group('walls', async () => { if (bays.uWa.value) return; const j = await json('wall/bays.json'), n = j.bays.length; [bays.uWa.value, bays.uWb.value] = await Promise.all(['a', 'b'].map((k) => pack(k, 1024, false, n, 'wall'))); j.bays.forEach((b, i) => bays.uBay.value[i].set(...b.glass)); });
 /** Low draws its surfaces without relief: one grey-blue point says "flat" for every layer. */
-function flat() { const t = new THREE.DataArrayTexture(new Uint8Array(4 * KINDS).map((_, i) => [128, 128, 204, 255][i % 4]), 1, 1, KINDS); t.needsUpdate = true; return t; }
+function flat() { const t = new THREE.DataArrayTexture(new Uint8Array(4 * KINDS).map((_, i) => [128, 128, 204, 255][i % 4]), 1, 1, KINDS); t.minFilter = t.magFilter = THREE.LinearFilter; /* without it WebGPU gives it no sampler */ t.needsUpdate = true; return t; }
 group('base', async (small) => {
   const size = small ? 512 : 1024, [c, n, , ...r] = await Promise.all([pack('c', size, true), small ? flat() : pack('n', size, false), Promise.all([loadHero(small), loadSheets()]), ...(rocks.length ? [] : [0, 1, 2].map(rock))]);
   tex.uMatC.value?.dispose(); tex.uMatN.value?.dispose(); tex.uMatC.value = c; tex.uMatN.value = n; if (!rocks.length) { rocks.push(...r); pebbles.push(...r.map((g) => cluster(g, 7))); }

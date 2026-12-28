@@ -18,7 +18,7 @@ async function turn(slots = +process.env.SLOTS || 2) {
 export async function open(port, size = [1280, 720]) {
   await turn();
   const server = await preview({ build: { outDir: process.env.DIST || 'dist' }, preview: { port, open: false }, logLevel: 'error' });
-  const browser = await puppeteer.launch({ executablePath: chrome, headless: true, dumpio: !!process.env.DUMP, args: [`--window-size=${size}`, '--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', ...(process.env.DUMP ? ['--enable-logging=stderr'] : [])], defaultViewport: { width: size[0], height: size[1] }, protocolTimeout: 180000 });
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true, dumpio: !!process.env.DUMP, args: [`--window-size=${size}`, '--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', ...(process.env.DUMP ? ['--enable-logging=stderr'] : [])], defaultViewport: { width: size[0], height: size[1] }, protocolTimeout: process.env.GPU ? 400000 : 180000 });
   if (process.env.DUMP) browser.process().on('exit', (c, s) => console.log('BROWSER ENDED', c, s)); // DUMP=1: what the browser itself reports
   const page = await browser.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('console', (m) => { if ((m.type() === 'error' || /THREE\.|shader/i.test(m.text())) && !/X3595/.test(m.text())) errors.push(m.text()); });
