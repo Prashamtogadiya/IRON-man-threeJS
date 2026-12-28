@@ -128,7 +128,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 `Play Riftward (WebGPU test).bat` runs the same game and the same saved progress on the browser's newer graphics system. The normal version stays the default. If the browser has no WebGPU, it opens the normal version instead.
 - `src/gpu/glsl.js`: translates the game's shaders from GLSL to WGSL, so both versions share one set of shaders
 - `src/gpu/compat.js`: plugs translated shaders into three.js's WebGPU materials
-- `src/gpu/quality.js`: WebGPU renderer, fog and screen effects. The two Ultra extras (clouds to fly through and bounce light) are only in the normal version
+- `src/gpu/quality.js`: WebGPU renderer, fog and screen effects. Clouds to fly through and bounce light are only in the normal version
 - `vite.webgpu.config.js`: builds it into `dist/webgpu`. Set `GPU=1` to run any test against it (run `npm run build:webgpu` first; a plain build removes this version).
 
 ## Tests
