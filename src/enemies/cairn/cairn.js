@@ -52,11 +52,11 @@ export class Cairn {
     if (busy) { busy.t += dt; this[busy.id](dt, P, busy); } else if (ready && e.cd <= 0 && !P.dead && e.dist < 130) this.choose(P, d);
   }
   choose(P, d) {
-    const { e } = this, S = e.stage, high = P.pos.y - this.floor(P.pos.x, P.pos.z) > 15, see = this.F.clear(this.H, P.pos), T = [['slam', d < 19 && !high ? 4 : 0], ['punch', d < 52 && see ? 2.8 : 0], ['heave', d > 16 && see ? 2.3 : 0], ['fissure', !high && d < 75 ? 2.4 : 0], ['wheel', d > 15 ? 2.4 : 0], ['halo', S > 1 ? 2.2 : 0], ['wall', S > 1 && d < 80 ? 1.9 : 0], ['hammer', S > 2 ? 2.8 : 0]].filter((x) => x[1] > 0 && x[0] !== this.last); for (const x of T) if (x[0] === this.last2) x[1] *= 0.2;
+    const { e } = this, S = e.stage, high = P.pos.y - this.floor(P.pos.x, P.pos.z) > 15, see = this.F.clear(this.H, P.pos), T = [['slam', d < 19 && !high ? 4 : 0], ['punch', d < 52 && see ? 2.8 : 0], ['heave', d > 16 && see ? 2.3 : 0], ['fissure', !high && d < 75 ? 2.4 : 0], ['wheel', d > 15 ? 2.4 : 0], ['halo', S > 1 ? 2.2 : 0], ['wall', S > 1 && d < 80 ? 1.9 : 0], ['hammer', S > 2 ? 2.8 : 0]].filter((x) => x[1] > 0 && x[0] !== this.last); this.used ??= {}; const least = Math.min(...T.map((x) => this.used[x[0]] ?? 0)); for (const x of T) { if (x[0] === this.last2) x[1] *= 0.2; x[1] /= (1 + (this.used[x[0]] ?? 0) - least) ** 2; } // what it has not done for long comes first
     let r = rand(T.reduce((n, x) => n + x[1], 0)); for (const x of T) if ((r -= x[1]) <= 0) return this.begin(x[0]); if (T.length) this.begin(T[0][0]);
   }
   begin(id) {
-    const { e, E } = this; this.last2 = this.last; this.last = id; E.tell(e, { slam: 'Slam', punch: 'Fist', heave: 'Boulder', fissure: 'Fissure', wheel: 'Wheel', halo: 'Halo', wall: 'Wall', hammer: 'Hammer' }[id]);
+    const { e, E } = this; this.last2 = this.last; this.last = id; (this.used ??= {})[id] = (this.used[id] ?? 0) + 1; E.tell(e, { slam: 'Slam', punch: 'Fist', heave: 'Boulder', fissure: 'Fissure', wheel: 'Wheel', halo: 'Halo', wall: 'Wall', hammer: 'Hammer' }[id]);
     if (id === 'wheel' || id === 'halo' || id === 'wall' || id === 'hammer') { this.form(id, id === 'wheel' ? 0.95 : 1.1); this.n = 0; this.k = 0; this.turnT = 0; this.cool = 0; this.wheelYaw = e.yaw; } else this.act = { id, t: 0, n: 0 };
     if (id === 'wheel') this.say('It rolls', 'Turn hard at the last moment, with a wall behind you'); if (id === 'halo') this.say('It throws its own stones', 'Every stone that hits a building is lost to it'); if (id === 'wall') this.say('It hides behind a wall', 'Fly round it or over it: the heart is bare on the other side'); if (id === 'hammer') this.say('All of it, from above', 'Leave the circle, then hit the heart while it is stuck');
   }

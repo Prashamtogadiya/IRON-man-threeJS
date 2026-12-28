@@ -55,11 +55,11 @@ export class Prism {
     const { e } = this; this.fly(dt, P, 34, 5, 10); this.face(P.pos, 2.4, dt); this.flower(); this.openTo = 0; if (this.t > 0.9 && e.cd <= 0 && !P.dead && e.dist < 140) this.choose(P);
   }
   choose(P) {
-    const S = this.e.stage, see = this.F.clear(this.H, P.pos), many = this.L.filter((s) => s.mode === 'on').length, T = [['spectrum', see ? 2.6 : 0.6], ['lances', see && many > 11 ? 2.6 : 0], ['mirrors', many > 11 ? 2.4 : 0], ['drill', see ? 2.2 : 0], ['cage', S > 1 && many > 13 ? 2.3 : 0], ['beacon', S > 2 ? 2.6 : 0]].filter((x) => x[1] > 0 && x[0] !== this.last); for (const x of T) if (x[0] === this.last2) x[1] *= 0.2;
+    const S = this.e.stage, see = this.F.clear(this.H, P.pos), many = this.L.filter((s) => s.mode === 'on').length, T = [['spectrum', see ? 2.6 : 0.6], ['lances', see && many > 11 ? 2.6 : 0], ['mirrors', many > 11 ? 2.4 : 0], ['drill', see ? 2.2 : 0], ['cage', S > 1 && many > 13 ? 2.3 : 0], ['beacon', S > 2 ? 2.6 : 0]].filter((x) => x[1] > 0 && x[0] !== this.last); this.used ??= {}; const least = Math.min(...T.map((x) => this.used[x[0]] ?? 0)); for (const x of T) { if (x[0] === this.last2) x[1] *= 0.2; x[1] /= (1 + (this.used[x[0]] ?? 0) - least) ** 2; } // what it has not done for long comes first
     let r = rand(T.reduce((n, x) => n + x[1], 0)), id = T[0][0]; for (const x of T) if ((r -= x[1]) <= 0) { id = x[0]; break; } this.begin(id);
   }
   begin(id) {
-    this.last2 = this.last; this.last = id; this.E.tell(this.e, { spectrum: 'Spectrum', lances: 'Lances', mirrors: 'Mirrors', drill: 'Drill', cage: 'Cage', beacon: 'Beacon' }[id]); this.form(id); this.flat = Math.random() < 0.5;
+    this.last2 = this.last; this.last = id; (this.used ??= {})[id] = (this.used[id] ?? 0) + 1; this.E.tell(this.e, { spectrum: 'Spectrum', lances: 'Lances', mirrors: 'Mirrors', drill: 'Drill', cage: 'Cage', beacon: 'Beacon' }[id]); this.form(id); this.flat = Math.random() < 0.5;
     const T = { spectrum: ['The fan shuts on you', 'Leave the plane of the rays before they meet'], lances: ['It throws its blades', 'Turn at the last moment. Blades stuck in a wall leave the heart bare'], mirrors: ['Light jumps between the mirrors', 'Thin lines show the way it will take. Break a mirror and it ends there'], drill: ['It dives at you', 'Turn hard with a wall behind you'], cage: ['The blades close in', 'Fly out between two of them, or break one'], beacon: ['Rays in every direction', 'Get behind something solid, or move with the rays'] }[id]; this.say(...T);
   }
   /** Places of the blades as a flower: closed over the heart at 0, flat and wide at 1. */

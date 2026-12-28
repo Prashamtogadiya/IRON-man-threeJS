@@ -89,7 +89,8 @@ export class Lattice {
   choose(P, far) {
     const { e } = this, S = e.stage, T = [['cut', 3, far > 18 && far < 130], ['pounce', far < 95 ? 2.2 : 0, far > 16], ['mines', META.tick ? 1.6 : 0, far < 100 && this.E.list.filter((o) => o.type === 'tick' && !o.dead).length < 4], ['web', S > 1 ? 2.4 : 0, far < 110 && this.cables.count < 4], ['hook', S > 1 ? 1.8 : 0, far > 20 && far < 82 && !this.E.tether && !P.dead], ['hack', S > 2 ? 2.4 : 0, (this.hackT ?? 0) < e.t && META.mirage]].filter(([n, k, ok]) => ok && k > 0 && n !== this.last); if (!T.length) return;
     if (T.length > 2) for (const o of T) if (o[0] === this.last2) o[1] *= 0.25; this.last2 = this.last; // not the same two all the time
-    let r = rand(T.reduce((s, [, k]) => s + k, 0)), pick = T[0][0]; for (const [n, k] of T) if ((r -= k) <= 0) { pick = n; break; } this.last = pick; if (pick === 'pounce') return this.pounce_(P); this.begin(pick);
+    this.used ??= {}; const least = Math.min(...T.map((o) => this.used[o[0]] ?? 0)); for (const o of T) o[1] /= (1 + (this.used[o[0]] ?? 0) - least) ** 1.6; // what it has not done for long comes first
+    let r = rand(T.reduce((s, [, k]) => s + k, 0)), pick = T[0][0]; for (const [n, k] of T) if ((r -= k) <= 0) { pick = n; break; } this.last = pick; this.used[pick] = (this.used[pick] ?? 0) + 1; if (pick === 'pounce') return this.pounce_(P); this.begin(pick);
   }
   begin(name) { this.act = { name, t: 0, hold: true, lock: false }; const label = { cut: 'Cutting light', web: 'Cables', hook: 'Harpoon', mines: 'Crawlers', hack: 'Signal' }[name]; this.E.tell(this.e, label); }
   done(cd) { this.act = null; this.e.wind = 0; this.e.state = 'move'; this.e.line = 0; this.e.cd = rand(cd * 0.8, cd * 1.2) / (0.85 + this.e.stage * 0.15); }
