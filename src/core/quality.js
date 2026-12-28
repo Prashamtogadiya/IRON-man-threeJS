@@ -54,7 +54,7 @@ export class Quality {
         new VignetteEffect({ darkness: 0.42, offset: 0.28 }),
         new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.06 })));
       c.addPass(new EffectPass(camera, new SMAAEffect())); if (t.steady) { this.steady = new Steady(this.shutter); this.steady.eye = camera; c.addPass(this.steady); } c.addPass(new EffectPass(camera, new Sharpen()));
-    } else { r.toneMapping = THREE.NoToneMapping; this.lite = new Lite(r); }
+    } else { r.toneMapping = THREE.NoToneMapping; r.autoClear = true; this.lite = new Lite(r); } // the effects of the other settings turn clearing off
     r.setOpaqueSort(this.lite ? nearFirst : null);
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
     this.pace = this.lite ? new Pace(this) : null; this.scale = this.pace ? this.pace.start() : this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
