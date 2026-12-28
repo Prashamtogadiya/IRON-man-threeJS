@@ -45,17 +45,22 @@ function bark(K, { trunk = 0xffffff, snow = 0 }) {
   };
   m.customProgramCacheKey = () => 'bark1'; return m;
 }
+/** Low, far away: the trunk as a plain four-sided spike under the crown. */
+function spike(K) {
+  if (K.geo.spike) return K.geo.spike; const p = K.geo.lo[0].attributes.position, H = K.tall; let r = 0, n = 0, x = 0, z = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) < H * 0.14) { x += p.getX(i); z += p.getZ(i); n++; } x /= n || 1; z /= n || 1; for (let i = 0; i < p.count; i++) if (p.getY(i) < H * 0.14) r += Math.hypot(p.getX(i) - x, p.getZ(i) - z); r = n ? r / n : H * 0.02;
+  return (K.geo.spike = new THREE.CylinderGeometry(r * 0.45, r * 1.05, H * 0.62, 4, 1, true).translate(x, H * 0.31, z));
+}
 /** Many plants of one kind. Those near the camera have every branch; the rest a light version of the same scan. at: [x, y, z, size, tint?]. look: tint, dye (0 natural, 1 all tint), snow, trunk. */
 export class Grove {
   constructor(w, kind, at, look = {}) {
     const K = this.K = plants[kind], n = this.n = at.length, r = w.r, put = (g, m) => { const x = w.instanced(g, m, n, look.shadow ?? true); x.userData.soft = true; x.count = 0; return x; }; this.near = (look.near ?? 1) * (w.detail ? 78 : 34); this.at = new Float32Array(n * 16); this.tint = new Float32Array(n * 3); this.seen = null;
-    const wood = bark(K, look), leaf = K.maps[0] ? leaves(K, look) : null, set = ([a, b]) => [put(a, wood), ...(b && leaf ? [put(b, leaf)] : [])]; this.hi = set(K.geo.hi); this.lo = set(K.geo.lo);
+    const wood = bark(K, look), leaf = K.maps[0] ? leaves(K, look) : null, set = ([a, b]) => [put(a, wood), ...(b && leaf ? [put(b, leaf)] : [])]; this.hi = set(K.geo.hi); this.lo = set(K.geo.lo); this.far = w.detail || !K.geo.lo[1] || w.q.renderer.isWebGPURenderer ? null : set([spike(K), K.geo.lo[1]]);
     at.forEach(([x, y, z, s, c], i) => { const k = s / K.tall, l = look.lean ?? 0.07; M.compose(V.set(x, y, z), Q.setFromEuler(E.set((r() - 0.5) * l, r() * 6.28, (r() - 0.5) * l)), S.set(k, k * (0.92 + r() * 0.2), k)).toArray(this.at, i * 16); C.set(c ?? 0xffffff).multiplyScalar(0.86 + r() * 0.28); C.r *= 0.92 + r() * 0.2; C.toArray(this.tint, i * 3); });
-    for (const D of [this.hi, this.lo]) D[1]?.setColorAt(0, C); this.show(0, 0); const all = new THREE.InstancedBufferAttribute(this.at, 16); for (const m of this.hi) m.userData.full = { count: 0 }; for (const m of this.lo) m.userData.full = { matrix: all, count: n };
+    for (const D of [this.hi, this.lo, this.far ?? []]) D[1]?.setColorAt(0, C); this.show(0, 0); const all = new THREE.InstancedBufferAttribute(this.at, 16); for (const m of [...this.hi, ...(this.far ?? [])]) m.userData.full = { count: 0 }; for (const m of this.lo) m.userData.full = { matrix: all, count: n };
   }
   show(x, z, view = null) {
-    if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7 && this.stamp === view?.n) return; this.seen = [x, z]; this.stamp = view?.n; const { at, tint } = this, sets = [this.hi, this.lo], k = [0, 0];
-    for (let i = 0; i < this.n; i++) { const o = i * 16; if (view && !view.see(at[o + 12], at[o + 14], at[o + 5] * this.K.tall)) continue; const f = Math.hypot(at[o + 12] - x, at[o + 14] - z) < this.near ? 0 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
+    if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7 && this.stamp === view?.n) return; this.seen = [x, z]; this.stamp = view?.n; const { at, tint } = this, sets = this.far ? [this.hi, this.lo, this.far] : [this.hi, this.lo], k = [0, 0, 0];
+    for (let i = 0; i < this.n; i++) { const o = i * 16; if (view && !view.see(at[o + 12], at[o + 14], at[o + 5] * this.K.tall)) continue; const d = Math.hypot(at[o + 12] - x, at[o + 14] - z), f = d < this.near ? 0 : this.far && d > 95 ? 2 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
     sets.forEach((D, f) => { for (const m of D) { m.count = k[f]; m.visible = k[f] > 0; m.instanceMatrix.needsUpdate = true; } if (D[1]) D[1].instanceColor.needsUpdate = true; });
   }
 }

@@ -22,8 +22,9 @@ const sheet = async (f, small) => { const t = await new THREE.TextureLoader().lo
 /** A sharper picture in the place of the one that is in use. */
 const swap = (old, t) => { if (!old) return t; old.image = t.image; old.dispose(); old.needsUpdate = true; return old; };
 export async function loadHero(small) {
-  const [n, m] = await Promise.all([sheet('n.jpg', small), sheet('m.jpg', small)]); hero.normal = swap(hero.normal, n); hero.mask = swap(hero.mask, m); if (hero.ready) return;
-  const [meta, buf, mm, mb] = await Promise.all([json('hero/suit.json'), bin('hero/suit.bin'), json('hero/moves.json'), bin('hero/moves.bin')]); hero.joints = unpack(meta, buf); hero.moves = new Moves(mm, mb); hero.ready = true;
+  const [n, m] = await Promise.all([sheet('n.jpg', small), sheet('m.jpg', small)]); hero.normal = swap(hero.normal, n); hero.mask = swap(hero.mask, m); const body = small ? 'hero/suit_low' : 'hero/suit'; if (hero.ready && (small || !hero.light)) return;
+  if (hero.ready) { hero.joints = unpack(...(await Promise.all([json(`${body}.json`), bin(`${body}.bin`)]))); hero.light = false; for (const [key, g] of made) { const [big, j, side, light] = key.split('|'); if (big === 'true' || !g) continue; made.delete(key); const n = limb(j, +side, light === 'true'); g.dispose(); g.copy(n); made.set(key, g); } return; }
+  const [meta, buf, mm, mb] = await Promise.all([json(`${body}.json`), bin(`${body}.bin`), json('hero/moves.json'), bin('hero/moves.bin')]); hero.light = small; hero.joints = unpack(meta, buf); hero.moves = new Moves(mm, mb); hero.ready = true;
 }
 /** Colossus. */
 group('big', async (small) => { const [n, m] = await Promise.all([sheet('bn.jpg', small), sheet('bm.jpg', small)]); if (hero.big) { swap(hero.big.normal, n); swap(hero.big.mask, m); return; } const [meta, buf] = await Promise.all([json('hero/big.json'), bin('hero/big.bin')]); hero.big = { joints: unpack(meta, buf), normal: n, mask: m }; });

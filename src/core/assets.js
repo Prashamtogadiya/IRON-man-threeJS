@@ -64,12 +64,14 @@ vec3 matN(vec2 uv,vec2 dx,vec2 dy,float L){ vec3 n=textureGrad(uMatN,vec3(uv,L),
 export const NORMAL_OUT = '#include <normal_fragment_maps>\n if(gNk>0.) normal=normalize(mix(normal,normalize((viewMatrix*vec4(gNw,0.)).xyz),gNk));';
 
 /** Adds world-space scanned texture to any standard material. top: optional second layer for upward faces. */
-export function textured(m, { layer, top = -1, scale = 0.25, normal = 1, topColor = null, tint = 1, detail = true, local = false, extra = '', key = '' }) {
+export function textured(m, { layer, top = -1, scale = 0.25, normal = 1, topColor = null, tint = 1, detail = true, local = false, extra = '', key = '', many = false }) {
+  if (!many) m.userData.tx = { layer, top, scale, tint, top3: topColor, plain: !extra && !local };
   const inst = '#ifdef USE_INSTANCING\n vTp=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz; vTn=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*(normal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz))));\n#else\n vTp=(modelMatrix*vec4(transformed,1.)).xyz; vTn=normalize(mat3(modelMatrix)*normal);\n#endif';
   m.onBeforeCompile = (s) => {
-    farPatch(s); Object.assign(s.uniforms, tex, { uTopC: { value: new THREE.Color(topColor ?? 0xffffff) }, uTx: { value: new THREE.Vector4(layer, top, scale, tint) }, uTk: { value: new THREE.Vector2(normal, topColor !== null ? 1 : 0) } }); // values, not text: every surface then shares one compiled program
+    farPatch(s); Object.assign(s.uniforms, tex, many ? {} : { uTopC: { value: new THREE.Color(topColor ?? 0xffffff) }, uTx: { value: new THREE.Vector4(layer, top, scale, tint) }, uTk: { value: new THREE.Vector2(normal, topColor !== null ? 1 : 0) } }); // values, not text: every surface then shares one compiled program
+    if (many) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aTx,aTop; varying vec4 vTx,vTop;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vTx=aTx; vTop=aTop;');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vTp; varying vec3 vTn;').replace('#include <project_vertex>', (local ? 'vTp=position; vTn=normal;' : inst) + '\n#include <project_vertex>');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vTp; varying vec3 vTn; uniform vec3 uTopC; uniform vec4 uTx; uniform vec2 uTk; float gRg; ${MATLIB}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vTp; varying vec3 vTn; ${many ? 'varying vec4 vTx,vTop;\n#define uTopC vTop.rgb\n#define uTx vec4(floor(vTx.x+.5),floor(vTx.y+.5),vTx.zw)\n#define uTk vec2(1.,vTop.a)\n' : 'uniform vec3 uTopC; uniform vec4 uTx; uniform vec2 uTk;'} float gRg; ${MATLIB}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 N=normalize(vTn), p=vTp*uTx.z, W=pow(abs(N),vec3(6.)); W/=W.x+W.y+W.z; float up=smoothstep(.55,.8,N.y); float L=uTx.x; gNk=${detail ? 'uTk.x' : '0.'}; gRg=.85; vec3 c=vec3(0.), nn=vec3(0.); float rr=0.;
         vec2 a=vec2(p.z,-p.y), b=p.xz, e=vec2(p.x,-p.y); vec2 ax=dFdx(a),ay=dFdy(a),bx=dFdx(b),by=dFdy(b),ex=dFdx(e),ey=dFdy(e); float LT=mix(L,uTx.y,step(.5,up)*step(0.,uTx.y));
@@ -81,5 +83,5 @@ export function textured(m, { layer, top = -1, scale = 0.25, normal = 1, topColo
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor*(.45+.75*gRg),.04,1.);')
       .replace('#include <normal_fragment_maps>', NORMAL_OUT);
   };
-  const k = `tx${detail}|${local}|${extra}|${m.type}`; m.customProgramCacheKey = () => k; return m;
+  const k = `tx${many ? 'many' : ''}${detail}|${local}|${extra}|${m.type}`; m.customProgramCacheKey = () => k; return m;
 }
