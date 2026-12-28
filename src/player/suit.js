@@ -98,7 +98,7 @@ export class Suit {
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
-    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(this);
+    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(new WeakRef(this));
   }
   fuse(U) { const parts = [[], []]; for (const g of Object.values(this.joints)) for (const m of g.children) if (m.isMesh && m.material === this.mat) parts[0].push(m); else if (m.isMesh && m.material === this.glow) parts[1].push(m); if (parts[0].length > MOST || parts[1].length > MOST) return; const kind = `${this.big}${hero.light}`; this.one = fuse(parts[0], (l) => armour(U, l), kind + 0); this.two = fuse(parts[1], (l) => lampMat(l, this.glow.color), kind + 1); this.root.add(this.one, this.two); this.parts = parts.flat(); }
   unfuse() { if (!this.one) return; for (const o of [this.one, this.two]) { o.removeFromParent(); o.material.dispose(); } for (const m of this.parts) m.layers.mask = 1; this.one = this.two = null; }
