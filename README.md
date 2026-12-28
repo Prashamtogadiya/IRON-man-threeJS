@@ -77,6 +77,16 @@ There are five finishing moves. Which one you get depends on the monster, and on
 - Each world changes its monsters: Volt drains energy, Molten leaves fire, Frost slows you, and so on.
 - Too hard or too easy? Change `HURT` in `src/config.js`.
 
+## Graphics settings
+**Auto** looks at the name of the graphics card: Low for graphics inside the processor and old laptop cards, Medium for small cards such as the GTX 1050, High for a GTX 1650 and up. If play shows that this was too much, the game says so and uses one step less from the next world on. Choosing Auto again starts over; any other choice stays as it is.
+
+**Low** is a renderer of its own for weak PCs:
+- The picture is drawn once into a buffer of bright light and finished in one pass (glow, sharpening, colours). Only the size of the drawing changes, never the display over it.
+- It gets smaller only as long as that helps. When the processor is the limit, small things in the distance go instead. Everything comes back when there is time again.
+- Pictures have half the width and height, distant things have light models, and what stands still and looks alike is drawn in one go.
+
+If the PC has two graphics cards and the browser uses the slow one: Windows Settings, Display, Graphics, add the browser, High performance.
+
 ## Worlds
 Every world has its own map. Travel with M, or Enter at the gate.
 - **Meridian**: home city on a river, with 13 bridges, a harbour, a pier with a big wheel, a stadium and curved glass towers
@@ -100,7 +110,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/game/missions`: the hands-on missions; `kit.js` is what they share
 - `src/player/arsenal.js`, `colossus.js`, `legion.js`, `finish.js`: blast, blade, lasers, giant suit, the flying suits, finishing moves
 - `src/core/lens.js`: film shots when a boss arrives, a finishing move lands or a boss falls (can be switched off in Settings)
-- `src/core/extras.js`: files that are loaded with the game by the parts above
+- `src/core/depot.js`: every file the game loads. Only what the first world needs is loaded before the title; the rest follows while you play
 - `src/world/skylight.js`: soft light that knows where it is. A grid of points over the world stores how much sky each spot sees and how much sunlight reaches it from the walls and ground around it (all settings but Low)
 - `src/world/wall.js`: walls with real depth: windows, frames, ledges and shopfronts stand out and cast shadows (all settings but Low)
 - `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
@@ -122,7 +132,10 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/core/voice.js`: plays the recorded lines in `public/assets/vo`. A line without a recording uses a voice installed on the computer, never an online one
 - `src/core/input.js`: keys, mouse, controller and key changes
 - `public/assets`: scanned materials, skies, rocks, sound clips, world pictures
-- `src/core/quality.js`: graphics tiers and automatic resolution
+- `src/core/quality.js`: graphics tiers and automatic resolution; `src/gpu/cards.js`: which card gets which tier
+- `src/core/lite.js`, `pace.js`: the renderer for Low, and how it adapts while playing
+- `src/core/warm.js`: shows hidden things to the graphics driver while a menu is open, so the first shot or monster does not stop the game
+- `src/world/thin.js`, `settle.js`: leave out what is not in the picture; make one mesh out of many (Low)
 
 ## WebGPU test version
 `Play Riftward (WebGPU test).bat` runs the same game and the same saved progress on the browser's newer graphics system. The normal version stays the default. If the browser has no WebGPU, it opens the normal version instead.
@@ -133,6 +146,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 
 ## Tests
 `npm test` builds the game and checks movement, collisions, weapons, monsters, rewards and world loading in headless Chrome. Bosses, soldiers, missions, the tower and finishing moves have their own files: `node tests/more/<name>.mjs`, listed in `tests/more/README.txt`.
+`node tests/pace.mjs` checks the choice of quality and how Low adapts, without a browser.
 `node tests/live.mjs 5301 prime` plays in real time and reports frame rate (build first). `node tests/audio.mjs` measures every sound; `node tests/profile.mjs 5302 dune low` shows GPU cost per feature.
 
 ## Tools
@@ -148,6 +162,8 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `home/`: the tower, the hall with its baked light, and the carrier; `missions/`: the airliner
 - `fire.py`: burns a real fire in Blender and stores it as a loop of pictures; `sheets.py`: smoke and explosions; `cloudnoise.py`: what the clouds are shaped from
 - `mats.py`: packs the scanned ground materials
+- `light.py`: the small pictures for Low (`public/assets/s`); `suit_light.mjs`: the light suit for Low. Run them again after changing pictures or the suit
+- `ship.js`: used by the build. Packs the models, and marks the files so that browsers keep them until they change
 - `voices.mjs`, `voices.py`: list the spoken lines and record them on this computer
 - `sounds.py`: mixes and packs the sound effects
 
