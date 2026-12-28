@@ -34,6 +34,15 @@ export function simple(s) {
   kit.box(DARK, 0, ly - 0.02, nose[0] - 0.03, F[1] * 0.8, 0.13, 0.08); kit.box(DARK, 0, nose[2] + 0.01, nose[0] - 0.08, nose[1] * 1.8, 0.1, 0.16); kit.box(DARK, 0, tail[2] + 0.01, tail[0] + 0.08, tail[1] * 1.7, 0.1, 0.16); if (s.taxi) kit.box(SIGN, 0, 1.55, -0.35, 0.5, 0.17, 0.2); if (big) { kit.box(SIGN, 0, 2.78, 5.06, 1.5, 0.2, 0.06); kit.box(DARK, 0, 3.12, -1, 1.7, 0.2, 2.4); }
   return kit.done(s.hh);
 }
+/** Very far away: about a hundred and fifty triangles, still with windows, wheels and lamps. */
+export function tiny(s) {
+  const kit = new Kit(), at = s.at.filter((p, i, l) => i === 0 || i === l.length - 1 || p[6] === 0 || Math.abs(p[4] - l[i - 1][4]) > 0.15 || (p[6] === 1 && l[i - 1][6] !== 1 && Math.abs(p[0] - l[i - 1][0]) > 0.3)).filter((p, i, l) => i === 0 || i === l.length - 1 || Math.abs(p[0] - l[i - 1][0]) > 0.12 || Math.abs(p[4] - l[i - 1][4]) > 0.15), tri = [[], []], ring = ([z, w, y0, belt, roof, rw, cab]) => [[w * 0.97, y0], [w * 0.97, belt], [cab ? rw : rw + 0.02, roof], [0, roof + 0.03]].map(([x, y]) => [x, y, z]), R = at.map(ring), mir = ([x, y, z]) => [-x, y, z], quad = (k, a, b, c, d) => tri[k].push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (let i = 0; i + 1 < R.length; i++) { const A = R[i], B = R[i + 1], cab = at[i][6] || at[i + 1][6], jump = Math.abs(at[i + 1][4] - at[i][4]) > 0.2, box = at[i][6] === 2 && at[i + 1][6] === 2; for (let j = 0; j < 3; j++) { const k = (j === 1 && cab && !box) || (j === 2 && jump) ? 1 : 0; quad(k, A[j], B[j], B[j + 1], A[j + 1]); quad(k, mir(A[j + 1]), mir(B[j + 1]), mir(B[j]), mir(A[j])); } }
+  for (const [e, f] of [[R[0], 1], [R.at(-1), 0]]) for (let j = 0; j < 3; j++) { const q = [e[j], e[j + 1], mir(e[j + 1]), mir(e[j])]; if (f) quad(0, ...q); else quad(0, ...q.reverse()); }
+  kit.soup(tri[0], PAINT, 0.75, ...s.seam); kit.soup(tri[1], GLASS, 0.75); const [zf, zr, r] = s.wheel, W = s.at[4][1], F = s.at[2], T = s.at.at(-2), ly = (F[3] + F[2]) * 0.62 + 0.06;
+  for (const x of [-1, 1]) { for (const z of [zf, zr]) for (const [q, o, kind] of [[r, 0.012, TYRE], [r * 0.6, 0.02, CHROME]]) kit.add(new THREE.CircleGeometry(q, 8).rotateY((x * Math.PI) / 2).translate(x * (W + o), r, z), kind); kit.add(new THREE.PlaneGeometry(0.3, 0.12).translate(x * F[1] * 0.72, ly, s.at[0][0] + 0.02), HEAD); kit.add(new THREE.PlaneGeometry(0.26, 0.14).rotateY(Math.PI).translate(x * T[1] * 0.78, T[3] - 0.1, s.at.at(-1)[0] - 0.02), TAIL); }
+  if (s.taxi) kit.box(SIGN, 0, 1.55, -0.35, 0.5, 0.17, 0.2); return kit.done(s.hh);
+}
 /** Stations close together, on smooth curves through the given ones. Windscreens stay straight. */
 function refine(at, step) {
   const n = at.length, jump = (i) => Math.abs(at[i + 1][4] - at[i][4]) > 0.2, out = [], slope = (i, k) => (at[i + 1][k] - at[i][k]) / (at[i + 1][0] - at[i][0]);
