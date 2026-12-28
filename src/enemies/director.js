@@ -15,7 +15,9 @@ export class Director {
   /** For the music. */
   get mood() { return this.state === 'fight' ? (this.big ? 'boss' : 'fight') : this.state === 'warn' ? 'tense' : this.g.events.active ? this.g.events.mood : 'calm'; }
   get marker() { return this.state === 'warn' ? this.pos : null; }
-  get hp() { let h = 0, m = 0; for (const e of this.foes) { h += e.hp; m += e.max; } return m ? h / m : 0; }
+  get hp() { const b = this.lead; if (b) return b.bar; let h = 0, m = 0; for (const e of this.foes) { h += e.hp; m += e.max; } return m ? h / m : 0; }
+  /** A foe that tells its own story on the boss bar (bar: 0 to 1) instead of plain health. */
+  get lead() { return this.foes.find((e) => e.bar !== undefined && !e.dead); }
   /** Every fifth rift is a boss; the bosses take turns. A squad does not come back until four others have been. */
   roll() {
     const { bias, boss } = this.g.world.def, n = this.g.save.wins + 1; if (n % 5 === 0) return boss[(n / 5 - 1) % boss.length]; const old = this.recent ??= [], left = Object.entries(bias).filter(([k]) => !(k === 'surge' && n < 3)), pool = left.filter(([k]) => k !== this.last && !old.slice(-Math.min(4, left.length - 2)).includes(k)); let r = rand(pool.reduce((a, [, x]) => a + x, 0));
@@ -23,7 +25,7 @@ export class Director {
   }
   open(type = this.roll()) {
     const { g } = this; this.type = this.last = type; (this.recent ??= []).push(type); if (this.recent.length > 6) this.recent.shift(); const q = squad(type), size = q[4], lead = q[2][0]?.[0], s = g.world.spawnPoint(g.player.pos, size > 10 ? 90 : 60, 150);
-    this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + (high(lead) ? high(lead) + 10 : size * 0.85), s.z); this.size = size; this.state = 'warn'; this.t = 3.2; this.mesh.material.uniforms.c.value.set(glowOf(g.world.id)); this.mesh.position.copy(this.pos); this.mesh.visible = true; this.grow = 0;
+    this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + (high(lead) ? high(lead) + 10 : size * 0.85), s.z); this.face = undefined; META[lead]?.open?.(this); this.size = size; this.state = 'warn'; this.t = 3.2; this.mesh.material.uniforms.c.value.set(glowOf(g.world.id)); this.mesh.position.copy(this.pos); this.mesh.visible = true; this.grow = 0;
     g.sound.play('alert', 1, this.pos); const T = TRAITS[g.world.id], big = this.big = g.world.def.boss.includes(type) || type === 'vael'; if (big) g.hud.boss(q[0], q[1].replace(/^Boss\. /, '')); else g.hud.say(q[0], q[1], true); g.voice.say(big ? 'boss' : 'rift', big); if (this.told !== g.world.id && type !== 'surge') { this.told = g.world.id; g.hud.banner(`${T.name} monsters`, T.tip); }
     this.waves = type === 'surge' ? this.surge() : [this.grown(q[2])]; for (const w of this.waves) for (const [t, n] of w) g.enemies.rigs.warm(t, n);
   }
@@ -52,6 +54,6 @@ export class Director {
   }
   render(dt, cam) {
     if (!this.mesh.visible) return; this.grow += ((this.state === 'warn' ? 1 : 0) - this.grow) * (1 - Math.exp(-3 * dt)); if (this.state !== 'warn' && this.grow < 0.02) this.mesh.visible = false;
-    this.mesh.scale.setScalar(this.size * this.grow); this.mesh.material.uniforms.time.value += dt; this.mesh.rotation.y = Math.atan2(cam.position.x - this.mesh.position.x, cam.position.z - this.mesh.position.z);
+    this.mesh.scale.setScalar(this.size * this.grow); this.mesh.material.uniforms.time.value += dt; this.mesh.rotation.y = this.face ?? Math.atan2(cam.position.x - this.mesh.position.x, cam.position.z - this.mesh.position.z);
   }
 }

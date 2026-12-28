@@ -32,13 +32,13 @@ export class Enemies {
   /** Height of whatever low surface is underfoot (street or gate platform). */
   floor(x, z) { const over = this.g.world.span?.(x, z); if (over !== undefined) return over; const h = this.g.physics.height(x, z); return h + Math.max(0, 3 - this.g.physics.cast({ x, y: h + 3, z }, { x: 0, y: -1, z: 0 }, 3)); }
   center(e) { e.center.copy(e.pos); e.center.y += e.fly ? 0 : e.meta.mid ?? e.height * 0.62; if (e.type === 'leviathan') this.trailBody(e); }
-  get alive() { return this.list.filter((e) => !e.dead); }
+  get alive() { return this.list.filter((e) => !e.dead && !e.hide); } // hide: there, but no target right now
 
   // ---- queries used by weapons and the crosshair
   ray(o, d, max, pad = 0) {
     let best = null, near = 1e9; end.copy(o).addScaledVector(d, max); // a weak point wins over the body it is set into
     for (const e of this.list) {
-      if (e.dead || e.state === 'rise') continue; const s = Math.sin(e.yaw), k = Math.cos(e.yaw);
+      if (e.dead || e.hide || e.state === 'rise') continue; const s = Math.sin(e.yaw), k = Math.cos(e.yaw);
       if (e.ws) { for (const q of e.ws) { const t = segSphere(o, end, q.p, q.r + pad); if (t < 0) continue; const k2 = t * max - (q.weak ? q.r : 0); if (k2 < near) { near = k2; best = { t: t * max, enemy: e, weak: q.weak }; } } continue; }
       for (const [si, [x, y, z, r]] of e.rig.spheres.entries()) { c.set(e.pos.x + x * k + z * s, e.pos.y + y, e.pos.z - x * s + z * k); const t = segSphere(o, end, c, r + pad); if (t < 0) continue; const weak = e.rig.weak === si, k2 = t * max - (weak ? r : 0); if (k2 < near) { near = k2; best = { t: t * max, enemy: e, weak }; } }
     }
@@ -63,8 +63,8 @@ export class Enemies {
     const own = e.meta.die?.(e, this), body = own ? null : this.fall(e); e.body = body; if (!own) g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); if (e.boss) g.lens.kill(e); } this.call(e, 'die');
     g.director.onKill(e); g.goals.bump('kills'); g.goals.bump(e.type); g.fx.flash(e.center, e.radius * 4, 0xffffff, 0.14); g.fx.ring(e.center, e.radius * 5, glow, undefined, 0.7);
   }
-  stun(e, t) { if (e.broken > 0) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
-  shove(e, dir, f) { if (e.solid) f *= e.boss ? 0.04 : 0.2; if (e.type === 'leviathan') return; e.vel.addScaledVector(dir, f); if (e.type === 'skitter' && Math.abs(f) > 6) { e.vy = 7; e.air = true; } }
+  stun(e, t) { if (e.broken > 0 || e.meta.fixed) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
+  shove(e, dir, f) { if (e.meta.fixed) return; if (e.solid) f *= e.boss ? 0.04 : 0.2; if (e.type === 'leviathan') return; e.vel.addScaledVector(dir, f); if (e.type === 'skitter' && Math.abs(f) > 6) { e.vy = 7; e.air = true; } }
 
   step(dt) {
     this.t += dt; const P = this.g.player; this.rigs.tick(this.g.world.id); this.stepTether(dt); this.stepSky(dt); this.stepBodies(dt);
@@ -210,7 +210,7 @@ export class Enemies {
     const A = this.list.find((e) => e.line && !e.dead && e.state === 'aim'); if (A) { const [hx, hy, hz] = A.rig.hand, s = Math.sin(A.yaw), k = Math.cos(A.yaw); v.set(A.pos.x + hx * k + hz * s, A.pos.y + hy, A.pos.z - hx * s + hz * k); u.copy(A.at).sub(v).normalize(); w.copy(v).addScaledVector(u, this.g.physics.cast(v, u, 120)); fx.aimLine.set(v, w, 0xff4030, 0.025 + 0.03 * A.wind, 0, dt); } else fx.aimLine.hide();
     this.renderBodies(); for (const e of this.list) {
       if (e.body) continue; if (dt > 0) this.unflinch(e); if (e.tr) e.tr.head.lerpVectors(e.prev, e.pos, alpha);
-      if (e.rig.free) { c.lerpVectors(e.prev, e.pos, alpha); e.rig.root.scale.setScalar(1); e.rig.place(e, c, 0, e.t); this.glow(e, e.dead ? 1.2 : 0); if (e.rig.mat.userData.t) e.rig.mat.userData.t.value = e.t; if (dt > 0) this.reel(e, dt); continue; }
+      if (e.rig.free) { c.lerpVectors(e.prev, e.pos, alpha); e.rig.root.scale.setScalar(1); e.rig.place(e, c, 0, e.t, alpha, dt); this.glow(e, e.dead ? 1.2 : 0); if (e.rig.mat.userData.t) e.rig.mat.userData.t.value = e.t; if (dt > 0) this.reel(e, dt); continue; }
       const r = e.rig.root; r.position.lerpVectors(e.prev, e.pos, alpha); r.rotation.set(0, (e.pyaw ?? e.yaw) + angDiff(e.pyaw ?? e.yaw, e.yaw) * alpha, 0, 'YXZ');
       if (e.type === 'drake' || e.type === 'stinger') { r.rotation.x = -Math.atan2(e.vel.y, Math.hypot(e.vel.x, e.vel.z) + 6) * 0.7; const lat = (e.vel.x * Math.cos(e.yaw) - e.vel.z * Math.sin(e.yaw)) / 30; r.rotation.z = -clamp(lat, -1, 1) * 0.6; }
       const g = e.grow, over = 1 + 0.12 * Math.sin(g * Math.PI); r.scale.setScalar(Math.max(0.01, e.dead ? Math.max(0.01, 1 - e.dead * 1.6) : g * over));
