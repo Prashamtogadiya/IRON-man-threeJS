@@ -16,7 +16,7 @@ const SLASH = [
   { act: 'slash3', hit: 0.2, end: 0.48, dmg: 140, push: 8, part: 'palmR', cut: true, heavy: true },
   { act: 'whirl', hit: 0.2, end: 0.62, dmg: 175, push: 18, part: 'palmR', cut: true, heavy: true, round: true },
 ];
-const FINISH = { act: 'finish', end: 1.55, first: 0.3, hit: 0.98 }, REACH = 4.3, SMALL = /^(skitter|stinger)$/;
+const FINISH = { act: 'finish', end: 1.55, first: 0.3, hit: 0.98 }, REACH = 4.3, SMALL = /^(skitter|stinger|dart)$/;
 
 /** Fists, feet, finishing moves, and picking things up to throw them. */
 export class Melee {
@@ -31,7 +31,7 @@ export class Melee {
   gap(e) { const P = this.g.player.pos; if (e.ws) return Math.min(...e.ws.map((q) => q.p.distanceTo(P) - q.r)) - (this.size - 1); const dy = clamp(P.y, e.pos.y - (e.fly ? 1.2 : 0), e.pos.y + e.height) - P.y; return Math.hypot(e.pos.x - P.x, dy, e.pos.z - P.z) - e.radius - (this.size - 1); }
   /** The monster a blow would go to: the one under the crosshair, or the closest one roughly ahead. */
   target(reach = REACH) {
-    const p = this.g.player, f = p.view(v); let best = null, k = 1e9; for (const e of this.g.enemies.list) { if (e.dead || e.grow < 1 || e.held || e.flung) continue; const d = this.gap(e); if (d > reach) continue; w.copy(e.center).sub(p.pos).normalize(); const s = d - w.dot(f) * 1.6 - (e === this.e ? 1.2 : 0) - (e === p.target ? 1.5 : 0); if (s < k) { k = s; best = e; } } return best;
+    const p = this.g.player, f = p.view(v); let best = null, k = 1e9; for (const e of this.g.enemies.list) { if (e.dead || e.hide || e.grow < 1 || e.held || e.flung) continue; const d = this.gap(e); if (d > reach) continue; w.copy(e.center).sub(p.pos).normalize(); const s = d - w.dot(f) * 1.6 - (e === this.e ? 1.2 : 0) - (e === p.target ? 1.5 : 0); if (s < k) { k = s; best = e; } } return best;
   }
   weak(e) { return e && !e.boss && e.hp < e.max * 0.25 && !SMALL.test(e.type); }
   /** The strike key close to something, or in the empty air. Returns false when there is nothing here to hit, so the long lunge can take over. */
