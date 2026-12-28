@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rocks, pebbles, textured, MAT } from '../core/assets.js';
+import { rocks, pebbles, textured, lump, MAT } from '../core/assets.js';
+import { Levels } from './thin.js';
 import { part, buildParts, clamp } from '../core/util.js';
 import { matte } from './sunshadow.js';
 import { wreck } from './cars.js';
 const M = new THREE.Matrix4(), L = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color(), I = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), CELL = 230;
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), join = (l) => { const n = l.map((g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (k !== 'position' && k !== 'normal') o.deleteAttribute(k); return o; }); return mergeGeometries(n); };
+/** The same wall for Low: both faces and the reveal, without the edges that touch the next piece. Twenty-four triangles instead of forty-eight. */
+const holed = () => {
+  const p = [], q = (a, b, c, d) => p.push(...a, ...b, ...c, ...a, ...c, ...d), X = [-0.5, -0.3, 0.3, 0.5], Y = [0, 0.27, 0.85, 1]; for (const z of [0.5, -0.5]) for (const [i0, i1, j0, j1] of [[0, 1, 0, 3], [2, 3, 0, 3], [1, 2, 0, 1], [1, 2, 2, 3]]) { const a = [X[i0], Y[j0], z], b = [X[i1], Y[j0], z], c = [X[i1], Y[j1], z], d = [X[i0], Y[j1], z]; z > 0 ? q(a, b, c, d) : q(b, a, d, c); }
+  const L = X[1], R = X[2], B = Y[1], T = Y[2], f = 0.5; q([L, B, f], [R, B, f], [R, B, -f], [L, B, -f]); q([L, T, -f], [R, T, -f], [R, T, f], [L, T, f]); q([L, B, -f], [L, T, -f], [L, T, f], [L, B, f]); q([R, B, f], [R, T, f], [R, T, -f], [R, B, -f]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+};
 /** Building pieces, one metre in size and standing on y = 0 unless noted. */
 const SHAPE = {
   box: () => box(1, 1, 1, 0, 0.5, 0),
   pipe: () => new THREE.CylinderGeometry(0.5, 0.5, 1, 14).translate(0, 0.5, 0), cone: () => new THREE.ConeGeometry(0.5, 1, 14).translate(0, 0.5, 0), bulb: () => new THREE.SphereGeometry(0.5, 8, 5), ball: () => new THREE.SphereGeometry(0.5, 20, 14), dome: () => new THREE.SphereGeometry(1, 28, 12, 0, 6.2832, 0, 1.5708), icicle: () => new THREE.ConeGeometry(0.5, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0),
-  panel: () => join([box(0.2, 1, 1, -0.4, 0.5), box(0.2, 1, 1, 0.4, 0.5), box(0.6, 0.27, 1, 0, 0.135), box(0.6, 0.15, 1, 0, 0.925)]), // wall with a window hole
+  panel: (fine) => { if (!fine) return holed(); return join([box(0.2, 1, 1, -0.4, 0.5), box(0.2, 1, 1, 0.4, 0.5), box(0.6, 0.27, 1, 0, 0.135), box(0.6, 0.15, 1, 0, 0.925)]); }, // wall with a window hole
   beam: () => join([box(1, 0.16, 1, 0, 0.92), box(1, 0.16, 1, 0, 0.08), box(1, 0.68, 0.24, 0, 0.5)]), // steel girder lying along X
   gable: () => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 1); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5); },
   husk0: () => wreck('sedan', 1), husk1: () => wreck('suv', 2), husk2: () => wreck('sedan', 5), husk3: () => wreck('van', 3),
@@ -22,9 +28,21 @@ const SHAPE = {
   crate: () => { const g = [box(1, 1, 1, 0, 0.5, 0)]; for (let i = 0; i < 12; i++) for (const s of [-1, 1]) g.push(box(0.012, 0.86, 0.035, s * 0.505, 0.5, -0.46 + i * 0.0836)); return join(g); }, // shipping container, 1 m each way
   rock0: () => rocks[0], rock1: () => rocks[1], rock2: () => rocks[2], stone0: () => pebbles[0], stone1: () => pebbles[1], stone2: () => pebbles[2],
 };
+/** Radius of the largest of these pieces. */
+const piece = (g, m) => { if (!g.boundingSphere) g.computeBoundingSphere(); let k = 0; for (let i = 0; i < m.length; i += 16) k = Math.max(k, Math.hypot(m[i], m[i + 1], m[i + 2]), Math.hypot(m[i + 4], m[i + 5], m[i + 6]), Math.hypot(m[i + 8], m[i + 9], m[i + 10])); return k * g.boundingSphere.radius; };
+/** The same surface, with its colour in the corners instead of one per piece. */
+const tinted = (m) => { const o = m.clone(); o.vertexColors = true; if (Object.hasOwn(m, 'onBeforeCompile')) o.onBeforeCompile = m.onBeforeCompile; if (Object.hasOwn(m, 'customProgramCacheKey')) o.customProgramCacheKey = m.customProgramCacheKey; return o; };
+/** Many small pieces as one mesh. l: [shape, matrices, colours, how many]. */
+const melt = (l) => {
+  let nv = 0, ni = 0; for (const [g, , , n] of l) { nv += g.attributes.position.count * n; ni += (g.index?.count ?? g.attributes.position.count) * n; } const P_ = new Float32Array(nv * 3), N_ = new Int8Array(nv * 4), C_ = new Float32Array(nv * 3), I_ = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), n3 = new THREE.Matrix3(), a = new THREE.Vector3(); let v = 0, q = 0;
+  for (const [g, m, c, n] of l) { const p = g.attributes.position, o = g.attributes.normal, ix = g.index; for (let k = 0; k < n; k++) { M.fromArray(m, k * 16); n3.getNormalMatrix(M); const flip = M.determinant() < 0; for (let i = 0; i < p.count; i++) { a.fromBufferAttribute(p, i).applyMatrix4(M).toArray(P_, (v + i) * 3); a.fromBufferAttribute(o, i).applyMatrix3(n3).normalize(); N_[(v + i) * 4] = a.x * 127; N_[(v + i) * 4 + 1] = a.y * 127; N_[(v + i) * 4 + 2] = a.z * 127; for (let e = 0; e < 3; e++) C_[(v + i) * 3 + e] = c[k * 3 + e]; } const cnt = ix?.count ?? p.count; for (let i = 0; i < cnt; i += 3) { const x = v + (ix ? ix.getX(i) : i), y = v + (ix ? ix.getX(i + 1) : i + 1), z = v + (ix ? ix.getX(i + 2) : i + 2); I_[q++] = x; I_[q++] = flip ? z : y; I_[q++] = flip ? y : z; } v += p.count; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P_, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N_, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C_, 3)); g.setIndex(new THREE.BufferAttribute(I_, 1)); g.computeBoundingSphere(); return g;
+};
+/** Light models for the distance, and from how many times its own size away they are used: [on Low, otherwise]. */
+const FAR = { husk0: [() => wreck('sedan', 1, true), 9, 34], husk1: [() => wreck('suv', 2, true), 9, 34], husk2: [() => wreck('sedan', 5, true), 9, 34], husk3: [() => wreck('van', 3, true), 9, 34], stone0: [() => lump(pebbles[0]), 26, 75], stone1: [() => lump(pebbles[1]), 26, 75], stone2: [() => lump(pebbles[2]), 26, 75] };
 /** Collects pieces, then draws each kind once per part of the map, so anything out of view costs nothing. Everything placed also gets a collider. */
 export class Kit {
-  constructor(w) { this.w = w; this.F = w.physics; this.base = I; this.sets = new Map(); this.mats = {}; this.geos = {}; this.loose = {}; }
+  constructor(w) { this.w = w; (w.kits ??= []).push(this); this.cell = w.detail ? CELL : CELL * 1.7; this.F = w.physics; this.base = I; this.sets = new Map(); this.mats = {}; this.geos = {}; this.loose = {}; }
   mat(name, make) { return (this.mats[name] ??= make()); }
   /** A scanned surface. o: layer name, scale, top (layer on upward faces), rough, metal. */
   surface(name, { layer, scale = 0.2, top, topColor, rough = 0.95, metal = 0, tint = 1, vertexColors = false, normal = 1, extra = '', local = false, ...o }) { const d = this.w.detail; return this.mat(name, () => textured(matte(d, { roughness: rough, metalness: metal, vertexColors, ...o }), { layer: MAT[layer], top: top ? MAT[top] : -1, topColor, scale, tint, normal, extra, local, detail: d, key: name })); }
@@ -32,7 +50,7 @@ export class Kit {
   at(x, y, z, yaw = 0, lx = 0, lz = 0) { this.base = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(lx, yaw, lz, 'YXZ')), new THREE.Vector3(1, 1, 1)); return this; }
   put(shape, mat, x, y, z, sx, sy, sz, rot = 0, color = 0xffffff, shade = 1, shadow = true) {
     if (typeof rot === 'number') Q.setFromEuler(E.set(0, rot, 0)); else if (rot.isQuaternion) Q.copy(rot); else Q.setFromEuler(E.set(rot[0], rot[1], rot[2], 'YXZ')); M.multiplyMatrices(this.base, L.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)));
-    const e = M.elements, key = `${shape}|${mat}|${shadow}|${Math.floor(e[12] / CELL)}|${Math.floor(e[14] / CELL)}`; let l = this.sets.get(key); if (!l) this.sets.set(key, (l = { shape, mat, shadow, m: [], c: [] })); for (let i = 0; i < 16; i++) l.m.push(e[i]); C.set(color).multiplyScalar(shade); l.c.push(C.r, C.g, C.b); return M;
+    const e = M.elements, key = `${shape}|${mat}|${shadow}|${Math.floor(e[12] / this.cell)}|${Math.floor(e[14] / this.cell)}`; let l = this.sets.get(key); if (!l) this.sets.set(key, (l = { shape, mat, shadow, m: [], c: [] })); for (let i = 0; i < 16; i++) l.m.push(e[i]); C.set(color).multiplyScalar(shade); l.c.push(C.r, C.g, C.b); return M;
   }
   /** Solid box standing at (x, y, z). thin: draw it without a collider. */
   block(mat, x, y, z, sx, sy, sz, rot = 0, color = 0xffffff, shade = 1, solid = true, shape = 'box') { const m = this.put(shape, mat, x, y, z, sx, sy, sz, rot, color, shade); if (solid) this.solid(m, sx, sy, sz); return m; }
@@ -54,7 +72,10 @@ export class Kit {
   boulder(mat, x, y, z, s, squash = 1, color = 0xffffff, shade = 1, seed = 0) { const k = Math.floor(seed * 2.999), big = s > 9, n = (big ? 'rock' : 'stone') + k, m = this.put(n, mat, x, y, z, s, s * squash, s, [(seed - 0.5) * 0.5, seed * 40, (seed * 7) % 1 * 0.4 - 0.2], color, shade); if (s > 1) { const p = (big ? rocks : pebbles)[k].attributes.position, st = big ? 5 : 1, out = new Float32Array(Math.ceil(p.count / st) * 3); for (let i = 0, j = 0; i < p.count; i += st) { P.fromBufferAttribute(p, i).applyMatrix4(m); out[j++] = P.x; out[j++] = P.y; out[j++] = P.z; } this.F.hull(out); } }
   build() {
     const { group } = this.w; this.fine ??= []; const tiny = new Set(['trim', 'iron', 'steel', 'cloth', 'bare']); // too small to miss in a wet street's reflection
-    for (const { shape, mat, shadow, m, c } of this.sets.values()) { const n = m.length / 16, g = (this.geos[shape] ??= SHAPE[shape](this.w.detail)), o = new THREE.InstancedMesh(g, this.mats[mat], n); o.instanceMatrix.array.set(m); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c), 3); o.castShadow = shadow; o.receiveShadow = true; o.computeBoundingSphere(); group.add(o); if (tiny.has(mat)) this.fine.push(o); }
+    this.cut ??= []; const gpu = this.w.q.renderer.isWebGPURenderer, far = {}; if (!gpu) for (const [key, x] of this.sets) if (FAR[x.shape]) { const f = (far[`${x.shape}|${x.mat}|${x.shadow}`] ??= { ...x, m: [], c: [] }); for (const v of x.m) f.m.push(v); for (const v of x.c) f.c.push(v); this.sets.delete(key); }
+    for (const { shape, mat, shadow, m, c } of Object.values(far)) { const [make, a, b] = FAR[shape]; (this.w.levels ??= []).push(new Levels(group, this.mats[mat], (this.geos[shape] ??= SHAPE[shape](this.w.detail)), (this.geos[`${shape}-`] ??= make()), m, c, this.w.detail ? b : a, shadow)); }
+    const few = this.w.detail || this.w.q.renderer.isWebGPURenderer ? null : new Map(); for (const [key, { shape, mat, shadow, m, c }] of this.sets) { const n = m.length / 16, g = (this.geos[shape] ??= SHAPE[shape](this.w.detail)), size = (g.index?.count ?? g.attributes.position.count) * n; if (few && size < 24000) { const k = `${mat}|${shadow}|${key.split('|').slice(3).join('|')}`; if (!few.has(k)) few.set(k, { mat, shadow, l: [] }); few.get(k).l.push([g, m, c, n]); continue; } const o = new THREE.InstancedMesh(g, this.mats[mat], n); o.instanceMatrix.array.set(m); o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c), 3); o.castShadow = shadow; o.receiveShadow = true; o.computeBoundingSphere(); group.add(o); if (tiny.has(mat)) this.fine.push(o); if (few) this.cut.push([o, piece(g, m)]); }
+    if (few) for (const { mat, shadow, l } of few.values()) { const o = new THREE.Mesh(melt(l), (this.mats[`${mat}+`] ??= tinted(this.mats[mat]))); o.castShadow = shadow; o.receiveShadow = true; group.add(o); this.cut.push([o, Math.max(...l.map(([g, m]) => piece(g, m)))]); }
     for (const { mat, shadow, l } of Object.values(this.loose)) for (const g of l) { const o = new THREE.Mesh(g, this.mats[mat]); o.castShadow = shadow; o.receiveShadow = true; group.add(o); }
     this.sets.clear(); this.loose = {}; this.base = I;
   }

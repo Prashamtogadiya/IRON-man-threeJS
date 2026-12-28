@@ -52,11 +52,11 @@ export class Grove {
     const K = this.K = plants[kind], n = this.n = at.length, r = w.r, put = (g, m) => { const x = w.instanced(g, m, n, look.shadow ?? true); x.userData.soft = true; x.count = 0; return x; }; this.near = (look.near ?? 1) * (w.detail ? 78 : 34); this.at = new Float32Array(n * 16); this.tint = new Float32Array(n * 3); this.seen = null;
     const wood = bark(K, look), leaf = K.maps[0] ? leaves(K, look) : null, set = ([a, b]) => [put(a, wood), ...(b && leaf ? [put(b, leaf)] : [])]; this.hi = set(K.geo.hi); this.lo = set(K.geo.lo);
     at.forEach(([x, y, z, s, c], i) => { const k = s / K.tall, l = look.lean ?? 0.07; M.compose(V.set(x, y, z), Q.setFromEuler(E.set((r() - 0.5) * l, r() * 6.28, (r() - 0.5) * l)), S.set(k, k * (0.92 + r() * 0.2), k)).toArray(this.at, i * 16); C.set(c ?? 0xffffff).multiplyScalar(0.86 + r() * 0.28); C.r *= 0.92 + r() * 0.2; C.toArray(this.tint, i * 3); });
-    for (const D of [this.hi, this.lo]) D[1]?.setColorAt(0, C); this.show(0, 0);
+    for (const D of [this.hi, this.lo]) D[1]?.setColorAt(0, C); this.show(0, 0); const all = new THREE.InstancedBufferAttribute(this.at, 16); for (const m of this.hi) m.userData.full = { count: 0 }; for (const m of this.lo) m.userData.full = { matrix: all, count: n };
   }
-  show(x, z) {
-    if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7) return; this.seen = [x, z]; const { at, tint } = this, sets = [this.hi, this.lo], k = [0, 0];
-    for (let i = 0; i < this.n; i++) { const o = i * 16, f = Math.hypot(at[o + 12] - x, at[o + 14] - z) < this.near ? 0 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
+  show(x, z, view = null) {
+    if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7 && this.stamp === view?.n) return; this.seen = [x, z]; this.stamp = view?.n; const { at, tint } = this, sets = [this.hi, this.lo], k = [0, 0];
+    for (let i = 0; i < this.n; i++) { const o = i * 16; if (view && !view.see(at[o + 12], at[o + 14], at[o + 5] * this.K.tall)) continue; const f = Math.hypot(at[o + 12] - x, at[o + 14] - z) < this.near ? 0 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
     sets.forEach((D, f) => { for (const m of D) { m.count = k[f]; m.visible = k[f] > 0; m.instanceMatrix.needsUpdate = true; } if (D[1]) D[1].instanceColor.needsUpdate = true; });
   }
 }

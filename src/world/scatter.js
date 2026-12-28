@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CITY } from '../config.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { pebbles } from '../core/assets.js';
+import { pebbles, lump } from '../core/assets.js';
 import { kerb } from './pavement.js';
 import { farPatch } from './sunshadow.js';
 import { noise } from './terrain.js';
@@ -23,8 +23,7 @@ const paper = () => { const n = 5, P = [], I = []; for (let j = 0; j <= n; j++) 
 const shroom = (glow) => join([stalk(0.13, 0.011, 0xb9a6c8, 0.12), dye(new THREE.SphereGeometry(0.05, 9, 5, 0, 6.283, 0, 1.7).scale(1, 0.62, 1).translate(-0.015, 0.125, 0), glow), stalk(0.07, 0.007, 0xa694b8, -0.3).translate(0.03, 0, 0.02), dye(new THREE.SphereGeometry(0.028, 8, 4, 0, 6.283, 0, 1.7).scale(1, 0.62, 1).translate(0.05, 0.068, 0.02), glow)]);
 const stone = (i, col) => dye(pebbles[i].clone(), col);
 
-/** A stone for the distance: a lump of thirty-six triangles that fills the same box and has the same colour. */
-const lump = (g) => { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()), h = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.53), p = new THREE.DodecahedronGeometry(1, 0).attributes.position, a = [], n = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.9 + 0.17 * Math.sin(x * 5.1 + y * 3.3 + z * 7.7); a.push(c.x + x * k * h.x, c.y + y * k * h.y, c.z + z * k * h.z); V.set(x / h.x, y / h.y, z / h.z).normalize(); n.push(V.x, V.y, V.z); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return dye(o, C.fromBufferAttribute(g.attributes.color, 0).getHex()); };
+const far = (g) => dye(lump(g), C.fromBufferAttribute(g.attributes.color, 0).getHex());
 
 /** What lies where. n: per square of 16 m2. at: how likely on each kind of ground (road edge, pavement, grass, wild). */
 const SETS = {
@@ -45,7 +44,7 @@ export class Scatter {
           .replace('#include <project_vertex>', d.light ? `vec4 mvPosition=instanceMatrix*vec4(transformed,1.); { vec3 o=vec3(instanceMatrix[3].x,instanceMatrix[3].y,instanceMatrix[3].z); vec2 h=o.xz-uHero.xz; float l=max(length(h),.05), k=uHero.w*exp(-l*.3)*step(abs(o.y-uHero.y),12.), p=o.x*7.1+o.z*3.7; mvPosition.xz+=h/l*k*(1.+.5*sin(uTime*9.+p)); mvPosition.y+=k*(.35+.35*sin(uTime*13.+p*1.7)); mvPosition.y+=max(0.,sin(uTime*1.1+p))*.006; } mvPosition=modelViewMatrix*mvPosition; gl_Position=projectionMatrix*mvPosition;` : '#include <project_vertex>');
         if (d.glow) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance+=vColor.rgb*step(vColor.r+.25,max(vColor.g,vColor.b)+.0)*${d.glow.toFixed(1)};`);
       }; m.customProgramCacheKey = () => `scatter${R}${d.light ?? 0}${d.glow ?? 0}`;
-      const cap = Math.min(5200, Math.ceil(d.n * (full ? 230 : 70))), make = (g) => { const o = new THREE.InstancedMesh(g, m, cap); o.count = 0; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.renderOrder = 1; o.userData.moves = true; o.setColorAt(0, C.set(0xffffff)); world.group.add(o); return o; }, g = d.g(), rock = (g.index?.count ?? g.attributes.position.count) > 360 && /stone|chip|chunk|pebble/.test(k); return { k, d, o: make(g), lo: rock ? make(lump(g)) : null, cap };
+      const cap = Math.min(5200, Math.ceil(d.n * (full ? 230 : 70))), make = (g) => { const o = new THREE.InstancedMesh(g, m, cap); o.count = 0; o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.renderOrder = 1; o.userData.moves = true; o.setColorAt(0, C.set(0xffffff)); world.group.add(o); return o; }, g = d.g(), rock = (g.index?.count ?? g.attributes.position.count) > 360 && /stone|chip|chunk|pebble/.test(k); return { k, d, o: make(g), lo: rock ? make(far(g)) : null, cap };
     });
   }
   /** Kind of ground: 0 road edge, 1 pavement, 2 grass, 3 open country. -1: keep clear. */

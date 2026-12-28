@@ -43,7 +43,7 @@ export class FarBake {
   target() { return (this.pair[1 - this.on] ??= new THREE.WebGLRenderTarget(2048, 2048, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })); }
   get busy() { return !!this.list; }
   begin(dir) {
-    this.dir.copy(dir); this.list = []; this.i = 0; const walk = (o) => { if (!o.visible) return; if ((o.isMesh || o.isPoints || o.isLight) && (!o.castShadow || !o.isMesh || o.userData.moves)) return; if (o.isMesh) this.list.push(o); for (const c of o.children) walk(c); }; walk(this.w.group);
+    this.dir.copy(dir); this.list = []; this.i = 0; const thin = !this.w.q.renderer.isWebGPURenderer, walk = (o) => { const full = thin && o.userData.full; if (full ? !full.count : !o.visible) return; if ((o.isMesh || o.isPoints || o.isLight) && (!o.castShadow || !o.isMesh || o.userData.moves)) return; if (o.isMesh) this.list.push(o); for (const c of o.children) walk(c); }; walk(this.w.group);
     HIGHEST.m ??= new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { s: { value: new THREE.Vector3() } },
       vertexShader: 'uniform vec3 s; varying float y; void main(){ vec4 w=vec4(position,1.);\n#ifdef USE_INSTANCING\n w=instanceMatrix*w;\n#endif\n w=modelMatrix*w; y=w.y; gl_Position=vec4((w.xz-s.xy*w.y)/s.z,0.,1.); }', fragmentShader: 'varying float y; void main(){ gl_FragColor=vec4(y+100.); }' });
     if (!HIGHEST.scene) { HIGHEST.scene = new THREE.Scene(); HIGHEST.scene.matrixWorldAutoUpdate = false; HIGHEST.scene.overrideMaterial = HIGHEST.m; HIGHEST.eye = new THREE.OrthographicCamera(); }
@@ -51,13 +51,13 @@ export class FarBake {
   }
   /** The objects are only borrowed: they stay where they are in the world. */
   draw(L, clear = false) {
-    const R = this.w.q.renderer, { scene, eye, m } = HIGHEST, d = this.dir, was = R.getRenderTarget(), auto = R.autoClear, su = R.shadowMap.autoUpdate, kids = L.map((o) => o.children), cull = L.map((o) => o.frustumCulled); m.uniforms.s.value.set(d.x / d.y, d.z / d.y, this.half);
+    const R = this.w.q.renderer, thin = !R.isWebGPURenderer, { scene, eye, m } = HIGHEST, d = this.dir, was = R.getRenderTarget(), auto = R.autoClear, su = R.shadowMap.autoUpdate, kids = L.map((o) => o.children), cull = L.map((o) => o.frustumCulled); m.uniforms.s.value.set(d.x / d.y, d.z / d.y, this.half);
     R.shadowMap.autoUpdate = false; R.setRenderTarget(this.target()); if (clear) { const cc = new THREE.Color(), ca = R.getClearAlpha(); R.getClearColor(cc); R.setClearColor(0, 0); R.clear(); R.setClearColor(cc, ca); }
-    if (L.length) { for (const o of L) { o.children = NONE; o.frustumCulled = false; } R.autoClear = false; scene.children = L; R.render(scene, eye); scene.children = NONE; L.forEach((o, i) => { o.children = kids[i]; o.frustumCulled = cull[i]; }); } R.autoClear = auto; R.setRenderTarget(was); R.shadowMap.autoUpdate = su;
+    if (L.length) { const part = L.map((o) => { o.children = NONE; o.frustumCulled = false; const f = o.userData.full, was = f && thin ? [o, o.instanceMatrix, o.count, o.visible, o.layers.mask] : null; if (was) { o.instanceMatrix = f.matrix; o.count = f.count; o.visible = true; o.layers.mask = 1; } return was; }); R.autoClear = false; scene.children = L; R.render(scene, eye); scene.children = NONE; L.forEach((o, i) => { o.children = kids[i]; o.frustumCulled = cull[i]; const p = part[i]; if (p) [, o.instanceMatrix, o.count, o.visible, o.layers.mask] = p; }); } R.autoClear = auto; R.setRenderTarget(was); R.shadowMap.autoUpdate = su;
   }
   /** The next n objects. True when the new shadows are in place. */
   step(n) {
-    if (!this.list) return false; const L = this.list.slice(this.i, this.i + n).filter((o) => o.visible && o.parent); this.i += n; if (L.length) this.draw(L); if (this.i < this.list.length) return false; this.list = null; this.on = 1 - this.on; const d = this.dir, sx = d.x / d.y, sz = d.z / d.y, sl = Math.max(0.2, Math.hypot(sx, sz));
+    if (!this.list) return false; const L = this.list.slice(this.i, this.i + n).filter((o) => (o.visible || o.userData.full) && o.parent); this.i += n; if (L.length) this.draw(L); if (this.i < this.list.length) return false; this.list = null; this.on = 1 - this.on; const d = this.dir, sx = d.x / d.y, sz = d.z / d.y, sl = Math.max(0.2, Math.hypot(sx, sz));
     far.uFar.value = this.pair[this.on].texture; far.uFarP.value.set(sx, sz, this.half, 0.35 + (1.3 * this.half) / 1024 / sl); return true;
   }
   now(dir) { this.w.group.updateMatrixWorld(true); this.begin(dir); this.step(1e9); return this; }

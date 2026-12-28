@@ -29,6 +29,11 @@ function cluster(g, n) {
   cnt.forEach((c, i) => { P[i * 3] /= c; P[i * 3 + 1] /= c; P[i * 3 + 2] /= c; }); const I = []; for (let i = 0; i < id.count; i += 3) { const a = of[id.getX(i)], b = of[id.getX(i + 1)], c = of[id.getX(i + 2)]; if (a !== b && b !== c && a !== c) I.push(a, b, c); }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setIndex(I); o.computeVertexNormals(); return o;
 }
+/** A stone for the distance: a lump of thirty-six triangles that fills the same box. */
+export function lump(g) {
+  g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()), h = g.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.53), p = new THREE.DodecahedronGeometry(1, 0).attributes.position, a = [], n = [], v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.9 + 0.17 * Math.sin(x * 5.1 + y * 3.3 + z * 7.7); a.push(c.x + x * k * h.x, c.y + y * k * h.y, c.z + z * k * h.z); v.set(x / h.x, y / h.y, z / h.z).normalize(); n.push(v.x, v.y, v.z); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return o;
+}
 async function rock(i) {
   const b = await (await fetch(`${base}rock/${i}.bin`)).arrayBuffer(), h = new DataView(b), V = h.getUint32(0, true), I = h.getUint32(4, true), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(b.slice(8, 8 + V * 6)), (x) => x / 32767), 3));

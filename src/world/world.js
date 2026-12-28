@@ -23,6 +23,7 @@ import { People, crowd } from './people.js';
 import { mood } from './mood.js';
 import { Street, props } from './street.js';
 import { Grove, Woods, restPlants } from './plants.js';
+import { Thin, View, cut } from './thin.js';
 import { Skylight, lampMap } from './skylight.js';
 import { Scatter } from './scatter.js';
 import { Breakables } from './breakables.js';
@@ -48,6 +49,7 @@ export class World {
     if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); quality.begin?.(true); this.hours = new Hours(this); (this.farMap ??= new FarBake(this, this.wild ? 1000 : 720)).now(this.sunDir); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 230 : 40) * (id === 'cryon' ? 0.5 : 1)));
+    if (!quality.renderer.isWebGPURenderer) { this.view_ = new View(); const own = new Set(this.groves.flatMap((g) => [...g.hi, ...g.lo])); this.thin = this.group.children.filter((o) => o.isInstancedMesh && !o.frustumCulled && !o.userData.moves && !o.userData.own && !own.has(o) && o.count > 24).map((o) => new Thin(o, this.detail ? 0 : o.material.isMeshBasicMaterial ? 0.0013 : 0.0036)); }
     quality.begin?.(); physics.step(); // builds the query structures before the first ray cast
   }
 
@@ -224,7 +226,7 @@ export class World {
     if (this.id === 'prime') { const top = this.def.ground.snow; this.woods = new Woods(this, 3000 * many, [640, 1420], (x, z) => { const h = L.raw(x, z); if (h < 8) return 0; const n = rough(x, z); return ss(14, 34, h + n * 22) * ss(top * 0.86, top * 0.6, h + n * 40) * ss(0.3, 0.2, slope(x, z)) * ss(0.34, 0.5, vn(x * 0.0062 + 2, z * 0.0062 + 2) * 0.6 + n * 0.4 + L.trace(x, z, 'hollow') * 0.25 + L.trace(x, z, 'flow') * 0.12); }, [['fir', 0.5, 19], ['fir2', 0.3, 15], ['park', 0.2, 12]], { tint: 0x6f8a3c, dye: 0.35, time: this.wind }); }
     if (this.id === 'cryon') this.woods = new Woods(this, 2200 * many, [560, 1400], (x, z) => { const h = L.raw(x, z); if (h < 9) return 0; const n = rough(x, z); return ss(210, 130, h + n * 50) * ss(0.24, 0.13, slope(x, z)) * ss(0.46, 0.6, vn(x * 0.0058 + 11, z * 0.0058 + 11) * 0.65 + n * 0.35); }, [['fir', 0.6, 18], ['fir2', 0.4, 14]], { snow: 0.9, time: this.wind });
   }
-  showTrees(camera) { const e = camera.matrixWorld.elements; mood.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); for (const g of this.groves) g.show(e[12], e[14]); }
+  showTrees(camera) { const e = camera.matrixWorld.elements; mood.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); if (!this.view_) { for (const g of this.groves) g.show(e[12], e[14]); return; } const look = this.view_.aim(camera, this.q.tier.shadow ? this.shadowR + 45 : 0); if (look && !this.detail) for (const k of this.kits ?? []) if (k.cut) cut(k.cut, this.view_); for (const g of this.groves) g.show(e[12], e[14], this.view_); for (const t of this.thin) t.update(this.view_); for (const l of this.levels ?? []) l.update(this.view_); }
   buildStreet() { // lamps
     const list = [], { def } = this; far.uDarkX.value.setScalar(1e5); far.uDarkZ.value.setScalar(1e5);
     for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const o of [0.32, 0.68]) {

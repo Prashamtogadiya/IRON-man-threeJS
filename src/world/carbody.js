@@ -102,9 +102,9 @@ export function shape(s) {
   return kit.done(s.hh);
 }
 /** A burnt-out shell: no glass, lamps or tyres, roof sagging, panels bent. Stands on y = 0. */
-export function wreck(kind = 'sedan', seed = 1) {
-  const g = shape(SHAPES[kind]), p = g.attributes.position, k = g.attributes.aK, P = [], h = (x, y, z) => { const s = Math.sin(x * 12.9 + y * 78.2 + z * 37.7 + seed * 7.1) * 43758.5; return s - Math.floor(s) - 0.5; }, hh = SHAPES[kind].hh, roof = hh * 1.55;
+export function wreck(kind = 'sedan', seed = 1, far = false) {
+  const g = (far ? simple : shape)(SHAPES[kind]), p = g.attributes.position, k = g.attributes.aK, P = [], h = (x, y, z) => { const s = Math.sin(x * 12.9 + y * 78.2 + z * 37.7 + seed * 7.1) * 43758.5; return s - Math.floor(s) - 0.5; }, hh = SHAPES[kind].hh, roof = hh * 1.55;
   const soft = (x, y, z) => { const i = [x, y, z].map(Math.floor), f = [x - i[0], y - i[1], z - i[2]].map((t) => t * t * (3 - 2 * t)); let s = 0; for (let n = 0; n < 8; n++) { const a = n & 1, b = (n >> 1) & 1, c = n >> 2; s += h(i[0] + a, i[1] + b, i[2] + c) * (a ? f[0] : 1 - f[0]) * (b ? f[1] : 1 - f[1]) * (c ? f[2] : 1 - f[2]); } return s; };
   for (let i = 0; i < p.count; i += 3) { const K = Math.round(k.getX(i)); if (K !== PAINT && K !== DARK && K !== ALLOY) continue; for (let j = 0; j < 3; j++) { let x = p.getX(i + j), y = p.getY(i + j) + hh, z = p.getZ(i + j); const q = [x * 3, y * 3, z * 2.2]; if (y > roof) y -= 0.1 + 0.16 * Math.abs(Math.cos(z * 1.3 + seed)) * (1 - Math.abs(x) * 0.6); x += soft(...q) * 0.13; y += soft(q[1] + 9, q[2], q[0]) * 0.1 + (z > 1.2 ? Math.sin(x * 3 + seed) * 0.05 : 0); z += soft(q[2] + 5, q[0], q[1]) * 0.13; P.push(x, y - 0.13, z); } }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.dispose(); return toCreasedNormals(o, 0.6);
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.dispose(); if (far) { o.computeVertexNormals(); return o; } return toCreasedNormals(o, 0.6);
 }
