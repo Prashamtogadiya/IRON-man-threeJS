@@ -13,7 +13,7 @@ lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0
 SPOT = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0), 'head': (0, .655, .012), 'face': (0, .655, .012), 'fin': (.108, .568, -.136), 'arm': (.224, .535, -.012), 'fore': (.224, .235, -.012), 'hand': (.224, -.04, -.012), 'fing': (.224, -.122, -.012), 'tip': (.224, -.165, -.012), 'thigh': (.098, -.01, 0), 'shin': (.098, -.46, 0), 'foot': (.098, -.9, 0)}
 SPOT.update(getattr(DRAWN, 'SPOT', {}))
 INBODY = {'legs', 'torso', 'chest'} # these are drawn in body space, the others around their own joint
-LIMB = {'fin', 'arm', 'fore', 'hand', 'fing', 'tip', 'thigh', 'shin', 'foot'}
+LIMB = {'fin', 'arm', 'fore', 'hand', 'fing', 'tip', 'thigh', 'shin', 'foot'} | getattr(DRAWN, 'LIMB', set()); PAL.update(getattr(DRAWN, 'PAL', {}))
 toB = lambda P: np.stack([P[..., 0], -P[..., 2], P[..., 1]], -1) # Blender is z up
 
 def both(p, M):
@@ -60,5 +60,6 @@ T_, W_ = (540, 940), (800, 600)
 VIEWS = {'front': ((.0, .1, 4.6), (0, .02, 0), 72, T_), 'q': ((-2.3, .5, 3.9), (0, .02, 0), 72, T_), 'back': ((1.6, .5, -4.3), (0, .02, 0), 72, T_), 'side': ((4.6, .1, .3), (0, .02, 0), 72, T_),
     'head': ((-.45, .92, 1.05), (0, .8, 0), 85, W_), 'headf': ((0, .82, 1.2), (0, .8, 0), 90, W_), 'heads': ((1.15, .86, .1), (0, .8, 0), 90, W_), 'headb': ((.6, .95, -1.), (0, .8, 0), 90, W_), 'chest': ((-.5, .66, 1.5), (0, .47, 0), 70, W_), 'chestb': ((.55, .75, -1.6), (0, .45, 0), 70, W_), 'waist': ((-.6, .3, 1.5), (0, .13, 0), 75, W_),
     'arm': ((1.7, .45, .9), (.25, .35, 0), 75, W_), 'hand': ((1.0, .1, .75), (.25, -.02, 0), 85, W_), 'thigh': ((-.7, -.1, 1.6), (0, -.3, 0), 70, W_), 'shin': ((-.8, -.5, 1.6), (0, -.68, 0), 65, W_), 'legb': ((1.0, -.4, -1.9), (0, -.55, 0), 55, W_)}
+VIEWS.update(getattr(DRAWN, 'VIEWS', {}))
 if __name__ == '__main__' and ARGS[0] == 'preview': preview(ARGS[1], ARGS[2].split(','), 'fine' in ARGS, next((a.split(',') for a in ARGS[3:] if a != 'fine'), None))
 elif __name__ == '__main__': sys.modules['make'] = sys.modules['__main__']; import bake; bake.cut(ARGS[1], int(ARGS[2]), int(ARGS[3])) if ARGS[0] == 'cut' else bake.sheet(ARGS[1], ARGS[2])
