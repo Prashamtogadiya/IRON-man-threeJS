@@ -97,6 +97,7 @@ export class Hours {
     if (U.fogC) U.fogC.value.copy(F.color); if (this.cycle) far.uAmb.value.copy(this.fog).multiplyScalar(def.env * 1.5 * (0.4 + 0.6 * lum)); mood.wet.value = this.wet; mood.storm = s; mood.wind.value = 1 + s * 2.2; mood.time.value = w.time;
     if (this.cycle && w.life) for (const m of w.life.cards) { const u = m.material.uniforms; if (!u.c) continue; const b = (m.userData.c0 ??= u.c.value.clone()); u.c.value.copy(b).multiplyScalar(lum).multiply(D.setRGB(1, 1, 1).lerp(DUSK.fog, k.dusk * 0.7)).lerp(this.fog, s * 0.6); u.fogC?.value.copy(F.color); if (m === w.life.sky) { u.vis.value = (1 - sm(0.1, 0.6, s)) * (1 - k.night); m.visible = u.vis.value > 0.01 && !w.clouds; } } // the night and storm skies bring their own clouds
     if (this.w.game) this.w.game.fx.sunC.copy(sun.color).multiplyScalar(clamp(sun.intensity / 2.4, 0.1, 1.05));
+    { const on = this.w.lampHeads ? mood.night.value : 0, L = far.uLamp.value; C.set(def.litColors[0]).multiplyScalar(64 * on); L.set(C.r, C.g, C.b, on < 0.02 ? 0 : this.w.out ? 2 : 1); }
     if (this.w.lampHeads) this.w.lampHeads.material.color.set(def.litColors[0]).multiplyScalar(this.cycle ? 0.5 + mood.night.value * 4 : def.lit > 0.08 ? 3 : 0.75);
     if (now) w.skylight?.now();
   }

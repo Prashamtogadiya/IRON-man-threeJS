@@ -23,7 +23,7 @@ import { People, crowd } from './people.js';
 import { mood } from './mood.js';
 import { Street, props } from './street.js';
 import { Grove, Woods, restPlants } from './plants.js';
-import { Skylight } from './skylight.js';
+import { Skylight, lampMap } from './skylight.js';
 import { Scatter } from './scatter.js';
 import { Breakables } from './breakables.js';
 import { Breach } from './breach.js';
@@ -221,20 +221,26 @@ export class World {
   }
   showTrees(camera) { const e = camera.matrixWorld.elements; mood.sun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); for (const g of this.groves) g.show(e[12], e[14]); }
   buildStreet() { // lamps
-    const list = [], { def } = this;
+    const list = [], { def } = this; far.uDarkX.value.setScalar(1e5); far.uDarkZ.value.setScalar(1e5);
     for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const o of [0.32, 0.68]) {
       const a = -HALF + i * PITCH, b = -HALF + (j + o) * PITCH, side = (i + j) % 2 ? 1 : -1, off = side * (ROAD / 2 - 2.8);
       for (const [x, z, ry] of [[a + off, b, side > 0 ? Math.PI : 0], [b, a + off, side > 0 ? Math.PI / 2 : -Math.PI / 2]])
         if (Math.max(Math.abs(x), Math.abs(z)) > PITCH) list.push([x, z, ry]);
     }
-    const pole = buildParts([part(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 6), 0, [0, 3.2, 0]), part(new THREE.BoxGeometry(1.9, 0.09, 0.12), 0, [0.9, 6.4, 0])], [0x3b4046]);
+    this.bakeLamps(list); const pole = buildParts([part(new THREE.CylinderGeometry(0.07, 0.11, 6.4, 6), 0, [0, 3.2, 0]), part(new THREE.BoxGeometry(1.9, 0.09, 0.12), 0, [0.9, 6.4, 0])], [0x3b4046]);
     const head = new THREE.BoxGeometry(0.85, 0.1, 0.28); head.translate(1.6, 6.32, 0);
     const on = def.lit > 0.08, pm = this.instanced(pole, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.5 }), list.length, false);
     const hm = this.lampHeads = this.instanced(head, new THREE.MeshBasicMaterial({ color: C.set(def.litColors[0]).clone().multiplyScalar(on ? 3 : 0.75) }), list.length, false);
     hm.setColorAt(0, C.set(0xffffff)); list.forEach(([x, z, ry], i) => {
       const home = new THREE.Matrix4().compose(V.set(x, 0, z), Q.setFromEuler(E.set(0, ry, 0)), S.set(1, 1, 1)); pm.setMatrixAt(i, home); hm.setMatrixAt(i, home);
-      this.physics.post(x, 3.2, z, 3.2, 0.12); this.breaks.add({ x, y: 0, z, ry, hx: 0.12, hh: 3.2, hz: 0.12, mass: 130, need: 3.4, kind: 'lamp', move: (m) => { pm.setMatrixAt(i, m ?? home); hm.setMatrixAt(i, m ?? home); hm.setColorAt(i, C.setScalar(m ? 0.02 : 1)); pm.instanceMatrix.needsUpdate = hm.instanceMatrix.needsUpdate = hm.instanceColor.needsUpdate = true; } });
+      this.physics.post(x, 3.2, z, 3.2, 0.12); this.breaks.add({ x, y: 0, z, ry, hx: 0.12, hh: 3.2, hz: 0.12, mass: 130, need: 3.4, kind: 'lamp', move: (m) => { this.lampOut(x + Math.cos(ry) * 1.6, z - Math.sin(ry) * 1.6, !!m, i); pm.setMatrixAt(i, m ?? home); hm.setMatrixAt(i, m ?? home); hm.setColorAt(i, C.setScalar(m ? 0.02 : 1)); pm.instanceMatrix.needsUpdate = hm.instanceMatrix.needsUpdate = hm.instanceColor.needsUpdate = true; } });
     });
+  }
+  /** A lamp fell over (or stands again): its light goes out. The last four are remembered. */
+  lampOut(x, z, off, id) { const l = (this.outs ??= []), k = l.findIndex((o) => o.id === id), U = far.uLamp.value; if (off === k >= 0) return; if (off) { l.push({ id, x, z }); if (l.length > 4) l.shift(); } else l.splice(k, 1); this.out = l.length > 0; for (let i = 0; i < 4; i++) { far.uDarkX.value.setComponent(i, l[i]?.x ?? 1e5); far.uDarkZ.value.setComponent(i, l[i]?.z ?? 1e5); } if (U.w > 0) U.w = this.out ? 2 : 1; }
+  /** Where lamp light falls, and what comes out of the shop windows. */
+  bakeLamps(list) {
+    const { def } = this, L = list.map(([x, z, ry]) => [x + Math.cos(ry) * 1.6, 6.3, z - Math.sin(ry) * 1.6, 1, 27]), r = rng(def.seed + 91); for (const b of this.buildings) { if (b.ghost || b.y !== 0 || b.round || b.sy < 9) continue; const shop = (def.shops ?? 0) > 0.05 ? 1 : 0.35; for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const w = nx ? b.sz : b.sx, n = Math.round(w / 6.5); for (let i = 0; i < n; i++) { if (r() > 0.62 * shop + 0.1) continue; const t = ((i + 0.5) / n - 0.5) * w; L.push([b.x + nx * (b.sx / 2 - 0.2) + (nx ? 0 : t), 2.6, b.z + nz * (b.sz / 2 - 0.2) + (nz ? 0 : t), 0.1 + r() * 0.16, 11, nx, nz]); } } } lampMap(L);
   }
   buildCars() { const d = this.detail, dead = this.id === 'cinder' || this.id === 'cryon'; this.traffic = new Cars(this, d ? 60 : 34, dead ? 0 : d ? 52 : 22); this.cars = this.traffic.list; if (!dead) this.lights = signals(this, buildParts, part); }
   buildGate() { // the multiverse gate in the central park

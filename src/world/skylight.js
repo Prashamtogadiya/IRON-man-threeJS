@@ -7,9 +7,20 @@ const N = 160, L = 24, COLS = 9, ROWS = 8; // points per side, levels; the pictu
 const rt = (x, y, o = {}) => new THREE.WebGLRenderTarget(x, y, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false, ...o });
 const maps = [rt(COLS * N, ROWS * N), rt(COLS * N, ROWS * N)]; // shown, and being drawn. Shared by all worlds.
 export const sky = { uRoom: { value: maps[0].texture }, uRoomP: { value: new THREE.Vector4(1, 0, 1, 0) }, uRoomK: { value: new THREE.Vector4(1, 1.7, 0.3, 1.1) } }; Object.assign(far, sky); // half span, lowest, highest, on | bounce, spacing, darkest, brightest
+// Street lamps and shop windows: a map from above of how much of their light falls where, and from which side. uLamp: colour times strength, and 0 off, 1 on, 2 some are broken. uDarkX, uDarkZ: where those stood.
+const LS = 1024, LH = 536, LD = new Float32Array(LS * LS * 4), LT = new THREE.DataTexture(new Uint16Array(LS * LS * 4), LS, LS, THREE.RGBAFormat, THREE.HalfFloatType); LT.minFilter = LT.magFilter = THREE.LinearFilter; LT.needsUpdate = true;
+export const lamps = { uLamp: { value: new THREE.Vector4(0, 0, 0, 0) }, uLampT: { value: LT }, uDarkX: { value: new THREE.Vector4() }, uDarkZ: { value: new THREE.Vector4() } }; Object.assign(far, lamps);
+/** list: [x, height, z, strength, reach, nx, nz]; a light with a normal shines only to that side. */
+export function lampMap(list) {
+  LD.fill(0); for (const [x, y, z, k, R, nx = 0, nz = 0] of list) { const c = ((x / LH) * 0.5 + 0.5) * LS - 0.5, d = ((z / LH) * 0.5 + 0.5) * LS - 0.5, r = (R / LH) * 0.5 * LS, h = y - 0.8; for (let j = Math.max(0, Math.ceil(d - r)); j <= Math.min(LS - 1, d + r); j++) for (let i = Math.max(0, Math.ceil(c - r)); i <= Math.min(LS - 1, c + r); i++) { const X = x - (((i + 0.5) / LS) * 2 - 1) * LH, Z = z - (((j + 0.5) / LS) * 2 - 1) * LH, a = X * X + Z * Z, q = 1 - a / (R * R); if (q <= 0) continue; let e = (k * q * q) / (a + h * h + 1); if (nx || nz) { const f = -(X * nx + Z * nz); if (f <= 0) continue; e *= Math.min(1, f / Math.sqrt(a + h * h) + 0.2); } const l = 1 / Math.sqrt(a + h * h), o = (j * LS + i) * 4; LD[o] += e * X * l; LD[o + 1] += e * Z * l; LD[o + 2] += e; } }
+  const D = LT.image.data, f = THREE.DataUtils.toHalfFloat; for (let i = 0; i < D.length; i++) D[i] = LD[i] ? f(LD[i]) : 0; LT.needsUpdate = true;
+}
 const C = THREE.ShaderChunk;
 C.lights_pars_begin += `
 #ifdef FAR_SHADOW
+  uniform sampler2D uLampT; uniform vec4 uLamp, uDarkX, uDarkZ;
+  vec3 lampLight( vec3 nv ) { if ( uLamp.w < .5 ) return vec3( 0. ); vec3 w = cameraPosition + vFogDir, n = ( vec4( nv, 0. ) * viewMatrix ).xyz; vec4 t = textureLod( uLampT, clamp( w.xz / ${LH}. * .5 + .5, 0., 1. ), 0. ); vec4 a = uDarkX - w.x, b = uDarkZ - w.z, q = a * a + b * b;
+    float dark = uLamp.w > 1.5 ? smoothstep( 40., 300., min( min( q.x, q.y ), min( q.z, q.w ) ) ) : 1., v = sqrt( max( t.z * t.z - dot( t.xy, t.xy ), 0. ) ) * clamp( ( 6.6 - w.y ) / 5.8, 0., 1. ); return uLamp.rgb * ( max( dot( n, vec3( t.x, v, t.y ) ), 0. ) * .92 + t.z * .06 ) * dark * smoothstep( 7.4, 4.5, w.y ) * smoothstep( -4., -1.5, w.y ); }
   uniform sampler2D uRoom; uniform vec4 uRoomP, uRoomK;
   vec4 roomAt( float b, vec2 q, float k ) { float t = b * ${L}. + k; return texture2D( uRoom, ( vec2( mod( t, ${COLS}. ), floor( t / ${COLS}. ) ) * ${N}. + q ) / vec2( ${COLS * N}., ${ROWS * N}. ) ); }
   vec4 roomLight( vec3 nv ) { // rgb: bounced light, a: how open the place is
@@ -24,7 +35,7 @@ C.lights_pars_begin += `
 #endif`;
 C.lights_fragment_maps += `
 #if defined( FAR_SHADOW ) && defined( USE_FOG ) && defined( RE_IndirectDiffuse )
-  { vec4 rl = roomLight( normal ); irradiance = irradiance * rl.a + rl.rgb; iblIrradiance *= rl.a;
+  { vec4 rl = roomLight( normal ); irradiance = irradiance * rl.a + rl.rgb + lampLight( normal ); iblIrradiance *= rl.a;
   #if defined( RE_IndirectSpecular )
     radiance *= mix( 1., min( rl.a, 1. ), .6 );
   #endif
