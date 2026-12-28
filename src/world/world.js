@@ -45,10 +45,10 @@ export class World {
     this.wild = !!this.def.land; this.cars = []; this.flora = []; this.groves = []; this.land = new Terrain(this.wild ? { sand: 'dunes', alien: 'cosmic', ash: 'ash', ice: 'ice' }[this.def.land.type] : id === 'prime' ? 'bay' : 'city', this.def.seed); this.sunDir = new THREE.Vector3(...this.def.sunDir).normalize();
     this.breaks = new Breakables(this); this.claimed = new Uint8Array(N * N); const here = PLACES.filter((p) => p.worlds.includes(id)); for (const p of here) p.claim?.(this); if (this.wild) buildWild(this); else { this.layout(); MAPS[id]?.build(this); this.buildCity(); this.buildRoofs(); this.buildSigns(); this.buildGround(); this.buildFlora(); this.buildStreet(); this.buildCars(); }
     this.spots = []; this.places = here.map((p) => p.build(this)).filter(Boolean);
-    if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
+    if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); quality.begin?.(true); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 230 : 40) * (id === 'cryon' ? 0.5 : 1)));
-    physics.step(); // builds the query structures before the first ray cast
+    quality.begin?.(); physics.step(); // builds the query structures before the first ray cast
   }
 
   layout() {
@@ -178,10 +178,11 @@ export class World {
   /** Capture the finished city once, so glass, armour and puddles reflect real buildings. */
   bakeReflections() { const was = this.env; this.env = this.capture(); this.scene.environment = this.env.texture; was.dispose(); }
   /** Photograph of the surroundings for reflections, from the middle of town or from a given place. */
+  get envSize() { return this.q.tier.env ?? (this.detail ? 256 : 128); }
   capture(at) {
     const R = this.q.renderer, pm = new THREE.PMREMGenerator(R), w = this.weather, U = this.sky.material.uniforms, sun = U.sunD.value, keep = sun.clone();
     this.group.updateMatrixWorld(true); if (w) w.visible = false; if (this.grass) this.grass.visible = false; if (U.mA) U.sunC.value.set(0); else sun.set(0, -1, 0); this.sun.position.copy(this.sunDir).multiplyScalar(330); this.sky.position.set(0, 0, 0);
-    const env = pm.fromScene(this.scene, 0, 0.5, 7000, { size: this.q.tier.env ?? (this.detail ? 256 : 128), position: at ?? (this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129)) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
+    const env = pm.fromScene(this.scene, 0, 0.5, 7000, { size: this.envSize, position: at ?? (this.wild ? new THREE.Vector3(0, this.land.at(0, 70) + 14, 70) : new THREE.Vector3(43, 9, 129)) }); pm.dispose(); sun.copy(keep); if (w) w.visible = true; if (this.grass) this.grass.visible = true; return env;
   }
   /** Random open spots in parks and outside the city. */
   buildFlora() {
@@ -265,7 +266,7 @@ export class World {
     const pm = new THREE.PMREMGenerator(this.q.renderer), tmp = new THREE.Scene(), s2 = new THREE.Mesh(this.sky.geometry, skyMaterial(def, true, this.photo?.day ?? this.photo));
     s2.material.uniforms.sunD.value.set(0, -1, 0); tmp.add(s2);
     const tm = this.q.renderer.toneMapping; this.q.renderer.toneMapping = THREE.NoToneMapping;
-    this.env = pm.fromScene(tmp, 0, 0.1, 50); this.q.renderer.toneMapping = tm; pm.dispose(); s2.material.dispose();
+    this.env = pm.fromScene(tmp, 0, 0.1, 50, { size: this.envSize }); /* the size is part of every lit shader: another one here would mean compiling them all twice */ this.q.renderer.toneMapping = tm; pm.dispose(); s2.material.dispose();
     scene.environment = this.env.texture; scene.environmentIntensity = def.env;
     this.q.renderer.toneMappingExposure = def.exposure; scene.fog = makeFog(def.fog, this.q.tier.far, def.sunDir);
     this.hemi = new THREE.HemisphereLight(...def.hemi); this.group.add(this.hemi);

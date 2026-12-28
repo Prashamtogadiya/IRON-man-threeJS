@@ -52,6 +52,12 @@ export class Quality {
   }
   /** Gets the shaders of something that will soon appear, on other threads, so that the picture does not stop for them. Asked for in the same target as the real picture: the target is part of the program. */
   prepare(root) { const r = this.renderer, was = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.inputBuffer); try { r.compileAsync(root, this.camera, this.scene).catch(() => {}); } finally { r.setRenderTarget(was); } }
+  /** Starts all shaders of the scene at once, so that the driver can work on them side by side instead of one by one, when each is first drawn.
+   *  They are made for what they will be drawn into: photos of the surroundings, and the picture itself. Those differ only when there are no screen effects. */
+  begin(photos = false) {
+    const r = this.renderer, was = r.getRenderTarget(), tone = r.toneMapping, go = (target, t) => { r.setRenderTarget(target); r.toneMapping = t; r.compile(this.scene, this.camera); };
+    if (this.composer || photos) go(this.composer?.inputBuffer ?? (this.dummy ??= new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })), THREE.NoToneMapping); if (!this.composer) go(null, tone); r.setRenderTarget(was); r.toneMapping = tone;
+  }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * this.scale);
