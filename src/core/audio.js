@@ -108,7 +108,7 @@ export class Sound {
     const rain = src('highpass', 1500, 0.3), drops = src('bandpass', 5200, 1.2), road = src('lowpass', 200, 0.7), gust = src('bandpass', 300, 3.2), talk = [310, 480, 620, 850, 1150].map((f) => { const x = src('bandpass', f, 6); return { f: x.b, g: x.g, base: f, next: 0 }; });
     return { rain: rain.g, drops: drops.g, road: road.g, roadF: road.b, gust: gust.g, gustF: gust.b, talk };
   }
-  siren(vol, at) { const o = this.out(vol, at, 1.4); for (let i = 0; i < 5; i++) { this.tone('triangle', 620, 1180, 0.62, 0.5, o, i * 1.25); this.tone('triangle', 1180, 620, 0.62, 0.5, o, i * 1.25 + 0.62); } }
+  siren(vol, at) { if (!this.ctx) return; const o = this.out(vol, at, 1.4); for (let i = 0; i < 5; i++) { this.tone('triangle', 620, 1180, 0.62, 0.5, o, i * 1.25); this.tone('triangle', 1180, 620, 0.62, 0.5, o, i * 1.25 + 0.62); } }
   birds(vol, at) { const o = this.out(vol, at, 0.8), f = rand(2600, 4200); for (let i = 0, d = 0; i < 3 + rand(4); i++) { this.tone('sine', f * rand(0.85, 1.2), f * rand(0.8, 1.35), rand(0.05, 0.13), 0.8, o, d); d += rand(0.1, 0.24); } }
   insects(vol) { const o = this.out(vol, null, 0.3); for (let i = 0; i < 9; i++) this.tone('square', 4300, 4350, 0.03, 0.4, o, i * 0.07); }
   /** A recorded line, coloured by who is speaking and through what. */
@@ -252,6 +252,7 @@ export class Sound {
       // --- monsters
       case 'launch': T('ignite', 0.95, { rate: 0.85, vary: 0.1, cut: far }); this.tone('sawtooth', 120, 420, 0.5, 0.06, o); break;
       case 'spit': this.clip(this.any('spit', 3), 0.4, o, { rate: 0.62 }); T('eject', 0.2, { rate: 0.7 }); break;
+      case 'groan': T('creak', 0.9, { rate: 0.55, len: 1.5 }); T('metal', 0.28, { rate: 0.32, vary: 0.1 }); this.tone('sawtooth', 62, 47, 1.1, 0.05, o); break; // metal under a great load
       case 'rumble': T('rumble', 1.25, { vary: 0.08 }); if (near > 0.4) T('stone', 0.45, { cut: 1100, vary: 0.1 }); break;
       case 'roar': T('roar', 1.05, { vary: 0.08, cut: near < 0.45 ? 1400 : 0 }); this.tone('sawtooth', 71, 33, 1.5, 0.08, o); break;
       case 'buzz': this.tone('sawtooth', 210, 340, 0.55, 0.1, o); this.tone('sawtooth', 217, 352, 0.55, 0.1, o); break;

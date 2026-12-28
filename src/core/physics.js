@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { STEP } from '../config.js';
 
-export const G = { WORLD: 1, PLAYER: 2, ENEMY: 4, PROP: 8, GROUND: 16, RUBBLE: 32 };
+export const G = { WORLD: 1, PLAYER: 2, ENEMY: 4, PROP: 8, GROUND: 16, RUBBLE: 32, CRAFT: 64 }; // CRAFT: solid for the hero, but no ray sees it
 const SOLID = G.WORLD | G.GROUND; // what rays, shots and the camera hit
 export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 const DOWN = { x: 0, y: -1, z: 0 };
@@ -26,7 +26,7 @@ export class Physics {
   /** Exact surface of a one-off shape: ships, cave roofs. */
   tri(points, index) { return this.world.createCollider(RAPIER.ColliderDesc.trimesh(points, index).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8)); }
   /** Solid box that the game moves along by itself: boats, trains. */
-  mover(hx, hy, hz) { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setCollisionGroups(groups(G.WORLD, 0xffff)), b); return b; }
+  mover(hx, hy, hz, group = G.WORLD) { const b = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0)); this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setCollisionGroups(groups(group, 0xffff)), b); return b; }
   /** Land. Rays, shots and cars use the height field; characters read the exact height in move(). */
   terrain(T) {
     this.height = (x, z) => T.at(x, z); this.land = (x, z) => T.raw(x, z); const k = T.streets ? 0.14 : 0, n = 180, half = 900, H = new Float32Array((n + 1) * (n + 1)); // 10 m cells are enough for rays

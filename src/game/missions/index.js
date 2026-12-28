@@ -13,5 +13,8 @@
  *   clear()                     take everything away; also called when the world changes
  *   mood = 'tense'              music: calm, tense, fight, boss
  * }
+ *
+ * Most of them build on Mission in kit.js, which also keeps medals, pay and the lines on the HUD. title and about: for lists.
  */
-export const MISSIONS = [];
+import { FallingJet } from './jet.js';
+export const MISSIONS = [FallingJet];
