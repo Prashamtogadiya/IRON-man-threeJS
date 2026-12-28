@@ -24,6 +24,7 @@ import { mood } from './mood.js';
 import { Street, props } from './street.js';
 import { Grove, Woods, restPlants } from './plants.js';
 import { Thin, View, cut } from './thin.js';
+import { settle } from './settle.js';
 import { Skylight, lampMap } from './skylight.js';
 import { Scatter } from './scatter.js';
 import { Breakables } from './breakables.js';
@@ -49,7 +50,7 @@ export class World {
     if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); quality.begin?.(true); this.hours = new Hours(this); (this.farMap ??= new FarBake(this, this.wild ? 1000 : 720)).now(this.sunDir); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
     if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 230 : 40) * (id === 'cryon' ? 0.5 : 1)));
-    if (!quality.renderer.isWebGPURenderer) { this.view_ = new View(); const own = new Set(this.groves.flatMap((g) => [...g.hi, ...g.lo, ...(g.far ?? [])])); this.thin = this.group.children.filter((o) => o.isInstancedMesh && !o.frustumCulled && !o.userData.moves && !o.userData.own && !own.has(o) && o.count > 24).map((o) => new Thin(o, this.detail ? 0 : o.material.isMeshBasicMaterial ? 0.0013 : 0.0036)); }
+    if (!quality.renderer.isWebGPURenderer) { if (!this.detail) settle(this); this.view_ = new View(); const own = new Set(this.groves.flatMap((g) => [...g.hi, ...g.lo, ...(g.far ?? [])])); this.thin = this.group.children.filter((o) => o.isInstancedMesh && !o.frustumCulled && !o.userData.moves && !o.userData.own && !own.has(o) && o.count > 24).map((o) => new Thin(o, this.detail ? 0 : o.material.isMeshBasicMaterial ? 0.0013 : 0.0036)); }
     quality.begin?.(); physics.step(); // builds the query structures before the first ray cast
   }
 
@@ -116,8 +117,8 @@ export class World {
         mesh.setMatrixAt(i, M.compose(V.set(b.x, b.y, b.z), Q.identity(), S.set(b.sx, b.sy, b.sz))); mesh.setColorAt(i, C.set(b.color));
         size.set([b.sx, b.sy, b.sz], i * 3); data.set([b.seed, b.style + 0.5, b.trim], i * 3);
       });
-      // Depth first: hidden walls are then rejected before their expensive shader runs.
-      const pre = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), list.length); pre.instanceMatrix = mesh.instanceMatrix; pre.frustumCulled = false; pre.renderOrder = -20; this.group.add(pre);
+      // Depth first: hidden walls are then rejected before their expensive shader runs. Low paints them from front to back instead (see Thin).
+      if (this.detail || this.q.renderer.isWebGPURenderer) { const pre = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), list.length); pre.instanceMatrix = mesh.instanceMatrix; pre.frustumCulled = false; pre.renderOrder = -20; this.group.add(pre); mesh.userData.twin = pre; pre.userData.own = true; }
       geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(size, 3)); geo.setAttribute('iData', new THREE.InstancedBufferAttribute(data, 3));
     }
   }
