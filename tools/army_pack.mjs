@@ -2,7 +2,7 @@
 import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js'; import { readFileSync, writeFileSync } from 'node:fs'; import { gzipSync } from 'node:zlib';
 await S.ready; const [src, out, name] = process.argv.slice(2), meta = JSON.parse(readFileSync(`${src}/suit.json`)), bin = readFileSync(`${src}/suit.bin`), buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), head = {}, parts = []; let at = 0; const total = [0, 0, 0];
 const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); parts.push(b); at += b.length; const pad = -at & 3; if (pad) { parts.push(Buffer.alloc(pad)); at += pad; } };
-const LEVEL = { guard: [[0.42, 0.0012], [0.1, 0.006], [0.022, 0.03]] }[name]; // share of the triangles, and how far the surface may move
+const LEVEL = { guard: [[0.42, 0.0012], [0.1, 0.006], [0.022, 0.03]], lattice: [[0.3, 0.0014], [0.085, 0.007], [0.022, 0.03]] }[name]; // share of the triangles, and how far the surface may move
 for (const [j, h] of Object.entries(meta)) {
   let p = h.at; const V = h.v, next = (T, n) => { const a = new T(buf, p, n); p += Math.ceil((n * T.BYTES_PER_ELEMENT) / 4) * 4; return a; }, pos = next(Int16Array, V * 3), nor = next(Int16Array, V * 3), uv = next(Uint16Array, V * 2), id = next(Uint8Array, V * 2), tri = Uint32Array.from(next(Uint16Array, h.t * 3)), k = h.k ?? 32000;
   const P = Float32Array.from(pos, (x) => x / k), A = new Float32Array(V * 5); for (let i = 0; i < V; i++) { for (let e = 0; e < 3; e++) A[i * 5 + e] = nor[i * 3 + e] / 32767; A[i * 5 + 3] = uv[i * 2] / 65535; A[i * 5 + 4] = uv[i * 2 + 1] / 65535; }

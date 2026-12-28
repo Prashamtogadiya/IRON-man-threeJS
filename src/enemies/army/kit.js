@@ -10,7 +10,7 @@ const get = (base, f) => fetch(`${base}army/${f}`);
 EXTRAS.push(async (base, small) => {
   if (army.ready && (small || !army.small)) return; const again = army.ready;
   const pic = async (f) => { let im = await createImageBitmap(await (await get(base, f)).blob(), { colorSpaceConversion: 'none' }); if (small) { const h = await createImageBitmap(im, { resizeWidth: im.width >> 1, resizeHeight: im.height >> 1, resizeQuality: 'high' }); im.close(); im = h; } const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = small ? 1 : 4; t.needsUpdate = true; return t; };
-  const kinds = ['guard'], maps = await Promise.all(kinds.map((k) => Promise.all([pic(`${k}_n.jpg`), pic(`${k}_m.jpg`)]))); kinds.forEach((k, i) => { army.maps[k]?.forEach((t) => t.dispose()); army.maps[k] = maps[i]; army.maps[k].up = false; }); army.small = small; if (again) return;
+  const kinds = ['guard', 'lattice'], maps = await Promise.all(kinds.map((k) => Promise.all([pic(`${k}_n.jpg`), pic(`${k}_m.jpg`)]))); kinds.forEach((k, i) => { army.maps[k]?.forEach((t) => t.dispose()); army.maps[k] = maps[i]; army.maps[k].up = false; }); army.small = small; if (again) return;
   const [mm, mb, ...parts] = await Promise.all([get(base, 'moves.json').then((r) => r.json()), get(base, 'moves.bin').then((r) => r.arrayBuffer()), ...kinds.flatMap((k) => [get(base, `${k}.json`).then((r) => r.json()), get(base, `${k}.bin`).then((r) => r.arrayBuffer())])]);
   army.moves = new Moves(mm, mb); army.parent = mm.parent; kinds.forEach((k, i) => { army.joints[k] = unpack(parts[i * 2], parts[i * 2 + 1]); }); army.ready = true;
 });
@@ -60,11 +60,11 @@ const LOOK = {
 };
 const glsl = (V) => V;
 /** Painted steel for soldiers, their weapons, the big one and the ship. Relief, contact shadow and worn edges are baked; paint, oil, weather and unit signs are added here. */
-export function plating(from, world, { grain = 1, detail = true } = {}) {
+export function plating(from, world, { grain = 1, pal = null } = {}) {
   const K = army.maps[from], L = LOOK[world] ?? LOOK.prime, m = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.8, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.25 }); if (!K.up && foes.upload) { K.up = true; K.forEach(foes.upload); foes.upload(decals()); }
   const u = (m.userData.u = { uGone: { value: 0 }, uLit: { value: 1 }, uT: { value: 0 }, uSeed: { value: Math.random() }, uDmg: { value: 0 }, uFin: { value: new THREE.Vector4(L.fin[0], L.fin[1], grain, 0) } }); m.userData.gone = u.uGone; m.userData.t = u.uT;
   m.onBeforeCompile = (s) => {
-    farPatch(s); Object.assign(s.uniforms, u, { uSN: { value: K[0] }, uSM: { value: K[1] }, uSD: { value: decals() }, uPal: { value: L.pal.map((c) => new THREE.Color(c)) }, uInk: { value: new THREE.Color(L.mark) }, uSky3: far.uAmb });
+    farPatch(s); Object.assign(s.uniforms, u, { uSN: { value: K[0] }, uSM: { value: K[1] }, uSD: { value: decals() }, uPal: { value: (pal ?? L.pal).map((c) => new THREE.Color(c)) }, uInk: { value: new THREE.Color(L.mark) }, uSky3: far.uAmb });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec2 aT; attribute vec2 aD; varying vec3 vL,vLn; varying vec4 vS; varying vec2 vD;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vL=position; vLn=normal; vS=vec4(uv,aT); vD=aD;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', glsl(`#include <common>
       varying vec3 vL,vLn; varying vec4 vS; varying vec2 vD; uniform sampler2D uSN; uniform sampler2D uSM; uniform sampler2D uSD; uniform vec3 uPal[6]; uniform vec3 uInk; uniform vec3 uSky3; uniform vec4 uFin; uniform float uGone,uLit,uT,uSeed,uDmg; float gR,gM,gLt,gAsh,gAo,gHot; vec3 gC,gEx;
