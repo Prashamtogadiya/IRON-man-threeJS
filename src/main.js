@@ -7,7 +7,8 @@ import { Input } from './core/input.js';
 import { Quality } from './core/quality.js';
 import { Sound } from './core/audio.js';
 import { load, store } from './core/save.js';
-import { loadAssets, loadSky } from './core/assets.js';
+import { photos, provide } from './core/assets.js';
+import { again, foe, has, need, rest, setLow } from './core/depot.js';
 import { foes } from './enemies/flesh.js';
 import { WORLDS, SQUADS, SKINS } from './config.js';
 import { World } from './world/world.js';
@@ -30,7 +31,6 @@ import { Voice } from './core/voice.js';
 import { Photo } from './ui/photo.js';
 import { smooth } from './core/util.js';
 import { Lens } from './core/lens.js';
-import { loadSheets } from './fx/sheets.js';
 
 const P0 = new THREE.Vector3();
 class Game {
@@ -41,9 +41,9 @@ class Game {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 7600); this.scene.add(this.camera);
     this.quality = new Quality(canvas); this.quality.opt = this.save.opt; await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
-    await loadAssets(!this.quality.tier.detail, (k) => { say(`Loading worlds, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; }); await loadSheets(); this.sizeUi(); this.photo = Object.fromEntries(await Promise.all(Object.entries(WORLDS).map(async ([k, w]) => [k, await loadSky(w.sky.tex)]))); this.photo.prime = { day: this.photo.prime, dusk: await loadSky('belfast_sunset'), storm: await loadSky('overcast_soil') };
+    this.sizeUi(); if (!WORLDS[this.save.world]) this.save.world = 'prime'; setLow(!this.quality.tier.detail); await provide(this.save.world, !this.quality.tier.detail, (k) => { say(`Loading ${WORLDS[this.save.world].name}, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; });
     this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.g = this; this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.lens = new Lens(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
-    this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title');
+    this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title'); this.sound.fetch(); this.stock = rest(this.foesOf(this.save.world)); // everything else comes while the title is on the screen and the first minutes are played
     this.input.onLockLost = () => { if (this.state === 'play') this.menuPage('pause'); else if (this.state === 'photo') this.photo_.close(); };
     this.input.onKey = (c) => {
       if (this.state === 'photo') { if (c === 'Escape') { this.photo_.close(); return true; } return false; }
@@ -56,15 +56,21 @@ class Game {
     this.quality.renderer.domElement.addEventListener('click', () => { if ((this.state === 'play' || this.state === 'photo') && !this.input.locked) this.input.lock(); });
     this.quality.renderer.setAnimationLoop((t) => this.frame(t));
   }
+  /** Groups of files that the monsters of a world are made from. */
+  foesOf(id) { const d = WORLDS[id], l = new Set(); for (const k of [...Object.keys(d.bias), ...d.boss]) for (const [t] of SQUADS[k]?.[2] ?? []) for (const x of foe(t)) l.add(x); return [...l]; }
+  /** Does something as soon as these files are here. Mostly that is at once. */
+  when(ids, fn) { const l = ids.filter((x) => !has(x)); if (!l.length) return fn(); const f = document.getElementById('flash'), was = this.state; this.state = 'warp'; this.menu.hide(); f.style.opacity = 1; const say = (k) => (f.textContent = `Getting ready, ${Math.round(k * 100)}%`); say(0); need(l, say).then(() => { f.style.opacity = 0; this.state = was; fn(); }, () => { f.style.opacity = 0; this.state = was; this.menuPage(was === 'title' ? 'title' : 'pause'); this.hud.toast('No connection. Try again'); }); }
+  /** All monsters: chapters and challenges use any of them. */
+  get cast() { return [...new Set(Object.values(SQUADS).flatMap((q) => q[2].flatMap(([t]) => foe(t))))]; }
   load(id) {
     if (!WORLDS[id]) id = 'prime';
     this.lens?.end(true); this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
-    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = { sand: 0xd2a06c, ash: 0x7a6053, ice: 0xe6eef4 }[this.world.def.land?.type] ?? (this.world.def.land ? 0x6f66a0 : 0);
+    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, photos[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = { sand: 0xd2a06c, ash: 0x7a6053, ice: 0xe6eef4 }[this.world.def.land?.type] ?? (this.world.def.land ? 0x6f66a0 : 0);
     this.fx.sunC.set(this.world.def.sky.sun).multiplyScalar(this.world.def.sun > 1.5 ? 1 : 0.32); this.player.spawn(); this.abilities.reset(); this.director.reset(); this.goals.setWorld(this.world); this.hud.setWorld(this.world); this.save.world = id; store(this.save);
     this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera);
-    foes.upload = (t) => this.quality.renderer.initTexture(t); const { rigs } = this.enemies, r = rigs.make('skitter', id); rigs.ready = (o) => this.quality.prepare?.(o); r.anim(0, { spd: 0 }, 0.016); this.scene.add(r.root); if (this.quality.begin) this.quality.begin(); else this.quality.renderer.compile(this.scene, this.camera); rigs.give(r); // the first monster to appear must not stop the game
+    foes.upload = (t) => this.quality.renderer.initTexture(t); const { rigs } = this.enemies, r = has('foe:skitter') ? rigs.make('skitter', id) : null; rigs.ready = (o) => this.quality.prepare?.(o); if (r) { r.anim(0, { spd: 0 }, 0.016); this.scene.add(r.root); } if (this.quality.begin) this.quality.begin(); else this.quality.renderer.compile(this.scene, this.camera); if (r) rigs.give(r); // the first monster to appear must not stop the game
   }
-  async setQuality() { this.quality.apply(this.save.opt.quality, this.scene, this.camera); await loadAssets(!this.quality.tier.detail); this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.fx.debris.bodies = this.quality.tier.detail ? 46 : 16; this.player.suit.setDetail(this.quality.tier.detail); const p = this.player.pos.clone(); this.load(this.world.id); this.player.pos.set(p.x, Math.max(p.y, this.physics.height(p.x, p.z) + 1), p.z); this.player.prev.copy(this.player.pos); this.player.char.teleport(this.player.pos); }
+  async setQuality() { this.quality.apply(this.save.opt.quality, this.scene, this.camera); const small = !this.quality.tier.detail; setLow(small); await provide(this.world.id, small); if (!small) await again(); this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.fx.debris.bodies = this.quality.tier.detail ? 46 : 16; this.player.suit.setDetail(this.quality.tier.detail); const p = this.player.pos.clone(); this.load(this.world.id); this.player.pos.set(p.x, Math.max(p.y, this.physics.height(p.x, p.z) + 1), p.z); this.player.prev.copy(this.player.pos); this.player.char.teleport(this.player.pos); }
   /** The first start of a session shows the suit closing round its pilot. Any key or click skips it. */
   begin() { if (this.state !== 'title' || this.dressed) return this.play(); this.dressed = true; this.sound.start(); this.input.lock(); this.menu.hide(); this.hud.root.hidden = true; const P = this.player; P.suitUp(3); this.cine = { t: 0, d: 3.5, yaw: P.facing, skip: false }; this.state = 'cine'; this.input.clear(); this.input.active = true; }
   /** Camera of the suit-up scene: low at the boots, up round the chest, to the face as the plate closes. */
@@ -88,11 +94,11 @@ class Game {
   home() { if (this.world.id !== 'prime') { this.wantHome = true; this.travel('prime'); return; } this.wantHome = false; const b = this.world.base, P = this.player; this.play(); if (!b) return; this.enemies.clear(); this.shots.clear(); this.director.reset(12); P.pos.copy(b.door); P.prev.copy(P.pos); P.vel.set(0, 0, 0); P.mode = 'ground'; P.grounded = true; P.char.teleport(P.pos); P.yaw = b.yaw; P.pitch = 0; P.facing = b.yaw + Math.PI; }
   travel(id) {
     const f = document.getElementById('flash'); this.menu.hide(); f.textContent = `Crossing to ${WORLDS[id].name}`; f.style.opacity = 1; this.sound.play('warp'); this.state = 'warp'; this.input.lock();
-    setTimeout(async () => { this.load(id); await this.quality.warm?.(); this.play(); this.hud.say(this.world.def.name, this.world.def.tag); this.story.begin(); this.modes.begin(); if (this.wantHome) this.home(); f.style.opacity = 0; }, 420);
+    const here = provide(id, !this.quality.tier.detail); need(this.foesOf(id)); setTimeout(async () => { await here; this.load(id); await this.quality.warm?.(); this.play(); this.hud.say(this.world.def.name, this.world.def.tag); this.story.begin(); this.modes.begin(); if (this.wantHome) this.home(); f.style.opacity = 0; }, 420);
   }
   onDeath() { const fee = Math.min(this.save.credits, Math.round(this.save.credits * 0.1)); this.save.credits -= fee; store(this.save); this.hud.say('Suit offline', fee ? `Repairs cost ${fee.toLocaleString('en-US')} credits` : 'Rebooting', true); this.sound.play('boom'); this.voice.say('down', true); this.input.rumble(1, 500); this.fx.explode(this.player.pos, 4, 0xffa050); }
   /** A mission from the menu. */
-  mission(id) { this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
+  mission(id) { if (id === 'jet' && !has('craft')) return this.when(['craft'], () => this.mission(id)); this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
   respawn() { this.enemies.clear(); this.shots.clear(); this.events.clear(); this.player.char.remove(); this.player.spawn(); this.abilities.reset(); this.director.reset(9); this.story.retry(); this.modes.fell(); }
   near(p, range) { return Math.max(0, 1 - p.distanceTo(this.player.pos) / range); }
   slow(t) { this.slowT = Math.max(this.slowT, t); }

@@ -1,3 +1,4 @@
+import { has } from '../core/depot.js';
 import { SQUADS, WORLDS } from '../config.js';
 import { store } from '../core/save.js';
 import { rng } from '../core/util.js';
@@ -14,7 +15,7 @@ export class Modes {
   constructor(game) { this.g = game; this.kind = null; }
   get active() { return !!this.kind; }
   rule(k) { return this.kind === 'daily' && this.D.rule === k; }
-  start(kind, world = this.g.world.id) { const { g } = this; g.story.stop(true); this.stop(true); this.D = kind === 'daily' ? daily() : null; this.want = kind; if (this.D) world = this.D.world; if (g.world.id !== world) g.travel(world); else { g.respawn(); g.play(); this.begin(); } }
+  start(kind, world = this.g.world.id) { const { g } = this; if (!g.cast.every(has)) return g.when(g.cast, () => this.start(kind, world)); g.story.stop(true); this.stop(true); this.D = kind === 'daily' ? daily() : null; this.want = kind; if (this.D) world = this.D.world; if (g.world.id !== world) g.travel(world); else { g.respawn(); g.play(); this.begin(); } }
   begin() {
     const k = this.want, { g } = this; if (!k) return; this.want = null; g.save.tut = 99; g.director.reset(1e9); if (k === 'trial') { const G = g.goals, a = G.rings[0], b = G.rings[1], P = g.player, d = b.clone().sub(a).normalize(); P.pos.copy(a).addScaledVector(d, -34); P.pos.y = Math.max(P.pos.y, g.physics.height(P.pos.x, P.pos.z) + 3); if (!g.physics.clear(P.pos, a)) P.pos.copy(a).addScaledVector(d, -12); P.prev.copy(P.pos); P.char.teleport(P.pos); P.vel.set(0, 0, 0); P.mode = 'hover'; P.grounded = false; P.yaw = Math.atan2(-d.x, -d.z); P.pitch = Math.asin(d.y); g.view = null; g.director.reset(45); g.hud.say('Time trial', `Gold ${G.par[0].toFixed(1)} s. The clock starts at the first ring`); return; }
     this.kind = k; this.wave = 0; this.rest = 3.5; this.t = 0; this.earned = 0; if (this.D) { const [n, x] = RULES[this.D.rule]; g.hud.boss(n, x); if (this.D.rule === 'storm') { g.world.hours.storm = g.world.hours.to = 1; } } else g.hud.boss('Survival', 'How many waves can you last?');

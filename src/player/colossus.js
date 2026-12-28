@@ -1,3 +1,4 @@
+import { has, need } from '../core/depot.js';
 import * as THREE from 'three';
 import { Suit } from './suit.js';
 import { clamp, rand, smooth } from '../core/util.js';
@@ -9,7 +10,7 @@ export class Colossus {
   get on() { return !!this.phase && this.phase !== 'out'; }
   get full() { return this.phase === 'on'; }
   call() {
-    const { g } = this, p = g.player; if (this.phase) return; if (!this.suit) { this.suit = new Suit('colossus', 'colossus'); g.scene.add(this.suit.root); this.suit.root.scale.setScalar(SIZE); this.suit.size = SIZE; this.suit.motion.onServo = (k) => g.sound.play('servo', k * 1.5); this.suit.onStep = (r) => this.foot(r); }
+    const { g } = this, p = g.player; if (this.phase) return; if (!has('big')) { need(['big']); return g.abilities.deny('Still on its way. Try again in a moment'); } if (!this.suit) { this.suit = new Suit('colossus', 'colossus'); g.scene.add(this.suit.root); this.suit.root.scale.setScalar(SIZE); this.suit.size = SIZE; this.suit.motion.onServo = (k) => g.sound.play('servo', k * 1.5); this.suit.onStep = (r) => this.foot(r); }
     this.suit.setSky(g.scene.environment, 0.7 + g.world.def.env * 0.95); this.suit.setDetail(g.quality.tier.detail); this.suit.root.visible = false; this.suit.dmg.value = 0; for (const s of this.suit.scars) s.w = 0;
     this.phase = 'drop'; this.k = 0; this.t = TIME; this.hull = this.max = Math.round(HULL * (1 + g.save.up.armor * 0.12)); p.hold = true; p.slam = false; p.dash = p.evade = null; g.abilities.melee.reset(); if (p.mode === 'boost') p.mode = 'hover'; p.suit.clip = null; p.suit.act = { name: 'summon', t: 0, d: 1 }; g.sound.play('colossus'); g.voice.say('colossus', true); g.fx.zone(w.copy(p.pos).setY(p.feet + 0.1), 4.5, 0xffc060, DROP);
   }

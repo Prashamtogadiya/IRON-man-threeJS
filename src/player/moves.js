@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { at, bin, group, json } from '../core/depot.js';
 
 /** Captured human movement (Universal Animation Library by Quaternius, CC0), already fitted to the suit's joints. */
 export class Moves {
@@ -17,12 +18,15 @@ export class Moves {
 
 /** The sculpted suit: geometry per joint, two baked sheets, and the movement clips. */
 export const hero = { ready: false, joints: {}, normal: null, mask: null, moves: null, big: null };
-export async function loadHero(base) {
-  if (hero.ready) return hero; const get = (f) => fetch(`${base}hero/${f}`), tex = async (f) => { const t = await new THREE.TextureLoader().loadAsync(`${base}hero/${f}`); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
-  const [meta, bin, mm, mb, n, m, meta2, bin2, n2, m2] = await Promise.all([get('suit.json').then((r) => r.json()), get('suit.bin').then((r) => r.arrayBuffer()), get('moves.json').then((r) => r.json()), get('moves.bin').then((r) => r.arrayBuffer()), tex('n.jpg'), tex('m.jpg'), get('big.json').then((r) => r.json()), get('big.bin').then((r) => r.arrayBuffer()), tex('bn.jpg'), tex('bm.jpg')]);
-  hero.joints = unpack(meta, bin); hero.big = { joints: unpack(meta2, bin2), normal: n2, mask: m2 };
-  hero.moves = new Moves(mm, mb); hero.normal = n; hero.mask = m; hero.ready = true; return hero;
+const sheet = async (f, small) => { const t = await new THREE.TextureLoader().loadAsync(at(`hero/${f}`, small)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
+/** A sharper picture in the place of the one that is in use. */
+const swap = (old, t) => { if (!old) return t; old.image = t.image; old.dispose(); old.needsUpdate = true; return old; };
+export async function loadHero(small) {
+  const [n, m] = await Promise.all([sheet('n.jpg', small), sheet('m.jpg', small)]); hero.normal = swap(hero.normal, n); hero.mask = swap(hero.mask, m); if (hero.ready) return;
+  const [meta, buf, mm, mb] = await Promise.all([json('hero/suit.json'), bin('hero/suit.bin'), json('hero/moves.json'), bin('hero/moves.bin')]); hero.joints = unpack(meta, buf); hero.moves = new Moves(mm, mb); hero.ready = true;
 }
+/** Colossus. */
+group('big', async (small) => { const [n, m] = await Promise.all([sheet('bn.jpg', small), sheet('bm.jpg', small)]); if (hero.big) { swap(hero.big.normal, n); swap(hero.big.mask, m); return; } const [meta, buf] = await Promise.all([json('hero/big.json'), bin('hero/big.bin')]); hero.big = { joints: unpack(meta, buf), normal: n, mask: m }; });
 function unpack(meta, bin) {
   const out = {}; for (const [j, h] of Object.entries(meta)) {
     let at = h.at; const V = h.v, next = (T, n) => { const a = new T(bin, at, n); at += Math.ceil((n * T.BYTES_PER_ELEMENT) / 4) * 4; return a; }, pos = next(Int16Array, V * 3), nor = next(Int16Array, V * 3), uv = next(Uint16Array, V * 2), id = next(Uint8Array, V * 2), tri = next(Uint16Array, h.t * 3);

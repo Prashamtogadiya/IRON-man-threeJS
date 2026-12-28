@@ -1,17 +1,14 @@
 import * as THREE from 'three';
-import { EXTRAS } from '../../core/extras.js';
+import { bin, bitmap, group, json } from '../../core/depot.js';
 import { Moves } from '../../player/moves.js';
 import { farPatch, far } from '../../world/sunshadow.js';
 import { foes } from '../flesh.js';
 
 /** Everything the Hollow Guard is made of: bodies from tools/army.py, recorded movement from tools/army_moves.py. */
 export const army = { ready: false, small: false, joints: {}, maps: {}, moves: null };
-const get = (base, f) => fetch(`${base}army/${f}`);
-EXTRAS.push(async (base, small) => {
-  if (army.ready && (small || !army.small)) return; const again = army.ready;
-  const pic = async (f) => { let im = await createImageBitmap(await (await get(base, f)).blob(), { colorSpaceConversion: 'none' }); if (small) { const h = await createImageBitmap(im, { resizeWidth: im.width >> 1, resizeHeight: im.height >> 1, resizeQuality: 'high' }); im.close(); im = h; } const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = small ? 1 : 4; t.needsUpdate = true; return t; };
-  const kinds = ['guard', 'lattice'], maps = await Promise.all(kinds.map((k) => Promise.all([pic(`${k}_n.jpg`), pic(`${k}_m.jpg`)]))); kinds.forEach((k, i) => { army.maps[k]?.forEach((t) => t.dispose()); army.maps[k] = maps[i]; army.maps[k].up = false; }); army.small = small; if (again) return;
-  const [mm, mb, ...parts] = await Promise.all([get(base, 'moves.json').then((r) => r.json()), get(base, 'moves.bin').then((r) => r.arrayBuffer()), ...kinds.flatMap((k) => [get(base, `${k}.json`).then((r) => r.json()), get(base, `${k}.bin`).then((r) => r.arrayBuffer())])]);
+group('army', async (small) => {
+  const pic = async (f) => { const t = new THREE.Texture(await bitmap(`army/${f}`, small)); t.flipY = false; t.anisotropy = small ? 1 : 4; t.needsUpdate = true; return t; }, kinds = ['guard', 'lattice'], maps = await Promise.all(kinds.map((k) => Promise.all([pic(`${k}_n.jpg`), pic(`${k}_m.jpg`)]))); kinds.forEach((k, i) => { army.maps[k]?.forEach((t) => t.dispose()); army.maps[k] = maps[i]; army.maps[k].up = false; }); army.small = small; if (army.ready) return;
+  const [mm, mb, ...parts] = await Promise.all([json('army/moves.json'), bin('army/moves.bin'), ...kinds.flatMap((k) => [json(`army/${k}.json`), bin(`army/${k}.bin`)])]);
   army.moves = new Moves(mm, mb); army.parent = mm.parent; kinds.forEach((k, i) => { army.joints[k] = unpack(parts[i * 2], parts[i * 2 + 1]); }); army.ready = true;
 });
 function unpack(meta, bin) {

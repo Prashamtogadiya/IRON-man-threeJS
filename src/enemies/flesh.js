@@ -1,20 +1,19 @@
 import * as THREE from 'three';
+import { bin, bitmap, group, json } from '../core/depot.js';
 import { MATLIB, tex } from '../core/assets.js';
 import { farPatch } from '../world/sunshadow.js';
 /** Monster bodies made by tools/foes.py: one skin stretched over a set of bones. The fine relief, materials and glow come from its pictures. */
 export const foes = { kinds: {}, upload: null };
-let got = 0;
-export async function loadFoes(base, small) {
-  if (got >= (small ? 1 : 2)) return; got = small ? 1 : 2; const dir = base + 'foes/', [J, buf] = await Promise.all([fetch(dir + 'foes.json').then((r) => r.json()), fetch(dir + 'foes.bin').then((r) => r.arrayBuffer())]);
-  await Promise.all(Object.entries(J).map(async ([name, k]) => {
-    const pic = async (s) => { const b = await (await fetch(`${dir}${name}_${s}.jpg`)).blob(); let im = await createImageBitmap(b, { colorSpaceConversion: 'none' }); if (small) { const h = await createImageBitmap(im, { resizeWidth: im.width >> 1, resizeHeight: im.height >> 1, resizeQuality: 'high' }); im.close(); im = h; } const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = small ? 1 : 4; t.needsUpdate = true; return t; };
-    const [n, m, g] = await Promise.all(['n', 'm', 'g'].map(pic)), old = foes.kinds[name]; if (old) { old.maps.forEach((t) => t.dispose()); old.maps = [n, m, g]; old.up = false; return; }
-    const V = k.v, P = new Float32Array(V * 3), N = new Float32Array(V * 3), q = new Uint16Array(buf, k.off, V * 4), a = new Int8Array(buf, k.off + V * 8, V * 4), G = new THREE.BufferGeometry(); for (let i = 0; i < V; i++) for (let j = 0; j < 3; j++) { P[i * 3 + j] = k.min[j] + (q[i * 4 + j] / 65535) * k.size[j]; N[i * 3 + j] = a[i * 4 + j] / 127; }
-    G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(new Uint16Array(buf, k.off + V * 12, V * 2), (x) => x / 65535), 2));
-    G.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(new Uint8Array(buf, k.off + V * 16, V * 4)), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, k.off + V * 20, V * 4), (x) => x / 255), 4)); G.setIndex(new THREE.BufferAttribute(new (k.wide ? Uint32Array : Uint16Array)(buf, k.off + V * 24, k.t * 3), 1));
+let list = null;
+const KINDS = ['brute', 'titan', 'skitter', 'stinger', 'gorehorn', 'harrower', 'siege', 'warden', 'wraith', 'drake', 'leviathan'];
+for (const name of KINDS) group(`foe:${name}`, async (small) => {
+    const pic = async (s) => { const t = new THREE.Texture(await bitmap(`foes/${name}_${s}.jpg`, small)); t.flipY = false; t.anisotropy = small ? 1 : 4; t.needsUpdate = true; return t; };
+    const old = foes.kinds[name], [J, buf, n, m, g] = await Promise.all([(list ??= json('foes/foes.json')), old ? null : bin(`foes/${name}.bin`), ...['n', 'm', 'g'].map(pic)]), k = J[name]; if (old) { old.maps.forEach((t) => t.dispose()); old.maps = [n, m, g]; old.up = false; return; }
+    const V = k.v, P = new Float32Array(V * 3), N = new Float32Array(V * 3), q = new Uint16Array(buf, 0, V * 4), a = new Int8Array(buf, V * 8, V * 4), G = new THREE.BufferGeometry(); for (let i = 0; i < V; i++) for (let j = 0; j < 3; j++) { P[i * 3 + j] = k.min[j] + (q[i * 4 + j] / 65535) * k.size[j]; N[i * 3 + j] = a[i * 4 + j] / 127; }
+    G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(new Uint16Array(buf, V * 12, V * 2), (x) => x / 65535), 2));
+    G.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(new Uint8Array(buf, V * 16, V * 4)), 4)); G.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(new Uint8Array(buf, V * 20, V * 4), (x) => x / 255), 4)); G.setIndex(new THREE.BufferAttribute(new (k.wide ? Uint32Array : Uint16Array)(buf, V * 24, k.t * 3), 1));
     G.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, k.min[1] + k.size[1] / 2, 0), Math.hypot(...k.size) * 0.8); foes.kinds[name] = { geo: G, maps: [n, m, g], bones: k.bones, u: k.u, inv: k.bones.map((b) => new THREE.Matrix4().fromArray(b.m).invert()) };
-  }));
-}
+});
 /** Hide, stone and horn. The world decides the colours and which scanned rock the stone is made of. */
 export function hide(kind, pal, glow, layer, scale = 1) {
   const K = foes.kinds[kind], m = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.02, emissive: 0xffffff, emissiveIntensity: 0 }); if (!K.up && foes.upload) { K.up = true; K.maps.forEach(foes.upload); }

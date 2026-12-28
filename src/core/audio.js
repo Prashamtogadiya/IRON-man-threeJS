@@ -1,3 +1,4 @@
+import { bin, json, raw } from './depot.js';
 import { clamp, rand } from './util.js';
 // Recordings, layered with a little synthesised weight,
 // placed in 3D around the camera and sent through an echo that matches the world.
@@ -31,9 +32,11 @@ const VOX = {
   prism: { n: 4, gap: 0.21, f: [880, 1320], len: 1.5, band: 2100, q: 14, v: 0.13, type: 'triangle', chord: 1, trem: 7, clip: ['weird', 0.5, 1.7, 1.6] },
 };
 export class Sound {
-  constructor() { this.volume = 0.6; this.music = 0.5; this.effects = 1; this.songs = {}; this.mood = 'calm'; this.last = {}; this.buf = {}; this.kit = {}; this.was = {}; this.lag = 0; this.place = 'prime'; this.pack = Promise.all([fetch(`${import.meta.env.BASE_URL}assets/snd/pack.json`).then((r) => r.json()), fetch(`${import.meta.env.BASE_URL}assets/snd/pack.bin`).then((r) => r.arrayBuffer())]).catch(() => null); this.raw = Promise.all(FILES.map(async (f) => [f, await (await fetch(`${import.meta.env.BASE_URL}assets/snd/${f}.ogg`)).arrayBuffer()])).catch(() => []); }
+  constructor() { this.volume = 0.6; this.music = 0.5; this.effects = 1; this.songs = {}; this.mood = 'calm'; this.last = {}; this.buf = {}; this.kit = {}; this.was = {}; this.lag = 0; this.place = 'prime'; }
+  /** Fetches the sounds. Called when the first picture stands, or by the first sound. */
+  fetch() { this.pack ??= Promise.all([json('snd/pack.json'), bin('snd/pack.bin')]).catch(() => null); this.raw ??= Promise.all(FILES.map(async (f) => [f, await raw(`snd/${f}.ogg`)])).catch(() => []); }
   start() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { this.ctx.resume(); return; } this.fetch();
     const C = this.ctx = new AudioContext(), gain = (v, to) => { const g = C.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.18; comp.connect(C.destination);
     this.master = gain(this.volume, comp); this.fxG = gain(this.effects, this.master); this.duck = gain(1, this.fxG);
@@ -68,7 +71,7 @@ export class Sound {
   /** Loads a track the first time it is wanted; long tracks are dropped again when they fall silent, to save memory. */
   async song(k) {
     const S = this.songs; if (S[k]) return S[k]; const o = S[k] = { g: this.ctx.createGain(), k, to: 0 }; o.g.gain.value = 0; o.g.connect(this.songQ);
-    try { const b = await this.ctx.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}assets/mus/${k}.ogg`)).arrayBuffer()); if (S[k] !== o) return o; o.s = this.ctx.createBufferSource(); o.s.buffer = b; o.s.loop = true; o.s.connect(o.g); o.s.start(0, k === 'calm' ? Math.random() * 60 : 0); } catch { /* the drone still plays */ } return o;
+    try { const b = await this.ctx.decodeAudioData(await raw(`mus/${k}.ogg`)); if (S[k] !== o) return o; o.s = this.ctx.createBufferSource(); o.s.buffer = b; o.s.loop = true; o.s.connect(o.g); o.s.start(0, k === 'calm' ? Math.random() * 60 : 0); } catch { /* the drone still plays */ } return o;
   }
   /** calm, tense (a rift is opening), fight or boss. Crossfades, and changes the drone with it. */
   setMood(m) { if (!this.ctx || this.playing === m + this.place) return; this.playing = m + this.place; this.mood = m; const base = SONG[this.place], want = m === 'fight' || m === 'boss' ? m : base, t = this.ctx.currentTime; if (m === 'tense') this.song('fight');
@@ -120,7 +123,7 @@ export class Sound {
   insects(vol) { const o = this.out(vol, null, 0.3); for (let i = 0; i < 9; i++) this.tone('square', 4300, 4350, 0.03, 0.4, o, i * 0.07); }
   /** A recorded line, coloured by who is speaking and through what. */
   async speech(id, who, len) {
-    const C = this.ctx, my = (this.speechN = (this.speechN ?? 0) + 1); let b; try { b = await C.decodeAudioData(await (await fetch(`${import.meta.env.BASE_URL}assets/vo/${id}.ogg`)).arrayBuffer()); } catch { return; } if (my !== this.speechN) return; this.hush(false); len(b.duration);
+    const C = this.ctx, my = (this.speechN = (this.speechN ?? 0) + 1); let b; try { b = await C.decodeAudioData(await raw(`vo/${id}.ogg`)); } catch { return; } if (my !== this.speechN) return; this.hush(false); len(b.duration);
     const s = C.createBufferSource(), g = C.createGain(), out = this.voiceG ??= (() => { const x = C.createGain(); x.gain.value = 1.15; x.connect(this.master); return x; })(); s.buffer = b; const F = (type, f, q = 0.7, gain = 0) => { const x = C.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = gain; return x; }, chain = (...l) => l.reduce((a, x) => (a.connect(x), x));
     if (who === 'suit') { const d = C.createDelay(0.05), dg = C.createGain(); d.delayTime.value = 0.011; dg.gain.value = 0.28; const e = chain(s, F('highpass', 170), F('peaking', 2600, 0.9, 4), g); e.connect(d).connect(dg).connect(out); }
     else if (who === 'vael') { s.playbackRate.value = 0.93; const d = C.createDelay(0.4), dg = C.createGain(); d.delayTime.value = 0.16; dg.gain.value = 0.2; const e = chain(s, F('lowshelf', 220, 0.7, 6), F('peaking', 900, 1, -3), g); e.connect(d).connect(dg).connect(out); const w = C.createGain(); w.gain.value = 0.3; e.connect(w).connect(this.echo); }

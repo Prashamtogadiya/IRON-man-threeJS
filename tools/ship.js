@@ -1,0 +1,7 @@
+// Used by both builds: marks the files of the game with a sign that changes when any of them does, and packs models and sounds for the way to the browser.
+import { createHash } from 'node:crypto'; import { gzip } from 'node:zlib'; import { promisify } from 'node:util'; import { readdir, readFile, stat, writeFile } from 'node:fs/promises'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
+const zip = promisify(gzip), ROOT = fileURLToPath(new URL('../public/assets', import.meta.url));
+const walk = async (d) => (await Promise.all((await readdir(d, { withFileTypes: true })).map((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)])))).flat();
+export async function mark() { const h = createHash('sha1'), l = (await walk(ROOT)).sort(); for (const f of l) { h.update(f.slice(ROOT.length).replaceAll('\\', '/')); h.update(/\.(json|bin|glb)$/.test(f) ? await readFile(f) : String((await stat(f)).size)); } return h.digest('hex').slice(0, 10); }
+/** Every .bin (and the airliner) gets a packed twin. The plain file stays for browsers that cannot unpack. */
+export const pack = () => { let out; return { name: 'riftward-pack', apply: 'build', configResolved(c) { out = join(c.root, c.build.outDir.match(/^([a-z]:|\/)/i) ? '' : '.', c.build.outDir); if (/^([a-z]:|\/)/i.test(c.build.outDir)) out = c.build.outDir; }, async closeBundle() { const l = (await walk(join(out, 'assets'))).filter((f) => /\.(bin|glb)$/.test(f)); await Promise.all(l.map(async (f) => writeFile(`${f}.packed`, await zip(await readFile(f), { level: 7 })))); } }; };

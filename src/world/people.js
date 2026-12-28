@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CITY } from '../config.js';
+import { at, bin as load, group, json } from '../core/depot.js';
 import { farPatch } from './sunshadow.js';
 import { clamp, rng, angDiff } from '../core/util.js';
 // The people of the city: ten scanned adults (Microsoft Rocketbox, MIT) with captured movement.
@@ -11,11 +12,11 @@ export function mesh(bin, h, limbs = true) {
   const g = new THREE.BufferGeometry(), f = (T, at, n, k) => Float32Array.from(arr(bin, at, T, h.v * n), (x) => x / k); g.setAttribute('position', new THREE.BufferAttribute(f(Int16Array, h.at[0], 3, 12000), 3)); g.setAttribute('normal', new THREE.BufferAttribute(f(Int16Array, h.at[1], 3, 32767), 3)); g.setAttribute('uv', new THREE.BufferAttribute(f(Uint16Array, h.at[2], 2, 65535), 2));
   if (limbs) { g.setAttribute('aSi', new THREE.BufferAttribute(Float32Array.from(arr(bin, h.at[3], Uint8Array, h.v * 4)), 4)); g.setAttribute('aSw', new THREE.BufferAttribute(f(Uint8Array, h.at[4], 4, 255), 4)); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin.slice(h.at[5], h.at[5] + h.t * 6)), 1)); return g;
 }
-export async function loadCrowd(base) {
-  if (crowd.ready) return; const get = (f) => fetch(`${base}crowd/${f}`), [meta, bin] = await Promise.all([get('people.json').then((r) => r.json()), get('people.bin').then((r) => r.arrayBuffer())]);
-  const L = new THREE.TextureLoader(), maps = await Promise.all(meta.people.map((p) => L.loadAsync(`${base}crowd/${p.name}.webp`))); maps.forEach((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; });
+group('crowd', async (small) => {
+  if (crowd.ready) { if (!small) await Promise.all(crowd.people.map(async (p) => { const t = await new THREE.TextureLoader().loadAsync(at(`crowd/${p.name}.webp`)); p.map.image = t.image; p.map.dispose(); p.map.needsUpdate = true; })); return; } const [meta, bin] = await Promise.all([json('crowd/people.json'), load('crowd/people.bin')]);
+  const L = new THREE.TextureLoader(), maps = await Promise.all(meta.people.map((p) => L.loadAsync(at(`crowd/${p.name}.webp`, small)))); maps.forEach((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; });
   crowd.bones = meta.bones; crowd.people = meta.people.map((p, i) => ({ ...p, map: maps[i], hi: mesh(bin, p.hi), lo: mesh(bin, p.lo), clips: Object.fromEntries(Object.entries(p.clips).map(([k, c]) => [k, { ...c, d: arr(bin, c.at, Int16Array, c.n * meta.bones * 7) }])) })); crowd.pilot = { geo: mesh(bin, meta.pilot, false), map: maps[meta.people.findIndex((p) => p.name === meta.pilot.who)] }; crowd.ready = true;
-}
+});
 const BEND = `attribute vec4 aSi,aSw; attribute float iR; uniform sampler2D uB;
   vec4 row_(float b,int r){ return texelFetch(uB,ivec2(int(b+.5)*3+r,int(iR+.5)),0); }
   vec4 bend_(int r){ return row_(aSi.x,r)*aSw.x+row_(aSi.y,r)*aSw.y+row_(aSi.z,r)*aSw.z; }`;

@@ -1,5 +1,6 @@
 import { floors } from './wall.js';
 import * as THREE from 'three';
+import { at, bin as load, group, json } from '../core/depot.js';
 import { CITY } from '../config.js';
 import { farPatch } from './sunshadow.js';
 import { rng } from '../core/util.js';
@@ -8,10 +9,10 @@ import { mesh } from './people.js';
 // Scanned street furniture (Poly Haven, CC0). Only the pieces near the camera are drawn.
 const { N, PITCH, ROAD } = CITY, HALF = CITY.HALF, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export const props = { ready: false, geo: {}, size: {}, map: null };
-export async function loadProps(base) {
-  if (props.ready) return; const g = (f) => fetch(`${base}props/${f}`), [meta, bin, map] = await Promise.all([g('props.json').then((r) => r.json()), g('props.bin').then((r) => r.arrayBuffer()), new THREE.TextureLoader().loadAsync(`${base}props/props.webp`)]);
+group('props', async (small) => {
+  const map = await new THREE.TextureLoader().loadAsync(at('props/props.webp', small)); if (props.ready) { props.map.image = map.image; props.map.dispose(); props.map.needsUpdate = true; return; } const [meta, bin] = await Promise.all([json('props/props.json'), load('props/props.bin')]);
   map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; props.map = map; for (const [k, h] of Object.entries(meta)) { props.geo[k] = mesh(bin, h, false); props.size[k] = h.size; } props.ready = true;
-}
+});
 export class Street {
   constructor(world) {
     this.w = world; const r = rng(world.def.seed + 777), { physics } = world, snow = world.def.snow; this.at = new THREE.Vector3(1e9, 0, 0); this.range = world.detail ? 125 : 55; this.items = Object.fromEntries(Object.keys(props.geo).map((k) => [k, []])); const cafes = (world.def.shops ?? 0) > 0.2 && !snow;

@@ -1,3 +1,4 @@
+import { json } from './depot.js';
 import { LINES, lineId } from './lines.js';
 /**
  * Everybody who speaks. Recorded lines ship with the game (tools/voices.py). If one is missing, a speech voice installed on this
@@ -7,7 +8,7 @@ import { LINES, lineId } from './lines.js';
 const GAP = { hunter: 22, shaken: 14, perfect: 25, energy: 20, low: 14, crit: 12, power: 20, saved: 0, win: 0, stagger: 8 };
 export const NAMES = { suit: '', juno: 'Juno', vesper: 'Vesper', vael: 'Vael' };
 export class Voice {
-  constructor(game) { this.g = game; this.last = {}; this.free = 0; this.queue = []; this.pick(); this.has = null; fetch(`${import.meta.env.BASE_URL}assets/vo/index.json`).then((r) => r.json()).then((l) => (this.has = new Set(l))).catch(() => (this.has = new Set())); try { speechSynthesis.addEventListener('voiceschanged', () => this.pick()); } catch { /* no speech in this browser */ } }
+  constructor(game) { this.g = game; this.last = {}; this.free = 0; this.queue = []; this.pick(); this.has = null; json('vo/index.json').then((l) => (this.has = new Set(l))).catch(() => (this.has = new Set())); try { speechSynthesis.addEventListener('voiceschanged', () => this.pick()); } catch { /* no speech in this browser */ } }
   pick() { let v = []; try { v = speechSynthesis.getVoices().filter((x) => x.localService && /^en/i.test(x.lang)); } catch { /* none */ } const want = [/hazel|susan|george/i, /en.GB/i, /zira|mark|david/i]; this.voice = want.map((r) => v.find((x) => r.test(x.name) || r.test(x.lang))).find(Boolean) ?? v[0] ?? null; }
   /** The suit says one of its lines. Urgent lines interrupt whatever is being said. */
   say(k, urgent = false) { return this.line('suit', k, urgent); }

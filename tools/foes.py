@@ -1,6 +1,6 @@
-"""Builds the monsters: python tools/foes.py [names...] [out=folder] ('pack' alone only writes foes.bin again). Needs Blender 5 (set BLENDER to its path), numpy, scipy, scikit-image and Pillow.
+"""Builds the monsters: python tools/foes.py [names...] [out=folder] ('pack' alone only writes the game files again). Needs Blender 5 (set BLENDER to its path), numpy, scipy, scikit-image and Pillow.
 Shapes are in tools/foes/species.py. For each monster: clay -> fine mesh -> light mesh with bones -> relief and materials baked to pictures.
-  <name>_n.jpg: relief as a normal map.   <name>_m.jpg: contact shadow, material (0 hide, .5 stone, 1 horn; tone in the third).   <name>_g.jpg: glow.   foes.bin and foes.json: meshes and bones."""
+  <name>_n.jpg: relief as a normal map.   <name>_m.jpg: contact shadow, material (0 hide, .5 stone, 1 horn; tone in the third).   <name>_g.jpg: glow.   <name>.bin and foes.json: meshes and bones. Run tools/light.py afterwards for the small pictures."""
 import os, sys, glob, json, time, subprocess, tempfile
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
@@ -72,8 +72,8 @@ def pack(out):
     from species import NAMES
     J, blob = {}, b''
     for n in NAMES:
-        if os.path.exists(f'{TMP}/{n}.json'): J[n] = dict(json.load(open(f'{TMP}/{n}.json')), off=len(blob)); blob += open(f'{TMP}/{n}.bin', 'rb').read()
-    open(f'{out}/foes.bin', 'wb').write(blob); json.dump(J, open(f'{out}/foes.json', 'w'), separators=(',', ':')); print('packed', len(J), 'monsters,', len(blob) // 1024, 'KB')
+        if os.path.exists(f'{TMP}/{n}.json'): J[n] = json.load(open(f'{TMP}/{n}.json')); b = open(f'{TMP}/{n}.bin', 'rb').read(); blob += b; open(f'{out}/{n}.bin', 'wb').write(b)
+    json.dump(J, open(f'{out}/foes.json', 'w'), separators=(',', ':')); print('packed', len(J), 'monsters,', len(blob) // 1024, 'KB')
 if __name__ == '__main__':
     from species import NAMES
     a = [x for x in sys.argv[1:] if '=' not in x]; out = os.path.abspath(next((x[4:] for x in sys.argv[1:] if x.startswith('out=')), os.path.join(HERE, '../public/assets/foes'))); os.makedirs(out, exist_ok=True); os.makedirs(TMP, exist_ok=True)

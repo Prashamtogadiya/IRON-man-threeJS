@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bin, bitmap, group } from '../../core/depot.js';
 import { clamp, lerp, rng, smooth } from '../../core/util.js';
 import { farPatch } from '../../world/sunshadow.js';
 import { foes } from '../flesh.js';
@@ -6,14 +7,11 @@ import { foes } from '../flesh.js';
 /** Sculpted bodies of the two bosses that belong to their world. Filled by the loader below; until then plain ones are used. */
 export const deep = { low: false, worm: null, kraken: null };
 const SKIN = {}; // pictures and height grids by name
-export async function loadDeep(base, small) {
-  deep.low = small; const had = SKIN.worm; if (had && (small || !had.small)) return;
-  const pic = async (f) => { let im = await createImageBitmap(await (await fetch(`${base}deep/${f}`)).blob(), { colorSpaceConversion: 'none' }); if (small) { const h = await createImageBitmap(im, { resizeWidth: im.width >> 1, resizeHeight: im.height >> 1, resizeQuality: 'high' }); im.close(); im = h; } const t = new THREE.Texture(im); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = small ? 2 : 8; t.needsUpdate = true; return t; };
-  await Promise.all(['worm', 'kraken'].map(async (name) => {
-    const [n, m, bin] = await Promise.all([pic(`${name}_n.jpg`), pic(`${name}_m.jpg`), fetch(`${base}deep/${name}.bin`).then((r) => r.arrayBuffer())]); SKIN[name]?.maps.forEach((t) => t.dispose()); if (name === 'kraken') n.wrapT = m.wrapT = THREE.RepeatWrapping;
-    const f = new Float32Array(bin), grids = []; for (let i = 0; i < f.length; ) { const c = f[i], r = f[i + 1], N = (c + 1) * (r + 1); grids.push({ c, r, h: f.subarray(i + 2, i + 2 + N) }); i += 2 + N; } SKIN[name] = { maps: [n, m], grids, small, up: false };
-  })); deep.worm = wormParts; deep.kraken = krakenParts;
-}
+for (const name of ['worm', 'kraken']) group(name, async (small) => {
+  const pic = async (f) => { const t = new THREE.Texture(await bitmap(`deep/${f}`, small)); t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = small ? 2 : 8; t.needsUpdate = true; return t; };
+  const [n, m, buf] = await Promise.all([pic(`${name}_n.jpg`), pic(`${name}_m.jpg`), bin(`deep/${name}.bin`)]); SKIN[name]?.maps.forEach((t) => t.dispose()); if (name === 'kraken') n.wrapT = m.wrapT = THREE.RepeatWrapping;
+  const f = new Float32Array(buf), grids = []; for (let i = 0; i < f.length; ) { const c = f[i], r = f[i + 1], N = (c + 1) * (r + 1); grids.push({ c, r, h: f.subarray(i + 2, i + 2 + N) }); i += 2 + N; } SKIN[name] = { maps: [n, m], grids, small, up: false }; deep.low = small; deep[name] = name === 'worm' ? wormParts : krakenParts;
+});
 
 /** Collects sheets, tubes and teeth into one mesh for bones. */
 class Skin {

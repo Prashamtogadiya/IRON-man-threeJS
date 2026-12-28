@@ -1,3 +1,4 @@
+import { foe, has, need } from '../core/depot.js';
 import * as THREE from 'three';
 import { rand } from '../core/util.js';
 import { portalMaterial } from '../world/shaders.js';
@@ -35,7 +36,7 @@ export class Director {
   join(e) { this.foes.push(e); this.total += e.reward; }
   step(dt) {
     const { g } = this; this.t -= dt;
-    if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson && !g.events.active && !g.story.active && !g.modes.active) { if (!g.events.offer()) this.open(); }
+    if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson && !g.events.active && !g.story.active && !g.modes.active) { if (!g.events.offer()) { const k = this.roll(), miss = (k === 'surge' ? g.foesOf(g.world.id) : squad(k)[2].flatMap(([t]) => foe(t))).filter((x) => !has(x)); if (miss.length) { this.t = 1.5; need(miss); } else this.open(k); } }
     else if (this.state === 'warn' && this.t <= 0) {
       this.state = 'fight'; this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p); if (this.big) { const e = this.foes.find((q) => q.boss); if (e) g.lens.boss(e); }
       g.fx.explode(p, this.size * 0.8, glowOf(g.world.id));

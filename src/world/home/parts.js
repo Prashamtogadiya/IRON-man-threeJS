@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { at, bin, bitmap, group, json } from '../../core/depot.js';
 import { MATLIB, NORMAL_OUT, tex } from '../../core/assets.js';
 import { farPatch } from '../sunshadow.js';
 import { NOISE } from '../shaders.js';
@@ -10,19 +11,18 @@ const LAYERS = 10, FIRST = 20;
 export const kits = {};
 export const own = { light: null, uOwnC: { value: null }, uOwnN: { value: null }, uOwnM: { value: Array.from({ length: LAYERS }, () => new THREE.Vector4(0.2, 0.2, 0.2, 0.5)) } };
 const lin = (x) => (x < 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4), LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i / 255));
-async function pack(dir, suffix, size, srgb) {
+async function pack(suffix, size, srgb) {
   const out = new Uint8Array(size * size * 4 * LAYERS), c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
-  const imgs = await Promise.all(Array.from({ length: LAYERS }, async (_, i) => createImageBitmap(await (await fetch(`${dir}t${i}_${suffix}.jpg`)).blob(), { colorSpaceConversion: 'none' })));
+  const imgs = await Promise.all(Array.from({ length: LAYERS }, async (_, i) => bitmap(`home/t${i}_${suffix}.jpg`, size < 1024)));
   imgs.forEach((im, i) => {
     g.drawImage(im, 0, 0, size, size); const d = g.getImageData(0, 0, size, size).data, m = own.uOwnM.value[i]; out.set(d, i * size * size * 4); im.close(); const a = [0, 0, 0]; let n = 0; for (let k = 0; k < size * size; k += 7, n++) for (let j = 0; j < 3; j++) a[j] += srgb ? LIN[d[k * 4 + j]] : d[k * 4 + j] / 255;
     if (srgb) { m.x = a[0] / n; m.y = a[1] / n; m.z = a[2] / n; } else m.w = a[2] / n;
   });
   const t = new THREE.DataArrayTexture(out, size, size, LAYERS); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = size > 512 ? 8 : 2; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
 }
-let got = 0;
-export async function loadHome(base, small) {
-  const size = small ? 512 : 1024; if (got >= size) return; got = size; const dir = base + 'home/', kit = async (n) => {
-    if (kits[n]) return; const [J, b] = await Promise.all([fetch(`${dir}${n}.json`).then((r) => r.json()), fetch(`${dir}${n}.bin`).then((r) => r.arrayBuffer())]), made = new Map();
+group('home', async (small) => {
+  const size = small ? 512 : 1024, kit = async (n) => {
+    if (kits[n]) return; const [J, b] = await Promise.all([json(`home/${n}.json`), bin(`home/${n}.bin`)]), made = new Map();
     kits[n] = { J, geo(k) {
       let g = made.get(k); if (g) return g; const m = J.meshes[k], N = m.n, q = new Uint16Array(b, m.p, N * 4), s = new Int8Array(b, m.nr, N * 4), P = new Float32Array(N * 3), Nn = new Float32Array(N * 3); if (!N) return null;
       for (let i = 0; i < N; i++) for (let e = 0; e < 3; e++) { P[i * 3 + e] = m.lo[e] + (q[i * 4 + e] / 65535) * m.sz[e]; Nn[i * 3 + e] = s[i * 4 + e] / 127; }
@@ -30,8 +30,8 @@ export async function loadHome(base, small) {
       if (m.u2 !== undefined) { const u = new THREE.BufferAttribute(Float32Array.from(new Uint16Array(b, m.u2, N * 2), (x) => x / 65535), 2); g.setAttribute('uv1', u); g.setAttribute('aU2', u); } g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(b, m.id, m.i), 1)); g.computeBoundingSphere(); made.set(k, g); return g;
     } };
   };
-  const [c, n] = await Promise.all([pack(dir, 'c', size, true), pack(dir, 'n', size, false), kit('tower'), kit('hall')]); if (!own.light) { const t = (own.light = await new THREE.TextureLoader().loadAsync(dir + 'hall_light.jpg')); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.channel = 1; } own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
-}
+  const [c, n] = await Promise.all([pack('c', size, true), pack('n', size, false), kit('tower'), kit('hall')]); if (!own.light) { const t = (own.light = await new THREE.TextureLoader().loadAsync(at('home/hall_light.jpg'))); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.channel = 1; } own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
+});
 /** Surface direction from a picture, for any uv: no tangents needed. gTn: slope in the picture. */
 const BUMP = `#include <normal_fragment_maps>
  { vec3 N=normalize(normal), P=-vViewPosition, q0=dFdx(P), q1=dFdy(P); vec2 s0=dFdx(vTu), s1=dFdy(vTu); vec3 a=cross(q1,N), b=cross(N,q0), T=a*s0.x+b*s1.x, B=a*s0.y+b*s1.y; float k=sign(dot(cross(q0,q1),N))/sqrt(max(max(dot(T,T),dot(B,B)),1e-24)); normal=normalize(N+T*(gTn.x*k)+B*(gTn.y*k)); }`;

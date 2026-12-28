@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bin, bitmap, group, json } from '../core/depot.js';
 import { farPatch } from './sunshadow.js';
 import { mood } from './mood.js';
 import { rng } from '../core/util.js';
@@ -6,11 +7,10 @@ const SECT = 10;
 /** Trees and plants made from scans by tools/plants.py: photographed clumps of leaves on crossed cards, and real limbs. */
 export const plants = {};
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-let got = 0;
-export async function loadPlants(base, small) {
-  if (got >= (small ? 1 : 2)) return; got = small ? 1 : 2; const dir = base + 'plants/', [J, buf] = await Promise.all([fetch(dir + 'plants.json').then((r) => r.json()), fetch(dir + 'plants.bin').then((r) => r.arrayBuffer())]), F = ([o, n]) => new Float32Array(buf, o, n);
-  const pic = async (f, colour) => { let im = await createImageBitmap(await (await fetch(dir + f)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); if (small) { const h = await createImageBitmap(im, { premultiplyAlpha: 'none', resizeWidth: im.width >> 1, resizeHeight: im.height >> 1, resizeQuality: 'high' }); im.close(); im = h; } const t = new THREE.Texture(im); t.flipY = false; t.anisotropy = small ? 1 : 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-  await Promise.all(Object.entries(J).map(async ([name, k]) => {
+let list = null;
+for (const name of ['park', 'street', 'fir', 'fir2', 'quiver', 'scrub']) group(`plant:${name}`, async (small) => {
+    const [J, buf] = await (list ??= Promise.all([json('plants/plants.json'), bin('plants/plants.bin')])), k = J[name], F = ([o, n]) => new Float32Array(buf, o, n);
+    const pic = async (f, colour) => { const t = new THREE.Texture(await bitmap(`plants/${f}`, small, { premultiplyAlpha: 'none' })); t.flipY = false; t.anisotropy = small ? 1 : 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
     const maps = await Promise.all([k.cards.hi && pic(name + '_c.webp', true), k.cards.hi && pic(name + '_n.jpg'), pic(name + '_w.jpg', true), pic(name + '_b.jpg')]), old = plants[name]; if (old) { old.maps.forEach((t) => t?.dispose()); old.maps = maps; return; }
     const crown = (a) => { // x, y and z of the middle, half the width, half the height, and the place on the sheet
       const n = a.length / 13, P = new Float32Array(n * 12), N = new Float32Array(n * 12), U = new Float32Array(n * 8), I = new Uint16Array(n * 6); let my = 0; for (let i = 0; i < n; i++) my += a[i * 13 + 1] / n;
@@ -18,8 +18,7 @@ export async function loadPlants(base, small) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
     }, wood = (w) => { const a = F(w.at), n = a.length / 8, g = new THREE.BufferGeometry(), at = (o, s, f = (x) => x) => new THREE.BufferAttribute(Float32Array.from({ length: n * s }, (_, i) => f(a[Math.floor(i / s) * 8 + o + (i % s)], i % s)), s); g.setAttribute('position', at(0, 3)); g.setAttribute('normal', at(3, 3)); g.setAttribute('uv', at(6, 2, (x, j) => (j ? 1 - x : x))); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, w.tri[0], w.tri[1]), 1)); return g; };
     const near = k.cards.hi ? crown(F(k.cards.hi)) : null, far = k.cards.lo ? crown(F(k.cards.lo)) : near; plants[name] = { tall: k.tall, wide: k.wide, maps, geo: { hi: [wood(k.wood.wood), near], lo: [wood(k.wood.wood2), far] } };
-  }));
-}
+});
 const TURN = '#ifdef USE_INSTANCING\n vRy=normalize(vec2(instanceMatrix[0].x,instanceMatrix[0].z)); vUp=normalize(mat3(instanceMatrix)*normal).y;\n#else\n vRy=vec2(1.,0.); vUp=normal.y;\n#endif\n vUk=uv;';
 /** Leaves: each one faces the way it did in the scan, lets sunlight through from behind and moves in the wind. */
 function leaves(K, { tint = 0xffffff, dye = 0, snow = 0, time = mood.time }) {

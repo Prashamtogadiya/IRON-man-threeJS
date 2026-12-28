@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { DEEP, ENLARGE, screenPass, half } from '../core/half.js';
-import { EXTRAS } from '../core/extras.js';
+import { bin, group } from '../core/depot.js';
 import { far, COVER } from './sunshadow.js';
 // Real clouds: a layer of shaped air that is walked through step by step, lit by the sun, and can be flown through. High and Ultra.
 // They are drawn small (a third of the picture, half on Ultra) with other sample points every frame, and the frames before are added, moved to where the clouds are now.
 const N = 64, noise = { value: null };
-EXTRAS.push(async (base, small) => { if (small || noise.value) return; const t = new THREE.Data3DTexture(new Uint8Array(await (await fetch(`${base}sky/clouds.bin`)).arrayBuffer()), N, N, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; noise.value = t; }); // made by tools/cloudnoise.py
+group('clouds', async () => { if (noise.value) return; const t = new THREE.Data3DTexture(new Uint8Array(await bin('sky/clouds.bin')), N, N, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; noise.value = t; }); // made by tools/cloudnoise.py
 /** Per world: height of the layer, thickness, how much of the sky it covers, density, colour, drift, how dark the ground gets under them. */
 export const LAYER = { prime: [330, 250, 0.4, 1, 0xffffff, 6, 0.62], neon: [320, 160, 0.42, 0.8, 0xb59ae8, 3, 0], cinder: [330, 170, 0.45, 1.1, 0x6f564a, 7, 0.4], cryon: [620, 90, 0.18, 0.3, 0xfff1e6, 8, 0.25], dune: [520, 60, 0.2, 0.28, 0xfff3e2, 5, 0.2], xanthe: [240, 130, 0.36, 0.75, 0xc49bff, 3, 0] };
 const C = new THREE.Color(), D = new THREE.Color(), V4 = new THREE.Vector4();

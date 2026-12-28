@@ -1,3 +1,4 @@
+import { has } from '../core/depot.js';
 import * as THREE from 'three';
 import { SQUADS } from '../config.js';
 import { CHAPTERS } from '../core/lines.js';
@@ -21,7 +22,7 @@ export class Story {
     this.pylons = Array.from({ length: 4 }, () => { const o = new THREE.Group(); add(o, new THREE.CylinderGeometry(0.25, 1.5, 11, 6), steel, 5.5); add(o, new THREE.CylinderGeometry(1.9, 2.6, 0.9, 8), steel, 0.4); add(o, new THREE.OctahedronGeometry(1.1, 0).scale(1, 1.9, 1), glow, 12.4); for (let i = 0; i < 4; i++) add(o, new THREE.TorusGeometry(1.32 - i * 0.24, 0.09, 8, 24).rotateX(Math.PI / 2), glow, 2.2 + i * 2.2); o.visible = false; this.group.add(o); return { o, p: new THREE.Vector3(), hp: 0 }; });
   }
   // ---------------------------------------------------------------- running a chapter
-  start(id) { const { g } = this, c = CHAPTERS.find((x) => x.id === id); if (!c) return; g.modes?.stop(); this.want = c; if (g.world.id !== c.world) g.travel(c.world); else { g.respawn(); g.play(); this.begin(); } }
+  start(id) { const { g } = this, c = CHAPTERS.find((x) => x.id === id); if (!c) return; if (!g.cast.every(has)) return g.when(g.cast, () => this.start(id)); g.modes?.stop(); this.want = c; if (g.world.id !== c.world) g.travel(c.world); else { g.respawn(); g.play(); this.begin(); } }
   /** Called when a world has been entered. */
   begin() { const c = this.want; if (!c || this.g.world.id !== c.world) return; this.want = null; this.g.save.tut = 99; this.ch = c; this.i = -1; this.g.hud.boss(c.name, `Chapter ${CHAPTERS.indexOf(c) + 1}`); this.pause = 3.2; this.g.director.reset(1e9); }
   /** The step being played. None in the short pause before a chapter begins or a step starts again. */
