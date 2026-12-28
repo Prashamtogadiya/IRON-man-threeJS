@@ -1,12 +1,20 @@
 import * as THREE from 'three';
 // Whole-world sun shadows for the price of one texture lookup. Each ground texel stores the highest
 // point where the ray from it toward the sun is still blocked; anything lower on that ray is in shade.
-export const far = { uFar: { value: null }, uFarP: { value: new THREE.Vector4(0, 0, 1, 1) }, uFarF: { value: new THREE.Vector4(0, 0, 0, -1) }, uAmb: { value: new THREE.Color(0) }, uNz: { value: null } };
+export const far = { uFar: { value: null }, uFarP: { value: new THREE.Vector4(0, 0, 1, 1) }, uFarF: { value: new THREE.Vector4(0, 0, 0, -1) }, uAmb: { value: new THREE.Color(0) }, uNz: { value: null }, uCloud: { value: new THREE.Vector4(0, 0, 0, 0) }, uCloudY: { value: 330 } }; // uCloud: drift of the clouds, how much sky they cover, how dark they make the ground
 far.fast = false; Object.defineProperty(far, 'fast', { enumerable: false });
 { const n = 256, d = new Uint8Array(n * n); let a = 9301; for (let i = 0; i < d.length; i++) { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; d[i] = a >>> 24; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; far.uNz.value = t; far.noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const a = (p, q) => d[((q & 255) << 8) | (p & 255)] / 255; return (a(i, j) * (1 - f) + a(i + 1, j) * f) * (1 - g) + (a(i, j + 1) * (1 - f) + a(i + 1, j + 1) * f) * g; }; Object.defineProperty(far, 'noise', { enumerable: false }); } // noise(): the same numbers the shaders see
+/** Where the clouds stand, seen from above: 0 is clear, 1 the middle of a cloud. Used by the clouds and by their shadows. */
+export const COVER = `float cn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return textureLod(uNz,(i+f+.5)/256.,0.).r; }
+  float cover(vec2 p,float k){ float c=cn(p/390.)*.6+cn(p/165.+17.3)*.27+cn(p/70.+5.1)*.13; return smoothstep(.92-k,1.12-k,c); }`;
 const C = THREE.ShaderChunk;
 C.lights_pars_begin += `
 #ifdef FAR_SHADOW
+  #ifndef HAS_NZ
+  uniform sampler2D uNz;
+  #endif
+  uniform vec4 uCloud; uniform float uCloudY;
+  ${COVER}
   uniform sampler2D uFar; uniform vec3 uAmb; uniform vec4 uFarP, uFarF; // slope xz, half span, bias | focus, radius of the sharp near shadow
   float farSun() {
     vec3 w = cameraPosition + vFogDir; float f = uFarF.w <= 0. ? 1. : smoothstep( uFarF.w * .72, uFarF.w * .9, distance( w.xz, uFarF.xz ) );
@@ -16,8 +24,11 @@ C.lights_pars_begin += `
     vec4 h = vec4( texture2D( uFar, q + vec2( e, e * .4 ) ).r, texture2D( uFar, q + vec2( -e * .4, e ) ).r, texture2D( uFar, q - vec2( e, e * .4 ) ).r, texture2D( uFar, q + vec2( e * .4, -e ) ).r );
     return 1. - f * dot( smoothstep( vec4( 0. ), vec4( 1.6 ), h - y ), vec4( .25 ) );
   }
+  float cloudSun() { // the shadow of the clouds drifting over the land
+    if ( uCloud.w <= 0. ) return 1.; vec3 w = cameraPosition + vFogDir; if ( w.y > uCloudY ) return 1.; return 1. - uCloud.w * cover( w.xz + uFarP.xy * ( uCloudY - w.y ) + uCloud.xy, uCloud.z );
+  }
 #endif`;
-C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#if defined( FAR_SHADOW ) && defined( USE_FOG )\n\t\tdirectLight.color *= farSun();\n\t\t#endif');
+C.lights_fragment_begin = C.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#if defined( FAR_SHADOW ) && defined( USE_FOG )\n\t\tdirectLight.color *= farSun() * cloudSun();\n\t\t#endif');
 C.lights_fragment_begin = C.lights_fragment_begin.replace('vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );\n\t#if defined( LAMBERT ) && defined( FAR_SHADOW )\n\tirradiance += uAmb;\n\t#endif');
 export const farPatch = (s) => { Object.assign(s.uniforms, far); const d = '#define FAR_SHADOW_LIB\n' + (far.fast ? '#define FAST_NOISE\n' : ''); s.vertexShader = d + s.vertexShader; s.fragmentShader = '#define FAR_SHADOW\n' + d + s.fragmentShader; };
 /** Matte surface: full PBR normally, plain diffuse on the low setting. */

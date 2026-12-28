@@ -1,7 +1,7 @@
 // All gameplay tuning lives here. Units: metres, seconds.
 export const STEP = 1 / 60;
 
-export const CITY = { N: 12, PITCH: 86, ROAD: 22, get HALF() { return (this.N * this.PITCH) / 2; }, LIMIT: 800, CEILING: 420 };
+export const CITY = { N: 12, PITCH: 86, ROAD: 22, get HALF() { return (this.N * this.PITCH) / 2; }, LIMIT: 800, CEILING: 640 };
 
 export const PLAYER = {
   radius: 0.42, halfHeight: 0.52, // capsule: 1.88 m tall

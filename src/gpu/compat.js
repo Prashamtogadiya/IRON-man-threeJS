@@ -143,7 +143,7 @@ export class Points extends T.Mesh {
 }
 
 /** The sun carries the whole-world shadow lookup, so every lit surface gets it. */
-let farNode = null; let roomNode = null; export const setFar = (far) => { const [s] = [ShaderChunk.lights_pars_begin], src = preprocess(s, { FAR_SHADOW: '' }); const u = Object.fromEntries(Object.entries(far)); farNode = () => { const st = stageOf('fragment', src + '\nfloat farOut;', { main: 'roughnessFactor=farSun();' }); return call(st, 'fragment', 'main', ['main'], null, 'roughnessFactor', u, { own: { id: 'far' } }); }; roomNode = () => { const st = stageOf('fragment', src + '\nfloat roomOut;', { main: 'diffuseColor=roomLight(normal);' }); return call(st, 'fragment', 'main', ['main'], null, 'diffuseColor', u, { own: { id: 'room' }, ext: { normal: normalView } }); }; };
+let farNode = null; let roomNode = null; export const setFar = (far) => { const [s] = [ShaderChunk.lights_pars_begin], src = preprocess(s, { FAR_SHADOW: '' }); const u = Object.fromEntries(Object.entries(far)); farNode = () => { const st = stageOf('fragment', src + '\nfloat farOut;', { main: 'roughnessFactor=farSun()*cloudSun();' }); return call(st, 'fragment', 'main', ['main'], null, 'roughnessFactor', u, { own: { id: 'far' } }); }; roomNode = () => { const st = stageOf('fragment', src + '\nfloat roomOut;', { main: 'diffuseColor=roomLight(normal);' }); return call(st, 'fragment', 'main', ['main'], null, 'diffuseColor', u, { own: { id: 'room' }, ext: { normal: normalView } }); }; };
 class RoomNode extends T.LightingNode {
   static get type() { return 'RiftRoomNode'; }
   setup(b) { const r = roomNode().toVar(), c = b.context; c.ambientOcclusion.mulAssign(r.a); c.irradiance.addAssign(r.rgb.div(max(r.a, float(0.05)))); }

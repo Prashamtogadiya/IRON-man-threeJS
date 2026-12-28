@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 const chrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find(existsSync);
 /** At most two test browsers at a time on this computer, whoever starts them. The others wait for their turn. */
-async function turn(slots = 2) {
+async function turn(slots = +process.env.SLOTS || 2) {
   const dir = `${tmpdir()}/riftward-turns`, me = String(process.pid); mkdirSync(dir, { recursive: true });
   for (;;) {
     for (let i = 0; i < slots; i++) {

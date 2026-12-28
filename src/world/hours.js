@@ -5,7 +5,7 @@ import { bakeFar, far } from './sunshadow.js';
 import { mood } from './mood.js';
 // Time of day and weather. The home city runs through a whole day; every world has its own kind of storm.
 const C = new THREE.Color(), D = new THREE.Color(), V = new THREE.Vector3(), sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, RAD = Math.PI / 180;
-const col = (h) => new THREE.Color(h), NIGHT = { sky: col(0x5a6fa8), ground: col(0x2c2f3a), hemi: 1.7, fog: col(0x0d1422), moon: col(0xa9c2ff), glow: col(0xffd0a0) }, DUSK = { sky: col(0xd3a9b4), ground: col(0x7a5f58), hemi: 1.35, fog: col(0xcf9474), sun: col(0xff7a38) };
+const col = (h) => new THREE.Color(h), NIGHT = { sky: col(0x5a6fa8), ground: col(0x2c2f3a), hemi: 1.7, fog: col(0x0d1422), moon: col(0xa9c2ff), glow: col(0xffd0a0) }, DUSK = { sky: col(0x98a0cc), ground: col(0x7a6860), hemi: 1.35, fog: col(0xc79a86), sun: col(0xff8240) };
 export const HOURS = { day: 13.2, late: 15.6, sunset: 18.35, night: 23, dawn: 6.9 };
 /** What a storm looks like in each world: fog colour, how much light it takes, rain, lightning colour. */
 const STORM = { prime: { fog: 0x7d8890, dim: 0.86, rain: 0xc6d2dc, bolt: 0xcfe0ff, name: 'Thunderstorm' }, neon: { fog: 0x241a3c, dim: 0.4, rain: 0xa9b8ff, bolt: 0xc79bff, name: 'Thunderstorm' }, cinder: { fog: 0x5a2415, dim: 0.65, bolt: 0xffa060, name: 'Ash storm' }, cryon: { fog: 0xd5e0e8, dim: 0.6, name: 'Blizzard' }, dune: { fog: 0xc08a58, dim: 0.72, name: 'Sandstorm' }, xanthe: { fog: 0x3a2468, dim: 0.35, bolt: 0x7fffe6, name: 'Veil storm' } };
@@ -22,7 +22,7 @@ export function hourSky(photo, low) {
       vec3 stars(vec3 v,float n,float cut){ vec3 g=v*n, i=floor(g), f=fract(g)-.5; float r=h31(i); if(r<cut) return vec3(0.); vec3 o=(vec3(h31(i+7.),h31(i+13.),h31(i+29.))-.5)*.6; float s=smoothstep(.13,.0,length(f-o)), m=(r-cut)/(1.-cut); return mix(vec3(.65,.78,1.),vec3(1.,.82,.62),h31(i+3.))*s*(.3+2.4*m*m*m)*(.7+.3*sin(time*2.+r*900.)); }
       vec3 pan(sampler2D m,float a,float e,float uo,float p){ return texture2D(m,vec2(a+uo,1.-(1.-pow(e,p))*.5)).rgb; }
       void main(){ vec3 v=normalize(d); float y=v.y, e=asin(clamp(max(y,.004),0.,1.))/1.5707963, a=atan(v.z,v.x)/6.2831853, s=max(dot(v,sunD),0.); vec3 c=vec3(0.);
-        if(kDay>.003){ vec3 t=pan(mA,a,e,uoA,pA); float m=max(t.r,max(t.g,t.b)); t=mix(vec3(dot(t,vec3(.25,.6,.15))),t,.78)*1.06; c+=t*.95/(1.07-.86*m*m)*kDay; }
+        if(kDay>.003){ vec3 t=pan(mA,a,e,uoA,pA); float m=max(t.r,max(t.g,t.b)); t=mix(vec3(dot(t,vec3(.25,.6,.15))),t,.86)*1.06; float bl=clamp((t.b-t.r)/(t.b+.04)*1.25-.2,0.,1.); t=mix(t,vec3(.36,.66,1.12)*(.06+dot(t,vec3(.3,.5,.2))*1.25),bl*.75); c+=t*.95/(1.07-.86*m*m)*kDay; }
         if(kDusk>.003){ vec3 t=pan(mB,a,e,uoB,pB); float m=max(t.r,max(t.g,t.b)); c+=t*vec3(1.,.86,.76)*.9/(1.07-.8*m*m)*kDusk; }
         c+=sunC*pow(s,1400.)*5.*(kDay+kDusk)*step(0.,y);
         if(kNight>.003){ vec3 n=mix(vec3(.018,.026,.055),vec3(.004,.007,.02),smoothstep(0.,.6,y)); n+=vec3(.05,.032,.02)*exp(-max(y,0.)*9.);
