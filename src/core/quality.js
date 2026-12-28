@@ -51,7 +51,7 @@ export class Quality {
     this.hold = 1.5; this.resize();
   }
   /** Gets the shaders of something that will soon appear, on other threads, so that the picture does not stop for them. Asked for in the same target as the real picture: the target is part of the program. */
-  ready(root) { const r = this.renderer, was = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.inputBuffer); try { r.compileAsync(root, this.camera, this.scene).catch(() => {}); } finally { r.setRenderTarget(was); } }
+  prepare(root) { const r = this.renderer, was = r.getRenderTarget(); if (this.composer) r.setRenderTarget(this.composer.inputBuffer); try { r.compileAsync(root, this.camera, this.scene).catch(() => {}); } finally { r.setRenderTarget(was); } }
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25) * this.scale);
