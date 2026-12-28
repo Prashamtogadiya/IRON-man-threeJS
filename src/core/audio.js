@@ -252,6 +252,7 @@ export class Sound {
       // --- monsters
       case 'launch': T('ignite', 0.95, { rate: 0.85, vary: 0.1, cut: far }); this.tone('sawtooth', 120, 420, 0.5, 0.06, o); break;
       case 'spit': this.clip(this.any('spit', 3), 0.4, o, { rate: 0.62 }); T('eject', 0.2, { rate: 0.7 }); break;
+      case 'groan': T('creak', 0.9, { rate: 0.55, len: 1.5 }); T('metal', 0.28, { rate: 0.32, vary: 0.1 }); this.tone('sawtooth', 62, 47, 1.1, 0.05, o); break; // metal under a great load
       case 'rumble': T('rumble', 1.25, { vary: 0.08 }); if (near > 0.4) T('stone', 0.45, { cut: 1100, vary: 0.1 }); break;
       case 'roar': T('roar', 1.05, { vary: 0.08, cut: near < 0.45 ? 1400 : 0 }); this.tone('sawtooth', 71, 33, 1.5, 0.08, o); break;
       case 'buzz': this.tone('sawtooth', 210, 340, 0.55, 0.1, o); this.tone('sawtooth', 217, 352, 0.55, 0.1, o); break;

@@ -20,7 +20,7 @@ export class Player {
     this.suit.onStep = (r) => { game.sound.play('step', 0.85 + r * 0.65); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
     this.camDist = 5; this.camPos = new THREE.Vector3(); this.shake = 0; this.fov = 62; this.lag = new THREE.Vector3(); this.roll = 0; this.side = 0.6;
-    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.size = this.might = 1; this.hold = false; this.sk = 1; this.twirl = 0; this.skid = this.reel = 0; this.reelP = new Spring(1.15, 0.36); this.reelR = new Spring(1.05, 0.36); this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;
+    this.aimHold = [0, 0]; this.orient = new THREE.Quaternion(); this.dip = new Spring(2.4, 0.5); this.punch = new Spring(1.6, 0.7); this.size = this.might = 1; this.hold = false; this.rig = null; this.rigK = 0; this.sk = 1; this.twirl = 0; this.skid = this.reel = 0; this.reelP = new Spring(1.15, 0.36); this.reelR = new Spring(1.05, 0.36); this.launchT = 0; this.spin = 0; this.fp = false; this.suit.onServo = null;
     this.suit.motion.onServo = (k) => game.sound.play('servo', k); this.under = (x, z, y) => { const P = game.physics, h = P.height(x, z), d = P.cast({ x, y: y + 0.6, z }, DOWN, 1.3, G.WORLD); return d < 1.3 ? Math.max(h, y + 0.6 - d) : h > y - 0.7 ? h : y; };
   }
   stats() {
@@ -214,7 +214,7 @@ export class Player {
       const f = (v.x * Math.sin(yaw) + v.z * Math.cos(yaw)) / T.hover, l = (v.x * Math.cos(yaw) - v.z * Math.sin(yaw)) / T.hover, h = this.mode === 'hover' ? 1 : 0, A = this.suit.motion.a;
       qt.setFromEuler(eu.set(clamp(clamp(f, -1, 1) * 0.27 + A.f * 0.009, -0.75, 0.6) * h, yaw, -clamp(clamp(l, -1, 1) * 0.24 + A.l * 0.008, -0.6, 0.6) * h, 'YXZ'));
     }
-    if (this.dead > 0) qt.multiply(qr.setFromAxisAngle(a.set(1, 0, 0), 1.3));
+    if (this.rig?.q) qt.copy(this.rig.q); if (this.dead > 0) qt.multiply(qr.setFromAxisAngle(a.set(1, 0, 0), 1.3));
     this.orient.slerp(qt, this.g.abilities?.arsenal.turn ? 1 : ease(this.mode === 'boost' ? 9 : 16, dt)); root.quaternion.copy(this.orient); if (this.twirl) { root.quaternion.multiply(qr.setFromAxisAngle(UP, this.twirl)); this.twirl *= 1 - ease(8, dt); if (Math.abs(this.twirl) < 0.03) this.twirl = 0; }
     if (this.mode === 'ground' && !this.biting) { this.reelP.v *= 1 - ease(9, dt); this.reelP.x *= 1 - ease(9, dt); this.reelR.v *= 1 - ease(9, dt); this.reelR.x *= 1 - ease(9, dt); } this.reelP.step(0, dt); this.reelR.step(0, dt); if (Math.abs(this.reelP.x) + Math.abs(this.reelR.x) > 0.004) root.quaternion.multiply(qr.setFromEuler(eu.set(this.reelP.x, 0, this.reelR.x, 'XYZ')));
     if (this.spin) { root.quaternion.multiply(qr.setFromAxisAngle(this.mode === 'boost' ? UP : FWD, this.mode === 'boost' ? -this.spin : this.spin)); this.spin *= 1 - ease(8.5, dt); if (Math.abs(this.spin) < 0.02) this.spin = 0; }
@@ -252,9 +252,10 @@ export class Player {
   camera(dt, cam, p, spd) {
     const inside = this.fp && !this.g.showcase && !(this.dead > 0) && this.g.state !== 'photo'; this.suit.setInside(inside); if (inside) return this.eyes(dt, cam, p, spd); if (this.g.state === 'photo') return this.g.photo_.camera(cam);
     const boost = this.mode === 'boost', fly = boost || this.mode === 'hover', turn = this.back && !this.g.showcase ? -1 : 1, f = this.forward(a).multiplyScalar(turn), right = b.set(Math.cos(this.yaw) * turn, 0, -Math.sin(this.yaw) * turn);
-    const show = this.g.showcase, zoom = this.zk = (this.zk ?? 0) + ((this.zoom ?? 0) - (this.zk ?? 0)) * ease(this.zoom ? 7 : 3.5, dt), load = this.g.abilities?.melee.load ? 1.5 : 0, dist = (show ? 3.5 : boost ? 6 : fly ? 6.4 : 5) * (1 - 0.42 * zoom) * (1 + (this.sk - 1) * 0.8) + load;
-    this.lag.lerp(c.copy(this.vel).multiplyScalar(-0.014), ease(6, dt)); this.side += ((show ? -1.45 : boost ? 0.95 : fly ? 1.7 : 1.05) - this.side) * ease(4, dt);
-    const piv = this.piv ??= new THREE.Vector3(); piv.copy(p); piv.y += show ? 0.35 : 0.78 + (boost ? 0.5 : fly ? 0.28 : 0) + (this.sk - 1) * 1.7;
+    if (this.rig) this.rig0 = this.rig; this.rigK += ((this.rig ? 1 : 0) - this.rigK) * ease(2.6, dt); // a mission holds something big: further back
+    const show = this.g.showcase, zoom = this.zk = (this.zk ?? 0) + ((this.zoom ?? 0) - (this.zk ?? 0)) * ease(this.zoom ? 7 : 3.5, dt), load = this.g.abilities?.melee.load ? 1.5 : 0, dist = (show ? 3.5 : boost ? 6 : fly ? 6.4 : 5) * (1 - 0.42 * zoom) * (1 + (this.sk - 1) * 0.8) + load + this.rigK * (this.rig0?.dist ?? 0);
+    this.lag.lerp(c.copy(this.vel).multiplyScalar(-0.014), ease(6, dt)); this.side += ((show ? -1.45 : this.rig?.side ?? (boost ? 0.95 : fly ? 1.7 : 1.05)) - this.side) * ease(4, dt);
+    const piv = this.piv ??= new THREE.Vector3(); piv.copy(p); piv.y += show ? 0.35 : this.rigK * (this.rig0?.up ?? 0) + 0.78 + (boost ? 0.5 : fly ? 0.28 : 0) + (this.sk - 1) * 1.7;
     // sweep a small ball to the shoulder, then back, so the camera never enters a wall
     if (this.side < 0) right.negate(); piv.addScaledVector(right, Math.max(0, this.g.physics.castBall(piv, right, Math.abs(this.side) * (1 + (this.sk - 1) * 0.7)) - 0.04));
     const back = c.copy(f).multiplyScalar(-1), hit = this.g.physics.castBall(piv, back, dist);

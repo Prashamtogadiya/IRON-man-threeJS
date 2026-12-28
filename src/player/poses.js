@@ -1,0 +1,26 @@
+import { clamp, lerp, smooth } from '../core/util.js';
+/**
+ * Whole-body work with something heavy, used by missions: suit.act = { name, t: 0, d: 1e9, k, lr }.
+ * k: how hard it is just now (0..1), lr: leaning to one side (-1..1). P(joint, x, y, z) sets a joint, A(side, {...}) an arm.
+ */
+export const POSES = {
+  /** Under a great weight in the air: both palms overhead, back arched into it, legs trailing. */
+  heave(a, P, A, suit) {
+    const u = smooth(a.t / 0.4), k = a.k ?? 0.5, q = Math.sin(suit.t * 23) * 0.022 * k + Math.sin(suit.t * 2.3) * 0.03, b = 0.42 + 0.5 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1.1, -2.86, u) + q * s, out: 0.34, bend: b, tw: 0.92, ext: 1.28, grip: 0.06 });
+    P('torso', 0.05 - 0.1 * k + q, 0, (a.lr ?? 0) * 0.16); P('chest', -0.16 - 0.08 * k); P('head', -0.34 * u + 0.1 * k); P('thighL', -0.34 - 0.16 * k + q, 0, 0.1); P('shinL', 0.62 + 0.3 * k); P('footL', 0.5); P('thighR', 0.16 + 0.1 * k, 0, -0.08); P('shinR', 0.34 + q * 2); P('footR', 0.62);
+  },
+  /** Feet dug in, both hands against something that keeps coming. */
+  brace(a, P, A, suit) {
+    const u = smooth(a.t / 0.25), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 31) * 0.03 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-0.6, -1.34 - 0.1 * k, u) + q * s, out: 0.2 - 0.12 * lr * s, bend: 0.34 + 0.62 * k + 0.2 * lr * s, tw: 0.95, ext: 1.22, grip: 0.04 });
+    P('torso', 0.3 + 0.16 * k + q, 0.1 * lr, 0.3 * lr); P('chest', 0.1 + 0.1 * k, 0, 0.12 * lr); P('head', -0.36 - 0.1 * k, 0, -0.3 * lr); P('thighL', -0.95 - 0.16 * k, 0.1, 0.16 + 0.12 * lr); P('shinL', 1.12 + 0.26 * k); P('footL', -0.52 - 0.12 * k); P('thighR', 0.36 + 0.1 * k, -0.12, -0.18 + 0.12 * lr); P('shinR', 0.42 + 0.22 * k); P('footR', -0.62 - 0.1 * k);
+  },
+  /** Like brace, but the weight sits on the shoulders: holding up a bridge. */
+  atlas(a, P, A, suit) {
+    const u = smooth(a.t / 0.4), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 27) * 0.02 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1, -2.62, u) + q * s, out: 0.62 + 0.1 * lr * s, bend: 0.95 + 0.35 * k, tw: 0.9, ext: 1.35, grip: 0.06 });
+    P('torso', 0.26 + 0.12 * k, 0, 0.22 * lr); P('chest', 0.1); P('head', 0.22 + 0.16 * k + q, 0, -0.1 * lr); P('thighL', -0.5 - 0.2 * k, 0, 0.2 + 0.1 * lr); P('shinL', 0.9 + 0.3 * k + q); P('footL', 0.35); P('thighR', -0.1 - 0.12 * k, 0, -0.22 + 0.1 * lr); P('shinR', 0.7 + 0.25 * k - q); P('footR', 0.45);
+  },
+  /** Both arms round something small held at the chest. */
+  hug(a, P, A, suit) { const u = smooth(a.t / 0.3), q = Math.sin(suit.t * 1.9) * 0.02; for (const n of ['L', 'R']) A(n, { x: lerp(-0.4, -1.02, u) + q, out: 0.05, y: 0.42, bend: 1.22, tw: 0.3, ext: 0.1, grip: 0.45 }); P('chest', -0.05 + q); P('head', 0.16); },
+};
+/** Used by suit.js for every act it does not know itself. */
+export const pose = (suit, a, P, A) => POSES[a.name]?.(a, P, A, suit, clamp(a.t / a.d));

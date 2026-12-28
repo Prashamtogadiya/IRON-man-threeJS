@@ -24,7 +24,7 @@ export class Events {
   /** The mission from src/game/missions that is running, if any. */
   get own() { return this.kind && this.more.find((m) => m.id === this.kind); }
   get mood() { return this.own?.mood ?? 'tense'; }
-  clear() { this.own?.clear(); this.kind = null; this.drone.visible = false; for (const p of this.pods) { p.on = false; p.o.visible = false; } }
+  clear() { this.own?.clear(); this.tail?.clear(); this.tail = null; this.kind = null; this.drone.visible = false; for (const p of this.pods) { p.on = false; p.o.visible = false; } }
   /** Called by the director whenever a rift is due. Returns true when an event takes its place. */
   offer() { const { g } = this; if (g.save.wins < 1 || this.quiet-- > 0 || Math.random() > 0.55) return false; this.quiet = this.more.length ? 0 : 1; const l = [['pods', 1], ['runner', 1], ...this.more.filter((m) => !m.worlds || m.worlds.includes(g.world.id)).map((m) => [m.id, m.weight ?? 1])], keep = Math.min(5, l.length - 1); for (let n = 0; n < 4; n++) { const o = l.filter(([k]) => !this.old.slice(-keep).includes(k)); let r = rand(o.reduce((a, [, x]) => a + x, 0)); const k = (o.find(([, x]) => (r -= x) <= 0) ?? o[0])[0]; this.old.push(k); if (this.start(k)) return true; } return false; }
   start(k) { this.clear(); const m = this.more.find((q) => q.id === k), ok = m ? m.start() : k === 'pods' ? this.startPods() : this.startRunner(); if (!ok) m?.clear(); if (ok) { this.kind = this.last = k; this.g.sound.play('alert', 0.7); } return ok; }
@@ -73,11 +73,11 @@ export class Events {
     else if (this.t <= 0 || d > 520) this.end(false, 0, 'The courier drone got away');
   }
   end(ok, pay, text) {
-    const { g } = this; this.clear(); g.director.t = Math.max(g.director.t, rand(7, 12)); g.save.credits += pay; store(g.save); g.hud.cash();
+    const { g } = this, m = this.own; if (m?.after) { this.kind = null; this.tail = m; } else this.clear(); g.director.t = Math.max(g.director.t, rand(7, 12)); // tail: a mission that is over, but still to be seen g.save.credits += pay; store(g.save); g.hud.cash(); if (m?.card) return m.card(ok, pay, text);
     if (ok) { g.sound.play('win'); g.hud.banner(text, pay ? 'Bonus paid' : 'Every one counts', pay); g.voice.say('done'); } else { g.sound.play('deny'); g.hud.banner(text, 'There will be another'); g.voice.say('fail'); }
   }
 
-  step(dt) { if (!this.kind) return; if (this.own) { this.own.step(dt); return; } if (this.g.player.dead > 0 && this.kind === 'runner') { this.end(false, 0, 'The courier drone got away'); return; } if (this.kind === 'pods') this.stepPods(dt); else this.stepRunner(dt); }
+  step(dt) { if (this.tail && !this.tail.after(dt)) { this.tail.clear(); this.tail = null; } if (!this.kind) return; if (this.own) { this.own.step(dt); return; } if (this.g.player.dead > 0 && this.kind === 'runner') { this.end(false, 0, 'The courier drone got away'); return; } if (this.kind === 'pods') this.stepPods(dt); else this.stepRunner(dt); }
   /** What the HUD should point at. */
   get marker() {
     if (this.own) return this.own.marker ?? null;
@@ -85,8 +85,8 @@ export class Events {
     let best = null; for (const p of this.pods) if (p.on && p.wait <= 0 && (!best || p.p.y - p.y < best.p.y - best.y)) best = p; return best && { p: best.p, name: `Pod, ${Math.max(0, Math.ceil((best.p.y - best.y) / Math.max(1, -best.v.y)))} s to impact` };
   }
   get all() { if (this.own) return this.own.all ?? []; return this.kind === 'runner' ? [this.dp] : this.kind === 'pods' ? this.pods.filter((p) => p.on && p.wait <= 0).map((p) => p.p) : []; }
-  render(dt, t) {
-    if (!this.kind) return; if (this.own) { this.own.render?.(dt, t); return; } const { fx } = this.g, n = 1.6 + Math.sin(t * 9) * 0.6; this.glow.color.setRGB(2.6 * n, 1.5 * n, 0.5 * n);
+  render(dt, t, alpha = 1) {
+    this.tail?.render?.(dt, t, alpha); if (!this.kind) return; if (this.own) { this.own.render?.(dt, t, alpha); return; } const { fx } = this.g, n = 1.6 + Math.sin(t * 9) * 0.6; this.glow.color.setRGB(2.6 * n, 1.5 * n, 0.5 * n);
     for (const p of this.pods) { p.o.visible = p.on && p.wait <= 0; if (!p.o.visible) continue; p.o.position.copy(p.p); p.o.rotation.set(Math.sin(t * 2.1 + p.y) * 0.16, t * 0.9, Math.cos(t * 1.7) * 0.16); if (dt > 0 && Math.random() < 34 * dt) { w.copy(p.p).setY(p.p.y + 1.6); fx.smoke.emit(w, rand(-1, 1), 3, rand(-1, 1), 0.16, 0.15, 0.15, rand(1.2, 2.2), rand(1.2, 2.2), 0.3); fx.hot.emit(w, rand(-2, 2), rand(1, 5), rand(-2, 2), 1, 0.45, 0.12, 0.6, 0.4, 0); } }
     if (this.kind === 'runner') { const d = this.drone; d.position.copy(this.dp); if (this.dv.lengthSq() > 1) d.lookAt(w.copy(this.dp).add(this.dv)); if (dt > 0) for (let i = 0; i < 3; i++) fx.hot.emit(w.copy(this.dp).addScaledVector(this.dv, -0.03 - i * dt * 0.33), rand(-1, 1), rand(-1, 1), rand(-1, 1), 0.5, 0.26, 0.08, 0.7, 0.7, 0); }
   }

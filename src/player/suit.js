@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SKINS, OTHERS } from '../config.js';
 import { Motion } from './motion.js';
 import { hero, limb } from './moves.js';
+import { pose } from './poses.js';
 import { crowd } from '../world/people.js';
 import { far } from '../world/sunshadow.js';
 import { ease, lerp, clamp, smooth } from '../core/util.js';
@@ -152,6 +153,7 @@ export class Suit {
     else if (a.name === 'lift') { const q = Math.sin(this.t * 2.1) * 0.03, u = smooth(a.t / 0.36), d = 1 - u; for (const n of ['L', 'R']) A(n, { x: lerp(-1.1, -2.92, u) + q, out: 0.3, bend: 0.35 + 0.5 * d, tw: 0.92, ext: 1.15, grip: 0.22 }); P('torso', 0.6 * d - 0.05 + q); P('chest', -0.08); P('head', -0.05); this.bent = d; }
     else if (a.name === 'cradle') { for (const n of ['L', 'R']) A(n, { x: -0.95, out: 0.02, y: 0.5, bend: 0.95, tw: 0.35, ext: 0, grip: 0.2 }); P('chest', -0.06); }
     else if (a.name === 'throw') { const u = s(0, 0.3), r = 1 - s(0.55, 1); for (const n of ['L', 'R']) A(n, { x: lerp(-3.15, -0.95, u) * r, out: 0.24, bend: lerp(0.7, 0.08, u), tw: 0.9, ext: lerp(1.2, 0.3, u), grip: 0.15 }); P('torso', lerp(-0.32, 0.5, u) * r); P('chest', lerp(-0.12, 0.16, u) * r); P('head', lerp(0.25, -0.45, u) * r); }
+    else pose(this, a, P, A);
   }
   /** Bend a leg so its ankle moves by dy, without turning the foot. */
   reach(n, dy, pitch) {
