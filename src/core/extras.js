@@ -1,2 +1,3 @@
+import { loadDeep } from '../enemies/deep/bodies.js';
 /** Files that newer parts of the game need. Each entry: async (base, small) => {}. Loaded together with everything else. small: Low tier. */
-export const EXTRAS = [];
+export const EXTRAS = [loadDeep];

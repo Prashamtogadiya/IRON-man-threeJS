@@ -42,7 +42,7 @@ export const duel = {
   // ---------------------------------------------------------------- boss stages
   /** Every boss has three stages. At the end of each it is thrown off balance: the moment to go in with the fists. */
   stageUp(e) {
-    const { g } = this; e.stage = (e.stage ?? 1) + 1; e.wind = 0; e.ray = null; e.vol = 0; e.throwing = false; e.guard = 0; g.fx.trails.drop(e.tr); e.tr = null; if (e.state !== 'leap') e.state = 'move'; e.stun = 4.4; e.open = 4.4; e.broken = 4.4; e.rage = true; e.vel.multiplyScalar(0.2);
+    if (e.meta.stage) return e.meta.stage(e, this); const { g } = this; e.stage = (e.stage ?? 1) + 1; e.wind = 0; e.ray = null; e.vol = 0; e.throwing = false; e.guard = 0; g.fx.trails.drop(e.tr); e.tr = null; if (e.state !== 'leap') e.state = 'move'; e.stun = 4.4; e.open = 4.4; e.broken = 4.4; e.rage = true; e.vel.multiplyScalar(0.2);
     g.slow(0.7); g.fx.explode(e.center, e.radius * 1.6 + 1.5, 0xffb070); g.sound.play(e.type === 'vael' ? 'smash' : 'boom', 1, e.center); this.call(e, 'rage'); g.voice.say('stagger'); g.player.shake = Math.max(g.player.shake, 0.6); g.hud.say('Off balance', `Get close and press ${g.input.label('KeyV')}`); g.goals.bump('stages');
   },
   /** It recovers angrier: a wave of force, then what the new stage brings. */
