@@ -8,6 +8,7 @@ import { META } from './forms.js';
  *   id: 'worm',                         one word, used everywhere
  *   stats: { name, hp, dmg, reward, speed },
  *   meta: { make(world) -> rig, r, hh, fly, solid, boss, boom, mid, up, drop,    see forms.js. drop: height above ground at which it leaves the rift
+ *           calm: no falling rocks in the last stage; stage(e, enemies): own end of a stage; stun(e, t, enemies): own answer to a stun; dying(e, dt, enemies): each tick of its own death,
  *           begin(e, enemies), hurt(e, n, at, kind, enemies) -> damage that gets through (0 = none), die(e, enemies) -> true when it plays its own death, end(e, enemies) },
  *   mind(e, dt, P) {},                  one 60 Hz tick; `this` is Enemies
  *   squads: { name: [title, how to beat it, [[id, count], ...], seconds, rift size] },

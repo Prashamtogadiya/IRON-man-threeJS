@@ -37,7 +37,7 @@ export class Puffs extends Cards {
       fragmentShader: `varying vec2 q; varying vec4 vC; varying float k_,sd,wy,vA,fl,hot_; varying vec3 ax; uniform vec3 sunV,sun,sky,flashC; uniform float time; ${NZ}
         void main(){ vec2 e=vec2(q.x*ax.z,q.y), w=e*1.25+sd; float n=vn(w+vec2(0.,k_*1.3))*.55+vn(w*2.3+3.+k_*2.)*.3+vn(w*5.1+9.)*.15; float r=length(q); float d=1.-smoothstep(.34,1.,r+(n-.45)*.95); d*=smoothstep(k_*.9-.3,k_*.9+.18,n+.1); if(d<.006) discard;
           float n2=vn(w+vec2(.32,.24)+vec2(0.,k_*1.3))*.55+vn((w+vec2(.32,.24))*2.3+3.+k_*2.)*.3; vec2 g=vec2(q.x,q.y)+vec2(n-n2-.07)*1.7; vec3 N=normalize(vec3(ax.x*g.x-ax.y*g.y,ax.y*g.x+ax.x*g.y,.75)); float li=clamp(dot(N,sunV)*.62+.42,0.,1.), rim=pow(1.-min(1.,d),2.)*max(0.,-sunV.z)*1.3;
-          vec3 c=vC.rgb*(sky*(.55+.45*N.y)+sun*(li*li*1.15+rim)*(.55+.45*n)); float hot=hot_*smoothstep(.25,.75,n+.25); c+=vec3(1.,.36,.07)*hot*3.6+vec3(1.,.75,.4)*hot*hot*2.2; c+=flashC*fl*vC.rgb*(.4+.6*n);
+          float al=smoothstep(.35,.85,max(vC.r,max(vC.g,vC.b))); vec3 c=vC.rgb*(sky*(.55+.45*N.y)+sun*(mix(li*li*1.15,.38+.7*li,al)+rim)*(.55+.45*n)); /* light spreads inside pale dust and steam, not in soot */ float hot=hot_*smoothstep(.25,.75,n+.25); c+=vec3(1.,.36,.07)*hot*3.6+vec3(1.,.75,.4)*hot*hot*2.2; c+=flashC*fl*vC.rgb*(.4+.6*n);
           float a=d*vA*(1.-k_*k_)*(1.-.45*k_)*min(1.,k_*30.+.4)*smoothstep(0.,1.,wy); gl_FragColor=vec4(c,min(1.,a));` + TONE }), 5);
   }
   /** o: size, to, life, lift, a (thickness), hot, stretch, color [r,g,b], floor */

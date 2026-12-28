@@ -63,14 +63,14 @@ export class Enemies {
     const own = e.meta.die?.(e, this), body = own ? null : this.fall(e); e.body = body; if (!own) g.fx.explode(e.center, e.meta.boom * (body && !e.fly ? 0.55 : 0.8), glow); g.fx.trails.drop(e.tr); e.tr = null; if (e.ws) e.ws.forEach((q, i) => { if (i % 3 === 1) g.fx.explode(q.p, 5, glow); }); g.sound.play('boom', g.near(e.center, 200), e.center); g.world.blast(e.pos, e.radius * 4, body ? 6 : 8); if (e.type !== 'skitter' && e.type !== 'stinger') { g.slow(e.boss ? 0.9 : 0.3); if (e.boss) g.lens.kill(e); } this.call(e, 'die');
     g.director.onKill(e); g.goals.bump('kills'); g.goals.bump(e.type); g.fx.flash(e.center, e.radius * 4, 0xffffff, 0.14); g.fx.ring(e.center, e.radius * 5, glow, undefined, 0.7);
   }
-  stun(e, t) { if (e.broken > 0 || e.meta.fixed) return; e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
+  stun(e, t) { if (e.broken > 0 || e.meta.fixed) return; if (e.meta.stun) return e.meta.stun(e, t, this); e.stun = Math.max(e.stun, t * (e.boss ? 0.35 : 1)); this.g.fx.trails.drop(e.tr); e.tr = null; e.line = 0; if (e.state !== 'leap') { e.state = 'move'; e.wind = 0; e.throwing = false; } }
   shove(e, dir, f) { if (e.meta.fixed) return; if (e.solid) f *= e.boss ? 0.04 : 0.2; if (e.type === 'leviathan') return; e.vel.addScaledVector(dir, f); if (e.type === 'skitter' && Math.abs(f) > 6) { e.vy = 7; e.air = true; } }
 
   step(dt) {
     this.t += dt; const P = this.g.player; this.rigs.tick(this.g.world.id); this.stepTether(dt); this.stepSky(dt); this.stepBodies(dt);
     for (const e of this.list) {
-      e.prev.copy(e.pos); e.pyaw = e.yaw; e.t += dt; e.hitT = Math.max(0, e.hitT - dt * 7); e.guard = Math.max(0, e.guard - dt); e.open = Math.max(0, e.open - dt); e.broken = Math.max(0, e.broken - dt); if (e.rage && e.stun <= 0 && !e.dead) this.enrage(e); if (e.boss && !e.dead) this.skyfall(e, dt); e.tellT = Math.max(0, e.tellT - dt * 1.4);
-      if (e.dead) { e.dead += dt; continue; } if ((e.say ??= rand(1, 5)) > 0 ? (e.say -= dt) <= 0 : true) { e.say = rand(4, 10); if (!e.held) this.call(e, 'idle'); }
+      e.prev.copy(e.pos); e.pyaw = e.yaw; e.t += dt; e.hitT = Math.max(0, e.hitT - dt * 7); e.guard = Math.max(0, e.guard - dt); e.open = Math.max(0, e.open - dt); e.broken = Math.max(0, e.broken - dt); if (e.rage && e.stun <= 0 && !e.dead) this.enrage(e); if (e.boss && !e.dead && !e.meta.calm) this.skyfall(e, dt); e.tellT = Math.max(0, e.tellT - dt * 1.4);
+      if (e.dead) { e.dead += dt; e.meta.dying?.(e, dt, this); continue; } if ((e.say ??= rand(1, 5)) > 0 ? (e.say -= dt) <= 0 : true) { e.say = rand(4, 10); if (!e.held) this.call(e, 'idle'); }
       if (e.held) { this.center(e); continue; } if (e.flung) { this.flying(e, dt); continue; }
       e.grow = Math.min(1, e.grow + dt * 1.1); e.st += dt; e.cd -= dt; e.cd2 -= dt;
       if (e.grow < 1) { e.spd = 0; if (!e.fly) this.ground(e, 0, 0, dt); this.center(e); continue; }

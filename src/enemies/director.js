@@ -53,7 +53,7 @@ export class Director {
     g.save.credits += pay; g.save.wins++; g.goals.bump('closed'); store(g.save); g.sound.play('win'); g.voice.say('win'); g.hud.say(`+${pay.toLocaleString('en-US')} credits`, [`${squad(this.type)[0]} defeated`, fast && 'speed bonus 25%', style >= 0.05 && `${best} hit combo ${Math.round(style * 100)}%`].filter(Boolean).join(', ')); g.hud.cash(); this.state = 'calm'; this.t = rand(11, 22); this.foes = []; this.total = 0; g.player.hp = Math.min(g.player.st.hp, g.player.hp + g.player.st.hp * 0.35);
   }
   render(dt, cam) {
-    if (!this.mesh.visible) return; this.grow += ((this.state === 'warn' ? 1 : 0) - this.grow) * (1 - Math.exp(-3 * dt)); if (this.state !== 'warn' && this.grow < 0.02) this.mesh.visible = false;
+    if (!this.mesh.visible) return; this.grow += ((this.state === 'warn' || this.foes.some((e) => e.w?.gate) ? 1 : 0) - this.grow) * (1 - Math.exp(-3 * dt)); if (this.state !== 'warn' && this.grow < 0.02) this.mesh.visible = false;
     this.mesh.scale.setScalar(this.size * this.grow); this.mesh.material.uniforms.time.value += dt; this.mesh.rotation.y = this.face ?? Math.atan2(cam.position.x - this.mesh.position.x, cam.position.z - this.mesh.position.z);
   }
 }
