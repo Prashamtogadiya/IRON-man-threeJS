@@ -6,6 +6,7 @@ import { waterMaterial } from '../land.js';
 import { trimCity } from '../trim.js';
 import { port } from './port.js';
 import { Grove } from '../plants.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const RX = 215, WATER = -9, QUAY = 597, V = new THREE.Vector3(), A = new THREE.Vector3(), HALF = 516, PITCH = 86;
 /** Blocks that get something special instead of ordinary buildings: 4 = built here, 5 = river. */
 const SPECIAL = { '7,4': 'spire', '4,4': 'twist', '7,7': 'sail', '4,6': 'slant', '3,5': 'bud', '9,5': 'ring', '9,7': 'waist', '6,3': 'twins', '3,3': 'stack', '5,8': 'slant2', '7,2': 'twist2', '10,4': 'bud2', '2,7': 'waist2' };
@@ -81,7 +82,7 @@ export function buildMeridian(w) {
   trimCity(w, k); k.build(); hedge.forEach((L, i) => L.length && w.groves.push(new Grove(w, ['scrub', 'street'][i], L, { time: w.wind, near: 0.8, dye: i ? 0 : 0.6, tint: 0x8fae4e })));
 
   // ---------------------------------------------------------------- water
-  const wm = waterMaterial(0x1b2f34, detail), sea = new THREE.Mesh(new THREE.PlaneGeometry(15000, 6400).rotateX(-Math.PI / 2), wm), river = new THREE.Mesh(new THREE.PlaneGeometry(130, 1800).rotateX(-Math.PI / 2), wm); sea.position.set(0, WATER, QUAY + 3190); river.position.set(RX, WATER, -302); for (const o of [sea, river]) { o.receiveShadow = true; o.renderOrder = 3; w.group.add(o); } w.water = [[RX - 30, -900, 60, 900 + QUAY], [-800, QUAY, 1600, 210]];
+  const wm = waterMaterial(0x1b2f34, detail), sea = new THREE.Mesh(new THREE.PlaneGeometry(15000, 6400).rotateX(-Math.PI / 2), wm), river = new THREE.Mesh(mergeGeometries([new THREE.PlaneGeometry(130, 1139).rotateX(-Math.PI / 2).translate(0, 0, 28.5), new THREE.PlaneGeometry(1150, 760).rotateX(-Math.PI / 2).translate(0, 0, -921)]), wm); sea.position.set(0, WATER, QUAY + 3190); river.position.set(RX, WATER, 0); for (const o of [sea, river]) { o.receiveShadow = true; o.renderOrder = 3; w.group.add(o); } w.water = [[RX - 30, -900, 60, 900 + QUAY], [-800, QUAY, 1600, 210]];
   const M = new THREE.Matrix4(), Q2 = new THREE.Quaternion(), E = new THREE.Euler(), One = new THREE.Vector3(1, 1, 1); let spray = 0, wet = false;
   w.tick = (t) => { wm.userData.time && (wm.userData.time.value = t); wheel_(t); Y.forEach(([x, z, a, s], i) => sails.setMatrixAt(i, M.compose(V.set(x + Math.sin(t * 0.02 + a) * 40, WATER + Math.sin(t * 0.9 + a * 3) * 0.2, z + Math.cos(t * 0.017 + a) * 30), Q2.setFromEuler(E.set(Math.sin(t * 0.8 + a) * 0.05, a + t * 0.01, 0.1 + Math.sin(t * 0.7 + a) * 0.06)), A.setScalar(s)))); sails.instanceMatrix.needsUpdate = true; };
   function wheel_(t) { const [x, y, z, R] = w.wheelAt, a = t * 0.07; w.wheel.rotation.z = a; for (let i = 0; i < 20; i++) { const q = a + (i / 20) * 6.2832; w.cabs.setMatrixAt(i, M.makeTranslation(x - Math.sin(q) * R, y + Math.cos(q) * R, z)); } w.cabs.instanceMatrix.needsUpdate = true; }

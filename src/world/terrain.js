@@ -34,7 +34,7 @@ const SHAPES = {
   city(x, z, s) { const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14); if (m <= 0) return 0; const e = smooth(m / 150), far = smooth((Math.hypot(x, z) - 860) / 520); return e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) + far * (40 + peaks(x / 420, z / 420, s + 9) * 330); },
   bay(x, z, s) { // the same city ground, with a river through it and the sea on one side
     const m = Math.max(Math.abs(x), Math.abs(z)) - (CITY.HALF + CITY.ROAD / 2 + 14), d = Math.abs(x - 215), wide = Math.abs(x) > 562, sea = wide ? smooth((z - 500) / 110) : z > 597 ? 1 : 0; if (sea >= 1) return -10.2; if (!wide && z > 533) return d < 31 ? -10.2 : -1.6; if (m <= 0) return d < 31 ? -10.2 : 0;
-    const e = smooth(m / 150), away = smooth((330 - z) / 420), far = smooth((Math.hypot(x, z) - 860) / 520) * away; let h = e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) * smooth((470 - z) / 200) + far * (40 + peaks(x / 420, z / 420, s + 9) * 330); if (z < -541) h = lerp(-10.2, h, smooth((d - 30) / (60 - (z + 541) * 0.85))); return lerp(h, -10.2, sea);
+    const e = smooth(m / 150), away = smooth((330 - z) / 420), far = smooth((Math.hypot(x, z) - 860) / 520) * away; let h = e * fbm(x / 170, z / 170, s) * 34 * smooth(m / 60) * smooth((470 - z) / 200) + far * (40 + peaks(x / 420, z / 420, s + 9) * 330); if (z < -541) h = lerp(-10.2 + 14 * smooth((-z - 1020) / 240), h, smooth((d - 30 + 90 * fbm(x / 90, z / 90, s + 5) - 45) / (60 - (z + 541) * 0.85))); return lerp(h, -10.2, sea); // up in the hills it widens into a lake
   },
   dunes(x, z, s) {
     const r = Math.hypot(x, z), wx = x + (fbm(x / 210, z / 210, s) - 0.5) * 170, wz = z + (fbm(x / 210 + 9, z / 210, s + 3) - 0.5) * 120;
