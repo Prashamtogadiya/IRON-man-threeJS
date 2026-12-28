@@ -1,3 +1,4 @@
+import { lean } from './thin.js';
 import * as THREE from 'three';
 import { bin, bitmap, group, json } from '../core/depot.js';
 import { farPatch } from './sunshadow.js';
@@ -60,7 +61,7 @@ export class Grove {
   }
   show(x, z, view = null) {
     if (this.seen && Math.hypot(x - this.seen[0], z - this.seen[1]) < 7 && this.stamp === view?.n) return; this.seen = [x, z]; this.stamp = view?.n; const { at, tint } = this, sets = this.far ? [this.hi, this.lo, this.far] : [this.hi, this.lo], k = [0, 0, 0];
-    for (let i = 0; i < this.n; i++) { const o = i * 16; if (view && !view.see(at[o + 12], at[o + 14], at[o + 5] * this.K.tall)) continue; const d = Math.hypot(at[o + 12] - x, at[o + 14] - z), f = d < this.near ? 0 : this.far && d > 95 ? 2 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
+    for (let i = 0; i < this.n; i++) { const o = i * 16; if (view && !view.see(at[o + 12], at[o + 14], at[o + 5] * this.K.tall)) continue; const d = Math.hypot(at[o + 12] - x, at[o + 14] - z), f = d < this.near ? 0 : this.far && d > 95 - 45 * lean.k ? 2 : 1, D = sets[f], n = k[f]++; for (const m of D) for (let j = 0; j < 16; j++) m.instanceMatrix.array[n * 16 + j] = at[o + j]; if (D[1]) for (let j = 0; j < 3; j++) D[1].instanceColor.array[n * 3 + j] = tint[i * 3 + j]; }
     sets.forEach((D, f) => { for (const m of D) { m.count = k[f]; m.visible = k[f] > 0; m.instanceMatrix.needsUpdate = true; } if (D[1]) D[1].instanceColor.needsUpdate = true; });
   }
 }

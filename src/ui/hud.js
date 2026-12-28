@@ -91,7 +91,7 @@ export class Hud {
     tag.style.display = t ? 'block' : 'none'; this.pinned = t ?? null; if (t) { this.pin(cam); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`); }
     $('threat').style.display = foes.length && !G.run ? 'block' : 'none'; if (foes.length) { const boss = foes.some((e) => e.boss); cls($('threat'), 'boss', boss); this.tlag = d.hp > this.tlag ? d.hp : this.tlag + (d.hp - this.tlag) * Math.min(1, dt * 3); set($('tname'), (d.type === 'surge' ? `Rift surge, wave ${d.wave} of 3` : boss ? ((e) => `${e.name}${e.broken > 0 ? ', off balance' : ''}`)(foes.find((e) => e.boss)) : new Set(d.foes.map((e) => e.type)).size > 1 ? `${d.label} (${foes.length})` : foe)); bar(this.th, d.hp); bar(this.tl, this.tlag); }
     { const t = this.hintT || (this.tick % 6 === 0 ? (this.moveT = ab.melee.hint()) : this.moveT) || ''; set($('hint'), t); } this.warnings(cam); this.goalsPanel(G);
-    const lite = 1; ++this.tick; if (this.tick % (2 * lite) === 0) this.compass(p, foes, d, G); if (this.tick % (3 * lite) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
+    const slow = g.quality.name === 'low'; ++this.tick; if (slow || this.tick % 2 === 0) this.compass(p, foes, d, G); if (this.tick % (slow ? 2 : 3) === 1) this.drawMap(p, foes, d, G); if (this.tick % 20 === 0) set($('perf'), sv.opt.fps ? `${Math.round(g.quality.fps)} fps` : '');
   }
   /** Arrows round the crosshair for anything about to hit from outside the view, plus the hunter count. */
   warnings(cam) {

@@ -1,4 +1,5 @@
 // WebGPU counterpart of core/quality.js: same tiers and the same live resolution control, different renderer and post effects.
+import { guess, below } from './cards.js';
 import * as THREE from 'three';
 import { pass, uniform, uv, vec2, vec3, vec4, float, Fn, Loop, If, fog, mix, smoothstep, clamp, length, floor, fract, normalize, pow, max, min, dot, cos, sin, sqrt, step, exp, uniformArray, screenCoordinate, positionWorld, cameraPosition, renderOutput, convertToTexture, acesFilmicToneMapping, sRGBTransferEOTF, sRGBTransferOETF, textureSize, int, perspectiveDepthToViewZ } from 'three/tsl';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
@@ -21,12 +22,14 @@ export class Quality {
     r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; out.renderer = r; Object.defineProperty(r, 'compile', { value: () => this.compile() }); let au = true; const q = this; Object.defineProperty(r.shadowMap, 'autoUpdate', { get: () => au, set(v) { au = v; if (q.sun) q.sun.shadow.autoUpdate = v; } });
     this.integrated = true; this.scale = 1; this.avg = 16.7; this.hold = 0; this.fps = 60; this.sunU = uniform(new THREE.Vector3()); this.tint = uniform(new THREE.Color());
     // the browser gives the WebGPU adapter no full name, so ask WebGL what the graphics chip is called
-    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), ext = gl?.getExtension('WEBGL_debug_renderer_info'); this.gpu = String(gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : ''); gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.integrated = /intel|uhd|iris|swiftshader|basic render|vega \d\b/i.test(this.gpu) && !/arc/i.test(this.gpu);
+    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), ext = gl?.getExtension('WEBGL_debug_renderer_info'); this.gpu = String(gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : ''); gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.fit_ = guess(this.gpu); this.integrated = this.fit_ === 'low';
     this.ready = r.init().then(() => { if (!r.backend.isWebGPUBackend) { location.replace('/'); return new Promise(() => {}); } /* no WebGPU here: open the normal version instead */ });
   }
   get gpuName() { return this.gpu.replace(/^ANGLE \([^,]*, ?/, '').replace(/ ?\(?0x.*$/, '').replace(/ Direct3D.*/, '').trim() + ', WebGPU'; }
+  /** What auto stands for on this PC: by the name of the card, or lower if play has shown that it is too much. */
+  get best() { const o = this.opt?.auto; return o in TIERS ? o : this.fit_; }
   apply(choice, scene, camera) {
-    this.name = choice === 'auto' ? (this.integrated ? 'low' : 'high') : choice; const t = this.tier = TIERS[this.name], r = this.renderer; this.scene = scene; this.camera = camera; this.composer?.dispose(); this.composer = null; r.shadowMap.enabled = t.shadow > 0; this.fogNodes(scene);
+    this.auto = choice === 'auto'; this.name = this.auto ? this.best : choice; this.heavy = 0; const t = this.tier = TIERS[this.name], r = this.renderer; this.scene = scene; this.camera = camera; this.composer?.dispose(); this.composer = null; r.shadowMap.enabled = t.shadow > 0; this.fogNodes(scene);
     if (t.bloom) { r.toneMapping = THREE.NoToneMapping; this.composer = this.post(scene, camera, t); } else r.toneMapping = THREE.NoToneMapping;
     out.direct = !this.composer; r.outputColorSpace = out.direct ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace; // Low: materials write final colours themselves, which saves a full-screen copy
    
@@ -55,7 +58,7 @@ export class Quality {
   resize() { const w = innerWidth, h = innerHeight, r = this.renderer; r.setPixelRatio(Math.min(devicePixelRatio, 1.25) * this.scale); r.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   aimRays(world) { this.sun = world.sun; if (!this.composer) return; const s = this.sunU.value.copy(world.sunDir).multiplyScalar(1000).add(this.camera.position).project(this.camera), front = V.copy(world.sunDir).applyQuaternion(this.camera.quaternion.clone().invert()).z < 0, m = Math.max(Math.abs(s.x), Math.abs(s.y)); s.set(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5, front ? world.hours.rays * Math.max(0, Math.min(1, 2.2 - m)) : 0); this.tint.value.copy(world.hours.flare); }
   tick(ms) {
-    if (ms > 250) return; this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg; this.hold -= ms / 1000; if (this.hold > 0) return; let s = this.scale; if (this.avg > 18.6) s -= this.avg > 26 ? 0.1 : 0.05; else if (this.avg < 17.0) s += 0.03; s = cl(s, this.tier.minScale, this.tier.maxScale);
+    if (ms > 250) return; this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg; this.hold -= ms / 1000; if (this.auto && this.name !== 'low') { this.heavy = this.avg > 28 && this.scale <= this.tier.minScale + 0.001 ? this.heavy + ms / 1000 : Math.max(0, this.heavy - ms / 4000); if (this.heavy > 15) { this.heavy = -1e9; this.tooMuch?.(below[this.name]); } } if (this.hold > 0) return; let s = this.scale; if (this.avg > 18.6) s -= this.avg > 26 ? 0.1 : 0.05; else if (this.avg < 17.0) s += 0.03; s = cl(s, this.tier.minScale, this.tier.maxScale);
     if (Math.abs(s - this.scale) > 0.001) { this.hold = s < this.scale ? 1 : 5; this.scale = s; this.resize(); } else this.hold = 0.5;
   }
   /** Draw everything once, hidden effects included, so nothing has to be compiled in the middle of a fight. */

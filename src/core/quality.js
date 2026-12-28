@@ -3,10 +3,12 @@ import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect,
 import { N8AOPostPass } from 'n8ao';
 import { clamp } from './util.js';
 import { TIERS } from '../gpu/tiers.js';
+import { guess, below } from '../gpu/cards.js';
 import { SunRays, Sharpen } from './rays.js';
 import { Bounce, Rush, Steady } from './deep.js';
 import { Shutter } from './half.js';
 import { Lite } from './lite.js';
+import { Pace } from './pace.js';
 const sunC = new THREE.Color();
 
 export { TIERS };
@@ -23,12 +25,14 @@ export class Quality {
     r.info.autoReset = false;
     const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    this.integrated = /intel|uhd|iris|swiftshader|basic render|vega \d\b/i.test(this.gpu) && !/arc/i.test(this.gpu);
+    this.fit_ = guess(this.gpu); this.integrated = this.fit_ === 'low';
     this.scale = 1; this.avg = 16.7; this.hold = 0; this.fps = 60;
   }
   get gpuName() { return this.gpu.replace(/^ANGLE \([^,]*, ?/, '').replace(/ ?\(?0x.*$/, '').replace(/ Direct3D.*/, '').trim(); }
+  /** What auto stands for on this PC: by the name of the card, or lower if play has shown that it is too much. */
+  get best() { const o = this.opt?.auto; return o in TIERS ? o : this.fit_; }
   apply(choice, scene, camera) {
-    this.name = choice === 'auto' ? (this.integrated ? 'low' : 'high') : choice;
+    this.auto = choice === 'auto'; this.name = this.auto ? this.best : choice; this.heavy = 0;
     const t = this.tier = TIERS[this.name];
     this.scene = scene; this.camera = camera;
     this.composer?.dispose(); this.lite?.dispose(); this.composer = this.lite = this.rays = this.rush = this.bounce = this.steady = null;
@@ -52,7 +56,7 @@ export class Quality {
     } else { r.toneMapping = THREE.NoToneMapping; this.lite = new Lite(r); }
     r.setOpaqueSort(this.lite ? nearFirst : null);
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
-    this.scale = this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
+    this.pace = this.lite ? new Pace(this) : null; this.scale = this.pace ? this.pace.start() : this.integrated ? Math.min(0.7, t.maxScale) : t.maxScale;
     this.hold = 1.5; this.resize();
   }
   /** Gets the shaders of something that will soon appear, on other threads, so that the picture does not stop for them. Asked for in the same target as the real picture: the target is part of the program. */
@@ -69,6 +73,8 @@ export class Quality {
     this.composer?.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
+  /** Pixels of the window at full sharpness. */
+  area() { return innerWidth * innerHeight * Math.min(devicePixelRatio, 1.25) ** 2; }
   /** Height of the drawing in pixels, for things whose size is given in pixels. */
   get high() { return this.lite ? this.lite.h : this.renderer.domElement.height; }
   aimRays(world) { this.rays?.aim(this.camera, world.sunDir, sunC.copy(world.hours.flare), world.hours.rays); }
@@ -77,8 +83,11 @@ export class Quality {
   tick(ms) {
     if (ms > 250) return; // tab switch
     this.avg += (ms - this.avg) * 0.05; this.fps = 1000 / this.avg;
-    this.hold -= ms / 1000;
+    this.hold -= ms / 1000; this.pace?.tick(ms / 1000);
+    // auto was too much for this card: below 36 pictures a second for a while, although the drawing is as small as it may get
+    if (this.auto && this.name !== 'low') { this.heavy = this.avg > 28 && this.scale <= this.tier.minScale + 0.001 ? this.heavy + ms / 1000 : Math.max(0, this.heavy - ms / 4000); if (this.heavy > 15) { this.heavy = -1e9; this.tooMuch?.(below[this.name]); } }
     if (this.hold > 0) return;
+    if (this.pace) { const s = this.pace.next(this.avg, this.scale); if (Math.abs(s - this.scale) > 0.001) { this.scale = s; this.resize(); } return; }
     let s = this.scale;
     if (this.avg > 18.6) s -= this.avg > 26 ? 0.1 : 0.05;
     else if (this.avg < 17.0) s += 0.03;
