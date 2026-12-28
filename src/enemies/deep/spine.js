@@ -34,8 +34,8 @@ export class Spine {
     const x = Math.min((d - h) / ds, this.n - 1.001), i = x | 0; out.copy(p[i]).lerp(p[i + 1], x - i); up?.copy(u[i]).lerp(u[i + 1], x - i); return out;
   }
   /** One bow from a hole in the ground up to the tip of the head. look: where the head points. back: which side of the ring is on top, at the hole. */
-  stand(base, tip, look, back, bend) {
-    const { p, u, n, ds } = this, L = base.distanceTo(tip), m0 = L * bend, m1 = L * 1.25; let i = 0, left = 0; a.copy(tip); this.head.copy(tip); this.dir.copy(look);
+  stand(base, tip, look, back, bend, rise = 1.25) {
+    const { p, u, n, ds } = this, L = base.distanceTo(tip), m0 = L * bend, m1 = L * rise; let i = 0, left = 0; a.copy(tip); this.head.copy(tip); this.dir.copy(look);
     for (let k = 1; k <= 60 && i < n; k++) { // the bow is walked in small steps and a point is set every ds metres
       const t = k / 60, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2;
       b.set(tip.x * h0 - look.x * m0 * h1 + base.x * h2, tip.y * h0 - look.y * m0 * h1 + base.y * h2 - m1 * h3, tip.z * h0 - look.z * m0 * h1 + base.z * h2); const l = a.distanceTo(b); let s = ds - left; while (s <= l && i < n) { p[i++].copy(a).lerp(b, s / (l || 1)); s += ds; } left = l - (s - ds); a.copy(b);
@@ -53,7 +53,7 @@ export class Spine {
       for (let i = 0; i < N; i++) this.link(i, i + 1, ds, 1, false); for (let i = 0; i + 5 <= N; i++) this.link(i, i + 5, ds * 4.72, 0.5, true); // muscles keep it from folding
       for (let i = 0; i <= N; i++) if (free[i]) { const q = p[i], y = ground(q.x, q.z) + rad(i * ds) * 0.8; if (q.y < y) { q.y = y; const w = o[i]; w.x += (q.x - w.x) * 0.22; w.z += (q.z - w.z) * 0.22; w.y += (q.y - w.y) * 0.75; } }
     }
-    for (let i = 0; i <= N; i++) { b.copy(p[Math.max(0, i - 1)]).sub(p[i + 1]).normalize(); const w = this.u[i]; if (Math.abs(b.y) < 0.8) w.lerp(Y, 0.012); w.addScaledVector(b, -w.dot(b)).normalize(); }
+    for (let i = 0; i <= N; i++) { b.copy(p[Math.max(0, i - 1)]).sub(p[Math.min(n - 1, i + 1)]).normalize(); const w = this.u[i]; if (Math.abs(b.y) < 0.8) w.lerp(Y, 0.012); w.addScaledVector(b, -w.dot(b)).normalize(); }
     this.head.copy(p[0]); this.dir.copy(p[0]).sub(p[4]).normalize(); this.up.copy(this.u[1]); this.square();
   }
   link(i, j, L, k, far) { const P = this.p[i], Q = this.p[j], fi = this.free[i], fj = this.free[j]; if (!fi && !fj) return; a.copy(Q).sub(P); const d = a.length() || 1e-3; if (far && d > L) return; a.multiplyScalar(((d - L) / d) * k * (fi && fj ? 0.5 : 1)); if (fi) P.add(a); if (fj) Q.sub(a); }

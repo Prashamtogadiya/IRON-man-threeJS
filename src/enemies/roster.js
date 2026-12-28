@@ -5,3 +5,4 @@ import './army/guard.js';
 import './army/goliath.js';
 import './army/ship.js';
 import './deep/sandmaw.js';
+import './deep/undertow.js';
