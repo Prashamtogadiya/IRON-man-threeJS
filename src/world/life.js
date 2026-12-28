@@ -3,6 +3,7 @@ import { CITY } from '../config.js';
 import { rng, buildParts, part } from '../core/util.js';
 import { blade } from '../player/plates.js';
 import { cards } from '../fx/sheets.js';
+import { smokeColumns } from '../fx/column.js';
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), { N, PITCH } = CITY, HALF = CITY.HALF;
 
 const AIR = { // clouds: colour, count, height; low: ground mist; wing: what flies here
@@ -21,7 +22,7 @@ export class Life {
     const near = () => { if (world.wild) { const [x, z] = around(520); return [x, land.at(x, z), z]; } const a = -HALF + Math.floor(r() * (N + 1)) * PITCH + (r() - 0.5) * 9, b = (r() - 0.5) * 2 * HALF; return r() < 0.5 ? [a, -0.14, b] : [b, -0.14, a]; };
     if (A.mist && full) { const [c, n, o, d] = A.mist; put(cards(Array.from({ length: n * 3 }, () => { const [x, y, z] = near(); return [x, y + 2.5, z, 9 + r() * 9]; }), { map: 'wisp', color: c, fade: 22, far: 190, opacity: o * 1.5, drift: d, dark: 0.75 })); }
     if (A.steam && full) { const L = []; for (let i = 0; i < 46; i++) { const [x, y, z] = near(); for (let j = 0; j < 3; j++) L.push([x + (r() - 0.5) * 0.4, y + 0.3, z + (r() - 0.5) * 0.4, 1.3 + r() * 0.8]); } put(cards(L, { map: 'wisp', color: A.steam, fade: 5, far: 150, opacity: 0.5, rise: 3.2, dark: 0.7, speed: 14 })); }
-    if (A.smoke) { const L = []; for (const [x, y, z, s] of world.smokes ?? []) for (let j = 0; j < 22 * k; j++) L.push([x + (r() - 0.5) * 5 * s, y + r() * 5, z + (r() - 0.5) * 5 * s, (14 + r() * 13) * s]); put(cards(L, { map: 'cloud', color: A.smoke, fade: 34, far: 1300, opacity: 0.34, rise: 0.5, dark: 0.45, speed: 6 })); }
+    if (A.smoke) put(smokeColumns((world.smokes ?? []).map(([x, y, z, s]) => [x, y, z, s * (0.75 + r() * 0.8)]), { color: A.smoke, sun: def.sunDir, light: def.sky.sun }));
     if (A.birds) this.flock(...A.birds, r); if (A.traffic) this.traffic(r, full ? 340 : 110);
   }
   flock(color, n, size, r) {

@@ -7,7 +7,7 @@ import { far, COVER } from './sunshadow.js';
 const N = 64, noise = { value: null };
 EXTRAS.push(async (base, small) => { if (small || noise.value) return; const t = new THREE.Data3DTexture(new Uint8Array(await (await fetch(`${base}sky/clouds.bin`)).arrayBuffer()), N, N, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; noise.value = t; }); // made by tools/cloudnoise.py
 /** Per world: height of the layer, thickness, how much of the sky it covers, density, colour, drift, how dark the ground gets under them. */
-export const LAYER = { prime: [330, 250, 0.4, 1, 0xffffff, 6, 0.62], neon: [320, 160, 0.42, 0.8, 0xb59ae8, 3, 0], cinder: [330, 170, 0.45, 1.1, 0x6f564a, 7, 0.4], cryon: [300, 190, 0.42, 0.9, 0xf6faff, 8, 0.5], dune: [380, 130, 0.3, 0.75, 0xffe9cf, 4, 0.45], xanthe: [240, 130, 0.36, 0.75, 0xc49bff, 3, 0] };
+export const LAYER = { prime: [330, 250, 0.4, 1, 0xffffff, 6, 0.62], neon: [320, 160, 0.42, 0.8, 0xb59ae8, 3, 0], cinder: [330, 170, 0.45, 1.1, 0x6f564a, 7, 0.4], cryon: [620, 90, 0.18, 0.3, 0xfff1e6, 8, 0.25], dune: [520, 60, 0.2, 0.28, 0xfff3e2, 5, 0.2], xanthe: [240, 130, 0.36, 0.75, 0xc49bff, 3, 0] };
 const C = new THREE.Color(), D = new THREE.Color(), V4 = new THREE.Vector4();
 
 /** The walk through the clouds. Gives light already multiplied by how much it covers, and the cover itself. */
