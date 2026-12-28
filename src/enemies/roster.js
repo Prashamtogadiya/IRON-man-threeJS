@@ -11,3 +11,4 @@ import './sky/stone.js';
 import './engine/tick.js';
 import './engine/mirage.js';
 import './engine/lattice.js';
+import './prism/prism.js';

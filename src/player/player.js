@@ -188,7 +188,7 @@ export class Player {
     if (this.invuln > 0 || this.dash) return false;
     if (this.g.abilities.shield > 0) { this.g.fx.px.hitT = 1; this.g.sound.play('block'); return false; }
     this.g.abilities.breakCombo();
-    if (this.g.modes.rule('glass')) n *= 2; if (this.g.modes.rule('quick')) n *= 1.5; if (this.g.abilities.overdrive > 0) n *= 0.5; if (this.g.abilities.melee.active) { n *= this.g.abilities.melee.b.act === 'finish' ? 0 : this.g.skills.on('bulwark') ? 0.25 : 0.6; knock = 0; }
+    if (this.g.modes.rule('glass')) n *= 2; if (this.g.modes.rule('quick')) n *= 1.5; if (this.g.abilities.overdrive > 0) n *= 0.5; if (this.g.abilities.melee.active) { n *= this.g.abilities.melee.b.fin ? 0 : this.g.skills.on('bulwark') ? 0.25 : 0.6; knock = 0; }
     const C = this.g.abilities.arsenal.colossus; if (C.full) { C.soak(n); knock *= 0.15; } else this.hp -= n; this.hurtT = 0; this.shake = Math.max(this.shake, clamp(n / 700, 0.12, 0.8)); this.g.sound.play('hurt'); this.g.hud.hurt(from, n); { const dx = from.x - this.pos.x, dz = from.z - this.pos.z, l = Math.hypot(dx, dz) || 1, s = Math.sin(this.facing), c = Math.cos(this.facing); this.suit.scar(b.set(dx, clamp(from.y - this.pos.y, -l, l) * 0.6, dz), clamp(n / 900, 0.25, 0.8)); this.suit.motion.hit((dx * s + dz * c) / l, (dx * c - dz * s) / l, clamp(n / 420, 0.25, 1.3)); }
     this.g.input.rumble(clamp(n / 500, 0.2, 1), 160); if (C.full) return true; if (this.hp > 0 && this.hp < this.st.hp * 0.3) this.g.voice.say(this.hp < this.st.hp * 0.12 ? 'crit' : 'low', true);
     { // the whole body goes with the blow
