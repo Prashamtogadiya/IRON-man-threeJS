@@ -47,7 +47,7 @@ export class World {
     this.spots = []; this.places = here.map((p) => p.build(this)).filter(Boolean);
     if (this.detail) this.buildWoods(); this.buildGate(); this.buildGrass(); this.buildSky(); this.hours = new Hours(this); this.farMap = bakeFar(this, this.wild ? 1000 : 720); if (this.detail) this.skylight = new Skylight(this, this.wild ? 1000 : 600); if (id !== 'prime') this.bakeReflections(); this.life = new Life(this); if (quality.tier.clouds && !quality.renderer.isWebGPURenderer) { this.clouds = new Clouds(this); if (this.life.sky) this.life.sky.visible = false; } this.hours.start(quality.hour); this.skylight?.now(); restPlants(new Set([...this.groves.map((g) => g.K), ...(this.woods?.used ?? [])]));
     if (!this.wild && props.ready) this.street = new Street(this); this.scatter = new Scatter(this); this.breach = new Breach(this);
-    if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 170 : 34) * (id === 'cryon' ? 0.5 : 1)));
+    if (!this.wild && id !== 'cinder' && crowd.ready) this.people = new People(this, Math.round((this.detail ? 230 : 40) * (id === 'cryon' ? 0.5 : 1)));
     physics.step(); // builds the query structures before the first ray cast
   }
 
@@ -242,7 +242,7 @@ export class World {
   bakeLamps(list) {
     const { def } = this, L = list.map(([x, z, ry]) => [x + Math.cos(ry) * 1.6, 6.3, z - Math.sin(ry) * 1.6, 1, 27]), r = rng(def.seed + 91); for (const b of this.buildings) { if (b.ghost || b.y !== 0 || b.round || b.sy < 9) continue; const shop = (def.shops ?? 0) > 0.05 ? 1 : 0.35; for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const w = nx ? b.sz : b.sx, n = Math.round(w / 6.5); for (let i = 0; i < n; i++) { if (r() > 0.62 * shop + 0.1) continue; const t = ((i + 0.5) / n - 0.5) * w; L.push([b.x + nx * (b.sx / 2 - 0.2) + (nx ? 0 : t), 2.6, b.z + nz * (b.sz / 2 - 0.2) + (nz ? 0 : t), 0.1 + r() * 0.16, 11, nx, nz]); } } } lampMap(L);
   }
-  buildCars() { const d = this.detail, dead = this.id === 'cinder' || this.id === 'cryon'; this.traffic = new Cars(this, d ? 60 : 34, dead ? 0 : d ? 52 : 22); this.cars = this.traffic.list; if (!dead) this.lights = signals(this, buildParts, part); }
+  buildCars() { const d = this.detail, dead = this.id === 'cinder' || this.id === 'cryon'; this.traffic = new Cars(this, dead ? (d ? 60 : 34) : d ? 120 : 44, dead ? 0 : d ? 92 : 24); this.cars = this.traffic.list; if (!dead) this.lights = signals(this, buildParts, part); }
   buildGate() { // the multiverse gate in the central park
     const g = this.gate = new THREE.Group(); g.position.set(0, 0, 0);
     const mat = new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.4, metalness: 0.7 }); textured(mat, { layer: MAT.metal, scale: 0.3, tint: 0.5, detail: this.detail });

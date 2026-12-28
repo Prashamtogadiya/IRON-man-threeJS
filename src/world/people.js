@@ -35,14 +35,17 @@ export class People {
   corner(p, c = p.c, q = p.q) { return [-HALF + (c[0] + 0.5) * PITCH + q[0] * p.lane, -HALF + (c[1] + 0.5) * PITCH + q[1] * p.lane]; }
   /** Put someone on a pavement between rmin and rmax metres from a point. */
   place(p, px, pz, rmin, rmax) {
-    const r = this.r; for (let i = 0; i < 30; i++) { p.c = [Math.floor(r() * N), Math.floor(r() * N)]; p.q = [r() < 0.5 ? -1 : 1, r() < 0.5 ? -1 : 1]; const a = this.corner(p), m = p.c.some((c) => c === N / 2 || c === N / 2 - 1) && Math.hypot(a[0], a[1]) < 90; if (m) continue; const ax = r() < 0.5 ? 0 : 1, k = r(); p.x = a[0]; p.z = a[1]; const b = [a[0], a[1]]; b[ax] -= p.q[ax] * p.lane * 2 * k; p.x = b[0]; p.z = b[1]; const d = Math.hypot(p.x - px, p.z - pz); if (d >= rmin && d <= rmax) break; }
+    const r = this.r; p.park = this.w.id !== 'cryon' && Math.hypot(px, pz) < 150 && r() < 0.3; if (p.park) { this.stroll(p); p.x = p.to[0]; p.z = p.to[1]; if (Math.hypot(p.x - px, p.z - pz) < rmin) p.park = false; else { this.stroll(p); p.fear = 0; p.want = p.clip = r() < 0.4 ? (r() < 0.6 ? 'talk' : 'idle') : 'stroll'; p.wait = p.want === 'stroll' ? 0 : 15 + r() * 40; p.yaw = Math.atan2(p.to[0] - p.x, p.to[1] - p.z); p.was = null; p.k = 1; p.sp = 0; return; } } for (let i = 0; i < 30; i++) { p.c = [Math.floor(r() * N), Math.floor(r() * N)]; p.q = [r() < 0.5 ? -1 : 1, r() < 0.5 ? -1 : 1]; const a = this.corner(p), m = p.c.some((c) => c === N / 2 || c === N / 2 - 1) && Math.hypot(a[0], a[1]) < 90; if (m) continue; const ax = r() < 0.5 ? 0 : 1, k = r(); p.x = a[0]; p.z = a[1]; const b = [a[0], a[1]]; b[ax] -= p.q[ax] * p.lane * 2 * k; p.x = b[0]; p.z = b[1]; const d = Math.hypot(p.x - px, p.z - pz); if (d >= rmin && d <= rmax) break; }
     p.to = this.corner(p); p.fear = 0; p.want = p.clip = r() < 0.22 ? (r() < 0.6 ? 'talk' : 'idle') : p.slow ? 'stroll' : 'walk'; p.wait = p.want === 'talk' || p.want === 'idle' ? 15 + r() * 40 : 0; p.yaw = p.wait ? r() * 6.283 : Math.atan2(p.to[0] - p.x, p.to[1] - p.z); p.was = null; p.k = 1; p.sp = 0;
   }
   /** Next corner: along this block, or over the crossing to the next one. away: a point to run from. */
   next(p, away) {
+    if (p.park) { if (away) { const a = Math.atan2(p.x - away.x, p.z - away.z) + (this.r() - 0.5); p.to = [clamp(p.x + Math.sin(a) * 40, -72, 72), clamp(p.z + Math.cos(a) * 40, -72, 72)]; } else this.stroll(p); return; }
     const o = []; for (const ax of [0, 1]) { const q = [...p.q]; q[ax] *= -1; o.push([p.c, q]); const c = [...p.c]; c[ax] += p.q[ax]; if (c[ax] >= 0 && c[ax] < N) o.push([c, q]); }
     const at = this.corner(p), pick = away ? o.sort((a, b) => { const A = this.corner(p, ...a), B = this.corner(p, ...b); return Math.hypot(B[0] - away.x, B[1] - away.z) - Math.hypot(A[0] - away.x, A[1] - away.z); })[0] : o[Math.floor(this.r() * o.length)]; if (!pick) return; p.c = pick[0]; p.q = pick[1]; p.to = this.corner(p); if (Math.hypot(...p.to) < 60) { p.c = [p.c[0], p.c[1]]; p.q = p.q.map((x) => -x); p.to = at; }
   }
+  /** Somewhere else in the park: along the round path or out to one of the corners. */
+  stroll(p) { const r = this.r, a = r() * 6.283, d = 24 + r() * 44; p.to = [Math.sin(a) * d, Math.cos(a) * d]; }
   /** Something frightening happened here. */
   alarm(at, range) { for (const p of this.list) { const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < range) { if (p.fear <= 0) this.next(p, at); p.fear = Math.max(p.fear, 5 + this.r() * 5); p.from = { x: at.x, z: at.z }; p.wait = 0; if (d < range * 0.25 && this.r() < 0.35) p.want = 'cower'; } } }
   cheer(at, range) { for (const p of this.list) if (Math.hypot(p.x - at.x, p.z - at.z) < range) { p.fear = 0; p.want = 'cheer'; p.wait = 4 + this.r() * 4; p.face = at; } }
