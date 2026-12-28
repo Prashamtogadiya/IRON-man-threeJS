@@ -59,7 +59,7 @@ class Game {
   load(id) {
     if (!WORLDS[id]) id = 'prime';
     this.lens?.end(true); this.enemies.clear(true); this.shots.clear(); this.events.clear(); this.ally?.reset(); if (this.story && this.story.ch) this.story.stop(true); if (this.modes?.kind) { this.modes.kind = null; } this.world?.dispose(); this.fx.beam.visible = false;
-    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = this.world.def.land?.type === 'sand' ? 0xd2a06c : this.world.def.land ? 0x6f66a0 : this.world.def.snow ? 0xe6eef4 : 0;
+    this.physics.reset(WORLDS[id].gravity); this.world = new World(id, this.scene, this.physics, this.quality, this.photo[id]); this.world.game = this; this.fx.clear(); this.fx.world = this.world; this.sound.setWorld(id); this.fx.dustC = { sand: 0xd2a06c, ash: 0x7a6053, ice: 0xe6eef4 }[this.world.def.land?.type] ?? (this.world.def.land ? 0x6f66a0 : 0);
     this.fx.sunC.set(this.world.def.sky.sun).multiplyScalar(this.world.def.sun > 1.5 ? 1 : 0.32); this.player.spawn(); this.abilities.reset(); this.director.reset(); this.goals.setWorld(this.world); this.hud.setWorld(this.world); this.save.world = id; store(this.save);
     this.player.suit.setSky(this.scene.environment, 0.7 + this.world.def.env * 0.95); this.player.render(0, 1, this.camera);
     foes.upload = (t) => this.quality.renderer.initTexture(t); const { rigs } = this.enemies, r = rigs.make('skitter', id); r.anim(0, { spd: 0 }, 0.016); this.scene.add(r.root); this.quality.renderer.compile(this.scene, this.camera); rigs.give(r); // the first monster to appear must not stop the game
