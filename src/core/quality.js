@@ -9,6 +9,7 @@ import { Bounce, Rush, Steady } from './deep.js';
 import { Shutter } from './half.js';
 import { Lite } from './lite.js';
 import { Pace } from './pace.js';
+import { Warm } from './warm.js';
 const sunC = new THREE.Color();
 
 export { TIERS };
@@ -26,7 +27,7 @@ export class Quality {
     const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
     this.gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     this.fit_ = guess(this.gpu); this.integrated = this.fit_ === 'low';
-    this.scale = 1; this.avg = 16.7; this.hold = 0; this.fps = 60;
+    this.warmer = new Warm(r); this.scale = 1; this.avg = 16.7; this.hold = 0; this.fps = 60;
   }
   get gpuName() { return this.gpu.replace(/^ANGLE \([^,]*, ?/, '').replace(/ ?\(?0x.*$/, '').replace(/ Direct3D.*/, '').trim(); }
   /** What auto stands for on this PC: by the name of the card, or lower if play has shown that it is too much. */
@@ -101,7 +102,10 @@ export class Quality {
   render(dt) {
     // The sharp shadow map is redrawn every other frame; its matrix and image stay a matched pair.
     this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = this.tier.shadow > 0 && (this.odd = !this.odd);
-    this.renderer.info.reset();
+    this.renderer.info.reset(); const W = this.warmer, undo = this.idle && --W.rest < 0 ? W.next(this.scene) : null, t0 = undo ? performance.now() : 0;
     if (this.steady && !this.plain) { const c = this.camera; this.shutter.shake(c, this.steady.w, this.steady.h); this.composer.render(dt); this.shutter.still(c); } else if (this.composer) this.composer.render(dt); else this.lite.render(this.scene, this.camera);
+    if (undo) { undo(); W.rest = performance.now() - t0 > 40 ? 3 : 0; }
   }
+  /** Behind the curtain between two worlds: draw as many hidden things as fit into this time. */
+  async first(ms) { const t = performance.now(), W = this.warmer; W.find(this.scene); this.idle = true; while (W.list.length && performance.now() - t < ms) { W.rest = 0; this.render(1 / 60); await new Promise((r) => setTimeout(r)); } }
 }
