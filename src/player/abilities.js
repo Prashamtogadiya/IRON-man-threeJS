@@ -44,9 +44,9 @@ export class Abilities {
     const { g } = this, p = g.player, i = g.input, snd = g.sound;
     for (const k in this.cd) this.cd[k] = Math.max(0, this.cd[k] - dt); this.overdrive = Math.max(0, this.overdrive - dt); this.shield = Math.max(0, this.shield - dt); this.parry = Math.max(0, this.parry - dt); this.timeT = Math.max(0, this.timeT - dt); this.fireT -= dt;
     if ((this.comboT -= dt) <= 0) this.combo = 0; this.ready();
-    this.stepField(dt); this.melee.step(dt); this.arsenal.step(dt, p.hold || p.dash || p.evade || this.melee.active || this.melee.load);
+    this.stepField(dt); this.melee.step(dt); this.arsenal.step(dt, p.hold || p.tumble || p.dash || p.evade || this.melee.active || this.melee.load);
     if (p.dead > 0) { p.beam = false; g.fx.beam.visible = false; return; }
-    const color = p.suit.glowHex, busy = p.hold || p.dash || p.evade || this.melee.active || this.melee.load || this.arsenal.busy || this.arsenal.wind > 0; if (this.melee.load && i.hit('M0')) this.melee.throw_(); if (i.hit('KeyG')) this.melee.grab();
+    const color = p.suit.glowHex, busy = p.hold || p.tumble || p.dash || p.evade || this.melee.active || this.melee.load || this.arsenal.busy || this.arsenal.wind > 0; if (this.melee.load && i.hit('M0')) this.melee.throw_(); if (i.hit('KeyG')) this.melee.grab();
 
     // Nova beam: continuous ray from the chest
     p.beam = i.down('M2') && !busy && (p.beam ? p.energy > 1 : p.energy > 12) && this.spend((34 - g.save.up.beam * 1.8) * dt + p.st.regen * dt); if (!p.beam && p.energy < 2) i.latched.delete('M2');

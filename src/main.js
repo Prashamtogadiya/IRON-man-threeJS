@@ -116,6 +116,8 @@ class Game {
   /** A mission from the menu. */
   mission(id) { if (id === 'jet' && !has('craft')) return this.when(['craft'], () => this.mission(id)); this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
   respawn() { this.enemies.clear(); this.shots.clear(); this.events.clear(); this.player.char.remove(); this.player.spawn(); this.abilities.reset(); this.director.reset(9); this.story.retry(); this.modes.fell(); }
+  /** Something worth knowing, said once ever. */
+  tip(id, a, b) { const l = (this.save.seen ??= []); if (l.includes(id) || this.save.tut < 90) return; l.push(id); store(this.save); this.hud.say(a, b); }
   near(p, range) { return Math.max(0, 1 - p.distanceTo(this.player.pos) / range); }
   slow(t) { this.slowT = Math.max(this.slowT, t); }
 

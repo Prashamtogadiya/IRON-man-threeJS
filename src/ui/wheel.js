@@ -16,10 +16,11 @@ export class Wheel {
   }
   /** Before the game steps: decides between a tap and a hold, and moves the pointer. */
   frame(real) {
-    const { g } = this, i = g.input; if (i.pressed.has('M3')) { i.pressed.delete('M3'); i.pressed.add(this.last); }
+    const { g } = this, i = g.input; if ((this.idle = (this.idle ?? 0) + real) > 45 && !this.on && !g.enemies.list.length) { this.idle = -1e9; g.tip('wheel', 'Power wheel', `Hold ${i.label('Tab')}, push the mouse toward a power, let go`); }
+    if (i.pressed.has('M3')) { i.pressed.delete('M3'); i.pressed.add(this.last); }
     if (i.pressed.has('Tab') && i.keys.has('Tab')) { i.pressed.delete('Tab'); this.t = 0; } if (this.t < 0) return;
     if (!i.keys.has('Tab')) { if (!this.on) i.pressed.add('Tab'); else if (this.at >= 0) { const o = this.items[this.at]; i.pressed.add(o.key); if (o.power) this.last = o.key; } this.close(); return; }
-    this.t += real; if (!this.on && this.t > HOLD) { this.on = true; this.x = this.y = 0; this.at = -1; this.el.className = 'on'; g.sound.play('open'); this.paint(); } if (!this.on) return;
+    this.t += real; if (!this.on && this.t > HOLD) { this.on = true; this.idle = -1e9; this.x = this.y = 0; this.at = -1; this.el.className = 'on'; g.sound.play('open'); this.paint(); } if (!this.on) return;
     g.slow(0.05); this.x = this.x + i.dx; this.y = this.y + i.dy; i.dx = i.dy = 0; const l = Math.hypot(this.x, this.y), k = Math.min(1, 120 / (l || 1)); this.x *= k; this.y *= k; const n = this.items.length, at = l < 34 ? this.at : Math.floor((((Math.atan2(this.y, this.x) + Math.PI / 2) / TAU) * n + n + 0.5) % n); if (at !== this.at) { this.at = at; g.sound.play('tick'); } this.paint();
   }
   close() { this.t = -1; if (!this.on) return; this.on = false; this.el.className = ''; }

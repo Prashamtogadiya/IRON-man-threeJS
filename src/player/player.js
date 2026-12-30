@@ -65,7 +65,7 @@ export class Player {
       else if (this.mode === 'air' && !this.slam) { this.buffer = 0; this.ignite(); }
     }
     if (shift && this.mode === 'hover' && (iz > 0 || up)) this.burst(v);
-    this.fly(dt, shift, iz, up, v);
+    this.fly(dt, shift, i.down('KeyS'), v); // S brakes even with W still held
 
     // --- velocity -----------------------------------------------------
     let thrust = 0;
@@ -129,9 +129,10 @@ export class Player {
     if (this.g.skills.on('sonic') && this.g.world.time - (this.sonicT ?? -9) > 2.5) { this.sonicT = this.g.world.time; this.g.fx.ring(this.pos, 11, 0xffffff, this.forward(b), 0.45); this.g.sound.play('slam', 0.5); for (const e of this.g.enemies.within(this.pos, 10)) { this.g.abilities.hit(e, 80, e.center, 'strike'); this.g.enemies.shove(e, c.copy(e.center).sub(this.pos).normalize(), 22); if (!e.boss) this.g.enemies.stun(e, 0.7); } }
   }
   /** The throttle: Shift builds speed, S takes it off, and without either it stays. Below the slowest cruise he hovers again. */
-  fly(dt, shift, iz, up, v) {
-    this.catchT = Math.max(0, this.catchT - dt); this.rollT = Math.max(0, (this.rollT ?? 0) - dt); const on = this.mode === 'boost', slow = on && iz < 0; if (on && !this.flying) this.throttle = Math.max(this.throttle, clamp((v.length() - T.cruise) / (this.top - T.cruise))); this.flying = on; /* thrown into fast flight by something else: go on at that speed */ this.braking += ((slow ? 1 : 0) - this.braking) * ease(slow ? 9 : 6, dt); if (!on) return;
+  fly(dt, shift, back, v) {
+    this.catchT = Math.max(0, this.catchT - dt); this.rollT = Math.max(0, (this.rollT ?? 0) - dt); const on = this.mode === 'boost', slow = on && back; if (on && !this.flying) this.throttle = Math.max(this.throttle, clamp((v.length() - T.cruise) / (this.top - T.cruise))); this.flying = on; /* thrown into fast flight by something else: go on at that speed */ this.braking += ((slow ? 1 : 0) - this.braking) * ease(slow ? 9 : 6, dt); if (!on) return;
     if (slow) { if (this.braking > 0.5 && !this.hissed) { this.hissed = true; this.g.sound.play('brake', 0.35 + 0.5 * this.throttle); } this.throttle -= dt * T.brake * (0.75 + 0.5 * this.throttle); if (this.throttle <= 0) { this.throttle = 0; this.mode = 'hover'; } } else { this.hissed = false; if (shift) this.throttle = Math.min(1, this.throttle + dt * T.spool * (1.3 - 0.55 * this.throttle)); }
+    if (shift && this.throttle > 0.4) this.g.tip('gas', 'You keep this speed', `Let go of ${this.g.input.label('ShiftLeft')} whenever you like. ${this.g.input.label('KeyS')} slows you down`);
     const n = Math.floor(this.throttle * 3 + 1e-6); if (n > this.stage && shift) { this.punch.kick(n === 3 ? 34 : 12); this.g.sound.play('stage', 1, null, 0.5 + n * 0.16); this.g.fx.ring(this.pos, n === 3 ? 7 : 3, n === 3 ? 0xffffff : this.suit.glowHex, this.forward(b), n === 3 ? 0.45 : 0.3); this.g.input.rumble(0.2 * n, 120); if (n === 3) this.shake = Math.max(this.shake, 0.25); } this.stage = n;
   }
   /** Straight into something solid. Slowly: hands and a foot go to the wall, and nothing is lost. Fast: it cracks, he bounces off and tumbles until the jets catch him. It never kills by itself. */
