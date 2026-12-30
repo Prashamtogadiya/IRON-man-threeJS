@@ -11,7 +11,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(),
 export const ABILITIES = [
   { id: 'pulse', key: 'LMB', code: 'M0', name: 'Pulse' }, { id: 'beam', key: 'RMB', code: 'M2', name: 'Nova beam' }, { id: 'missiles', key: 'Q', name: 'Missiles', cd: 6 },
   { id: 'slam', key: 'E', name: 'Slam', cd: 6 }, { id: 'strike', key: 'V', name: 'Strike', cd: 2.2 }, { id: 'shield', key: 'T', name: 'Aegis', cd: 8 }, { id: 'over', key: 'R', name: 'Overdrive' },
-  { id: 'blast', key: 'MMB', code: 'M1', name: 'Held blast', cd: 0.7 }, { id: 'flares', key: '`', code: 'Backquote', name: 'Flares', cd: 7 }, { id: 'scan', key: 'Tab', code: 'Tab', name: 'Scan', cd: 17 },
+  { id: 'blast', key: 'MMB', code: 'M1', name: 'Held blast', cd: 0.7 }, { id: 'flares', key: '`', code: 'Backquote', name: 'Flares', cd: 7 }, { id: 'scan', key: 'Tab', code: 'Tab', name: 'Scan', cd: 17 }, { id: 'sign', key: 'K', code: 'KeyK', name: 'Suit power', cd: 30 },
 ];
 export class Abilities {
   constructor(game) { this.g = game; this.melee = new Melee(game); this.arsenal = new Arsenal(game, this); this.reset(); }
@@ -20,7 +20,7 @@ export class Abilities {
   swap(d = 1) { const { g } = this, i = (KINDS.indexOf(this.kind) + d + KINDS.length) % KINDS.length; g.save.missile = KINDS[i]; g.sound.play('select', 1, null, [1, 0.75, 1.25][i]); g.hud.toast(`${MISSILES[this.kind].name} missiles`); this.swapT = 1.6; }
   reset() {
     this.melee.reset(); this.arsenal.reset();
-    this.cd = { missiles: 0, slam: 0, strike: 0, shield: 0, blast: 0, flares: 0, scan: 0 }; for (const k in POWERS) this.cd[k] = 0;
+    this.cd = { missiles: 0, slam: 0, strike: 0, shield: 0, blast: 0, flares: 0, scan: 0, sign: 0 }; for (const k in POWERS) this.cd[k] = 0;
     this.hand = 1; this.fireT = this.queue = this.qT = this.overdrive = this.shield = this.parry = this.droneT = this.timeT = 0; this.charge = this.charge ?? 0; this.well = this.lance = null; this.combo = this.comboT = this.best = 0;
     this.g.fx?.hidePowers();
   }
@@ -33,7 +33,7 @@ export class Abilities {
   ready() { const on = this.charge >= 1; if (on && !this.told) this.g.voice.say('power'); this.told = on; }
   /** weak: the shot landed on a weak point. */
   hit(e, dmg, at, kind, weak = false) {
-    if (weak) { dmg *= this.arsenal.scanT > 0 ? 2.1 : 1.6; this.g.goals.bump('crit'); }
+    dmg *= this.g.sign.blow(); if (weak) { dmg *= this.arsenal.scanT > 0 ? 2.1 : 1.6; this.g.goals.bump('crit'); }
     const R = this.g.modes; if (R.kind === 'daily') dmg *= R.rule('glass') ? 2 : R.rule('fists') ? (kind === 'strike' ? 3 : 0.5) : R.rule('giants') ? 0.67 : 1;
     const d = this.g.enemies.damage(e, dmg, at, weak ? 'crit' : kind); this.gain(d); if (d > 0) { this.combo++; this.comboT = 3.5; this.best = Math.max(this.best, this.combo); this.g.goals.high('combo', this.combo); }
   }

@@ -62,7 +62,7 @@ export class Director {
   onKill() { this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.05); }
   win() {
     this.g.world.people?.cheer(this.g.player.pos, 80);
-    const { g } = this, fast = this.time < squad(this.type)[3], best = g.abilities.best, style = Math.min(0.5, best / 160), pay = Math.round(this.total * ((this.type === 'surge' ? 1.3 : 1) + (fast ? 0.25 : 0) + style + (g.calls.trust(g.player.pos) ? 0.15 : 0))); if (squad(this.type)[4] > 10 || this.type === 'surge') g.calls.news(`Rift closed in ${g.calls.district() ?? 'the city'}: ${squad(this.type)[0]} beaten`, 'Streets are open again');
+    const { g } = this, fast = this.time < squad(this.type)[3], best = g.abilities.best, style = Math.min(0.5, best / 160), pay = Math.round(this.total * ((this.type === 'surge' ? 1.3 : 1) + (fast ? 0.25 : 0) + style + (g.calls.trust(g.player.pos) ? 0.15 : 0)) * g.sign.pay); if (squad(this.type)[4] > 10 || this.type === 'surge') g.calls.news(`Rift closed in ${g.calls.district() ?? 'the city'}: ${squad(this.type)[0]} beaten`, 'Streets are open again');
     g.save.credits += pay; g.save.wins++; g.goals.bump('closed'); store(g.save); g.sound.play('win'); g.voice.say('win'); g.hud.say(`+${pay.toLocaleString('en-US')} credits`, [`${squad(this.type)[0]} defeated`, g.calls.trust(g.player.pos) && 'they know you 15%', fast && 'speed bonus 25%', style >= 0.05 && `${best} hit combo ${Math.round(style * 100)}%`].filter(Boolean).join(', ')); g.hud.cash(); this.state = 'calm'; this.t = g.save.opt.rifts === 'auto' ? rand(24, 42) : rand(9, 15); this.foes = []; this.total = 0; g.player.hp = Math.min(g.player.st.hp, g.player.hp + g.player.st.hp * 0.35);
   }
   render(dt, cam) {

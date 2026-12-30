@@ -70,7 +70,8 @@ export class Player {
 
     // --- velocity -----------------------------------------------------
     let thrust = 0;
-    if (this.dash) { // strike lunge: exact velocity toward the target
+    if (this.ram) { this.g.sign.runs(this, dt); thrust = 1; } // Bastion goes straight through
+    else if (this.dash) { // strike lunge: exact velocity toward the target
       this.dash.t -= dt; const to = b.copy(this.dash.e.center).sub(this.pos), d = to.length();
       if (d < this.dash.e.radius + 1.7 || this.dash.t <= 0) { this.g.abilities.land(this.dash.e, d); v.multiplyScalar(0.12); this.dash = null; }
       else v.copy(to.multiplyScalar(55 / d));
@@ -112,7 +113,7 @@ export class Player {
     const r = Math.hypot(this.pos.x, this.pos.z), over = r - CITY.LIMIT;
     if (over > 0) { const k = over * 0.6; v.x -= (this.pos.x / r) * k; v.z -= (this.pos.z / r) * k; this.g.hud.edge(); }
     if (this.pos.y > CITY.CEILING && v.y > 0) v.y *= 0.8;
-    this.travel(dt); this.shave(dt);
+    if (!this.ram) { this.travel(dt); this.shave(dt); }
     if (this.tumble) { const U = this.tumble; U.t += dt; if (this.grounded) { this.tumble = null; this.suit.act = null; this.suit.play('roll', { speed: 1.3, from: 0.12, full: true }); this.landT = 0; } else if (U.t >= U.d) { this.tumble = null; if (this.altitude > 1.5) this.ignite(); } }
     if (this.hp < this.st.hp * 0.35 && (this.sparkT = (this.sparkT ?? 0) - dt) <= 0) { this.sparkT = 0.25 + Math.random() * 1.1; const n = ['armL', 'chest', 'shinR', 'torso', 'foreR', 'thighL'][Math.floor(Math.random() * 6)]; this.suit.joints[n].getWorldPosition(b); this.g.fx.sparks(b, 9, 0xffc070, 5, 0.08); this.g.sound.play('spark', 0.45); }
 
@@ -124,7 +125,7 @@ export class Player {
   }
 
   /** The fastest he can fly: the thrusters bought so far, the suit and its skills. */
-  get top() { return T.boost * this.st.fly; }
+  get top() { return T.boost * this.st.fly * (this.sonic > 0 ? 2 : 1); }
   /** From hovering into fast flight. It starts gently; holding the key builds the speed. */
   burst(v) {
     this.mode = 'boost'; this.throttle = clamp((v.length() - T.cruise) / (this.top - T.cruise), 0.04, 1); this.stage = Math.floor(this.throttle * 3); this.punch.kick(16); this.g.sound.play('boost'); this.g.fx.ring(this.pos, 3.2, this.suit.glowHex, this.forward(b));

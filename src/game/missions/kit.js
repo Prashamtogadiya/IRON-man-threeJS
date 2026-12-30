@@ -32,7 +32,7 @@ export class Mission {
   /** score 0..1 gives the medal. facts: short lines for the card. */
   done(won, score = 0, text = '', facts = []) {
     if (this.over) return; const { g } = this, s = (g.save.missions ??= {})[this.id] ??= { best: 0, wins: 0, tries: 1 }, m = won ? (score >= 0.85 ? 3 : score >= 0.55 ? 2 : 1) : 0; this.over = true; this.release(); let pay = 0;
-    if (won) { s.wins++; pay = Math.round((this.pay * g.world.def.threat * PAY[m] * (1 + 0.08 * this.level)) / 10) * 10; if (m > s.best) { if (m === 3) pay += 250; this.record = true; s.best = m; } g.goals.bump?.('missions'); } this.medal = m; this.facts = facts; this.linger = this.keep ?? 12; this.gauge(null); this.ev.end(won, pay, text); if (won && this.at) g.world.people?.cheer(this.at, 90);
+    if (won) { s.wins++; pay = Math.round((this.pay * g.world.def.threat * PAY[m] * (1 + 0.08 * this.level) * g.sign.pay) / 10) * 10; if (m > s.best) { if (m === 3) pay += 250; this.record = true; s.best = m; } g.goals.bump?.('missions'); } this.medal = m; this.facts = facts; this.linger = this.keep ?? 12; this.gauge(null); this.ev.end(won, pay, text); if (won && this.at) g.world.people?.cheer(this.at, 90);
   }
   /** Card at the end; called by Events.end. */
   card(ok, pay, text) {
