@@ -65,14 +65,14 @@ th = np.linspace(.02, math.pi / 2 - .012, 26); bz = TIP - (TIP - ZS) * np.cos(th
 def belly(z, y, u, o=0.): w = float(wide(z)) - .15; return np.array([w * u * taper(y), y - (1 - u * u) * 1.7 * min(1, (z - ZS) / 8) - o, (z + 1) * taper(y) - 1])
 BG = np.stack([np.stack([belly(z, y, u) for u in xs]) for z, y in zip(bz, by)]); solid.grid(BG, pale.but(t=5.))
 for u in np.linspace(-.86, .86, 9): solid.tube([belly(z, y, u, .22) for z, y in zip(bz[:-1], by[:-1])], .3, stone, 6)
-for u in (-.645, -.215, .215, .645): solid.tube([belly(z, y, u, .1) for z, y in zip(bz[3:-1], by[3:-1])], .09, nwarm, 4, cap=False)
+for u in (-.645, -.215, .215, .645): solid.tube([belly(z, y, u, .1) for z, y in zip(bz[3:-1], by[3:-1])], .17, nwarm, 4, cap=False)
 for s in (-1, 1): solid.tube([belly(z, y, s * 1.02, .25) for z, y in zip(bz, by)], 1, pale, 4, prof=[(-.55, -.6), (.55, -.6), (.55, .6), (-.55, .6)])  # its bright edge
 # --- the leaning strut: two stone ribs with a glazed lift shaft between them
 S0, S1 = np.array([0, 0., 36.5]), np.array([0, 76., 19.5]); sd = unit(S1 - S0); sn = np.array([0, -sd[2], sd[1]]); SR = np.stack([[1., 0, 0], sd, np.cross([1., 0, 0], sd)], 1); sm, sl_ = (S0 + S1) / 2, float(np.linalg.norm(S1 - S0))
 for s in (-1, 1): solid.box(sm[0] + s * 3.3, sm[1], sm[2], 1.3, sl_ + 3, 3.4, stone, .12, R=SR); solid.box(sm[0] + s * 2.62, *(sm + sn * 1.2)[1:], .06, sl_, .12, nwarm, .01, R=SR)
 n = 7
 for sg in (1, -1):
-    ys = np.linspace(.0, 1, n + 1); G = np.stack([np.stack([S0 + (S1 - S0) * t + sn * 1.05 * sg + [x, 0, 0] for x in (-2.7, 2.7)]) for t in ys]); U = np.zeros((n + 1, 2, 2)); U[:, 0, 0] = 800; U[:, 1, 0] = 804.5; U[..., 1] = (ys * sl_)[:, None]; glass.grid(G, Mat('plain', 0xffffff, .1).but(L=2, t=1), U=U, N=np.tile(sn * sg, (n + 1, 2, 1)))
+    ys = np.linspace(.0, 1, n + 1); G = np.stack([np.stack([S0 + (S1 - S0) * t + sn * 1.05 * sg + [x, 0, 0] for x in (-2.7, 2.7)]) for t in ys]); U = np.zeros((n + 1, 2, 2)); U[:, 0, 0] = 800; U[:, 1, 0] = 804.5; U[..., 1] = (ys * sl_)[:, None]; glass.grid(G, Mat('plain', 0xffffff, .1).but(L=0, t=1), U=U, N=np.tile(sn * sg, (n + 1, 2, 1)))
 for t in np.linspace(.04, .97, 19): solid.box(*(S0 + (S1 - S0) * t), 5.5, .3, 2.5, stone, .03, R=SR)
 solid.solid(*sm, 7.9, sl_, 3.4, SR); foot.box(0, 1., 36.7, 10., 2., 5.4, granite, .12, solid=True); foot.box(0, 2.06, 36.7, 8.8, .1, 4.4, steel, .02)
 # --- rim of the deck: a bright band all round, and the name on both sides
@@ -82,7 +82,7 @@ solid.tube(edge(1.52, DECK - .85), .07, nwarm.on(.5).col(0xffe0ae), 4); solid.tu
 def letters(s):
     a, b = np.array([R0 * math.cos(phi) * s, R0 * math.sin(phi)]), np.array([R1 * math.cos(phi) * s, PZ + R1 * math.sin(phi)]); d = unit(b - a); nn = np.array([d[1], -d[0]]) * (1 if s > 0 else -1); mid = a + (b - a) * .5; o = mid + nn * 2.0
     R = np.stack([np.array([-d[0], 0, -d[1]]) if s > 0 else np.array([d[0], 0, d[1]]), [0, 1., 0], [nn[0], 0, nn[1]]], 1); sh = np.eye(3); sh[0, 1] = .2  # leaning letters
-    solid.text('ARDENT', 7.6, .7, glow, R=R @ sh, at=(o[0], DECK - 4.3, o[1]), b=.05, space=1.12); solid.text('ARDENT', 7.6, .3, dark, R=R @ sh, at=(o[0] - nn[0] * .5, DECK - 4.3, o[1] - nn[1] * .5), b=.14, space=1.12)
+    solid.text('ARDENT', 7.6, .7, glow.but(g=.13).col(0xffffff), R=R @ sh, at=(o[0], DECK - 4.3, o[1]), b=.05, space=1.12); solid.text('ARDENT', 7.6, .3, dark, R=R @ sh, at=(o[0] - nn[0] * .5, DECK - 4.3, o[1] - nn[1] * .5), b=.14, space=1.12)
     for t in np.linspace(.1, .9, 9): q = a + (b - a) * t; solid.box(q[0] + nn[0] * 1.2, DECK - 3.4, q[1] + nn[1] * 1.2, .16, .16, 1.3, dark, .02, ry=math.atan2(nn[0], nn[1])); solid.box(q[0] + nn[0] * 1.0, DECK - 5.4, q[1] + nn[1] * 1.0, .16, .16, 1.7, dark, .02, ry=math.atan2(nn[0], nn[1]))
 letters(1); letters(-1)
 # --- the deck
@@ -156,7 +156,7 @@ def emblem(g, R0, core, lit):
     f = [(0, R0 * 1.24), (.62, R0 * .1), (.95, -R0 * .52), (0, -R0 * 1.22), (-.95, -R0 * .52), (-.62, R0 * .1)]; f = [(x * 1.25, y) for x, y in f]; g.prism(f, .9, core, .16, side=core); g.prism([(x * .74, y * .93 - .1) for x, y in f], .06, lit, .01, at=(0, 0, .47))
 for s in (-1, 1):
     with solid.push(s * (FW + 2.1), ROOF + 11.5, -4.6, ry=s * math.pi / 2):
-        emblem(solid, 6., steel.but(r=.3), glow); [solid.tube([[math.cos(a) * 5.6, math.sin(a) * 5.6, -.3], [math.cos(a) * 4.6, math.sin(a) * 4.6, -2.2]], .16, dark, 6) for a in (.5, 2.6, 3.7, 5.7)]
+        emblem(solid, 6., steel.but(r=.3), glow.but(g=.16)); [solid.tube([[math.cos(a) * 5.6, math.sin(a) * 5.6, -.3], [math.cos(a) * 4.6, math.sin(a) * 4.6, -2.2]], .16, dark, 6) for a in (.5, 2.6, 3.7, 5.7)]
 # --- foot: a glass lobby behind the columns, a stone core, revolving doors to the front
 LP = both(np.array([q for q in h1 if q[1] <= 3.])) * .9; LP = np.concatenate([LP, [[-15.2, 9.], [-15.2, 14.6], [15.2, 14.6], [15.2, 9.]]]); LP = LP if LP[0][1] < 0 else LP[::-1]
 def soffit(P, y): flat(foot, P, pale, y); foot.I[-1] = foot.I[-1][:, ::-1]; foot.N[-1] = -foot.N[-1]
@@ -207,7 +207,8 @@ for x in (-4.6, 4.6):
 cradle = Geo(); cradle.box(0, .06, 0, 5, .12, .9, steel); [cradle.box(x, .6, z, .06, 1.1, .06, amber, .01) for x in (-2.45, 0, 2.45) for z in (-.42, .42)]; [cradle.box(0, y, z, 5, .05, .05, amber, .01) for y in (.6, 1.12) for z in (-.42, .42)]; [cradle.box(x, y, 0, .05, .05, .86, amber, .01) for y in (.6, 1.12) for x in (-2.45, 2.45)]; [cradle.box(x, .32, 0, .55, .42, .6, dark) for x in (-2.0, 2.0)]; cradle.box(.5, .26, .1, .4, .3, .35, Mat('plain', 0x3f7fc0, .5)); [cradle.tube([[x, 1.1, 0], [x, 60, 0]], .014, dark, 3, cap=False) for x in (-2.2, 2.2)]
 # --- what the hero bumps into: the same shapes with few corners
 def stitch(g, rows): V = np.concatenate(rows); w = len(rows[0]); I = [v for i in range(len(rows) - 1) for j in range(w - 1) for v in (i * w + j, i * w + j + 1, (i + 1) * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j)]; g.tri(V, I)
-SO = both(np.array([q for q in even(h1, 40) if q[1] <= ZS + .5])); sn2 = half(SO[:len(SO) // 2 + 1]); sn2 = np.concatenate([sn2, (sn2 * [-1, 1])[::-1][1:]]); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2)]) for y in (LOW - 2.1, DECK - 3)])
+round_ = lambda P: np.concatenate([(P * [-1, 1])[::-1][:-1], P])  # from the left front round the back to the right front: open where the hall has its door
+SO = np.array([q for q in even(h1, 40) if q[1] <= ZS + .5]); sn2 = round_(half(SO)); SO = round_(SO); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2)]) for y in (LOW - 2.1, DECK - 3)])
 stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2) if p[1] < 2.6]) for y in (DECK - 3, ROOF + 1.4)])
 for s in (-1, 1):  # the side walls in front of the shaft, standing on the curve
     S = np.array([q for q in even(h1, 40) if ZS - 1 <= q[1] <= TIP - .5]) * [s, 1.]; stitch(solid, [np.stack([at(p, float(cut(p[1])) if p[1] > ZS else YS, 0) for p in S]), np.stack([at(p, DECK - 2.8, 0) for p in S])])
@@ -215,7 +216,7 @@ stitch(solid, [BG[i][::2] for i in range(0, 26, 3)] + [BG[25][::2]]); stitch(sol
 V = edge(.75, DECK)[::4]; V = np.concatenate([V, [[0, DECK, 6]]]); n = len(V) - 1; solid.tri(V, [v for i in range(n - 1) for v in (i, n, i + 1)] + [n - 1, n, 0])
 V = np.array([[-IW, LOW - 2, face(LOW - 2)], [IW, LOW - 2, face(LOW - 2)], [IW, YS + 4, face(YS + 4)], [-IW, YS + 4, face(YS + 4)], [-IW, LOW - 2, ZS], [IW, LOW - 2, ZS]]); solid.tri(V, [0, 1, 2, 0, 2, 3, 0, 3, 4, 1, 5, 2]); V = np.column_stack([OUTL[:, 0], np.full(len(OUTL), LOW - 2.1), OUTL[:, 1]]); n = len(V); solid.tri(np.concatenate([V, [[0, LOW - 2.1, 0]]]), [v for i in range(n) for v in (i, (i + 1) % n, n)])
 V = np.column_stack([RP2[:, 0], np.full(len(RP2), ROOF + .85), RP2[:, 1]])[::3]; n = len(V); solid.tri(np.concatenate([V, [[0, ROOF + .85, -3]]]), [v for i in range(n) for v in (i, (i + 1) % n, n)]); stitch(solid, [lay(a, y)[::4] for a, y in ((TI, ROOF + .1), (TF - TN * .9, ROOF + .2), (TF, ROOF + .5), (TF, ROOF + 1.1), (TF - TN * .4, ROOF + 1.3), (TF - TN * .4, ROOF + .85))])
-FO = even(FH, 16); FO = both(FO); stitch(solid, [np.stack([[p[0] * 1.05, ROOF + .8, p[1] - .3] for p in FO]), np.stack([[p[0] * 1.05, float(ftop(p[1])), p[1] - .3] for p in FO])]); gz = lambda x, y: float(zf(y)) - 1.8 + bow(min(9.9, abs(x))); stitch(solid, [np.stack([[x, y, gz(x, y) if abs(x) < 10 else float(zf(y)) + .5] for x in (-13, -9.95, -9.85, -5, 0, 5, 9.85, 9.95, 13)]) for y in (ROOF + .8, ROOF + 5, ROOF + 13, ROOF + 26, TOP)]); solid.solid(0, TOP + .2, -10.4, 2 * FW + 1., .6, 9.2)
+FO = round_(even(FH, 16)); stitch(solid, [np.stack([[p[0] * 1.05, ROOF + .8, p[1] - .3] for p in FO]), np.stack([[p[0] * 1.05, float(ftop(p[1])), p[1] - .3] for p in FO])]); gz = lambda x, y: float(zf(y)) - 1.8 + bow(min(9.9, abs(x))); stitch(solid, [np.stack([[x, y, gz(x, y) if abs(x) < 10 else float(zf(y)) + .5] for x in (-13, -9.95, -9.85, -5, 0, 5, 9.85, 9.95, 13)]) for y in (ROOF + .8, ROOF + 5, ROOF + 13, ROOF + 26, TOP)]); solid.solid(0, TOP + .2, -10.4, 2 * FW + 1., .6, 9.2)
 if 'look' in A:
     d = A[A.index('look') + 1]; look('tower', [glass, solid, near, foot, plaza, clear_], [((60, 25, 165), (12, 78, 0), 58), ((25, 2, 75), (12, 70, 10), 85), ((130, 60, 120), (10, 95, 0), 42), ((150, 135, 30), (12, 100, 5), 42), ((78, 130, 62), (10, 100, 0), 50), ((-150, 90, -60), (0, 85, 0), 50), ((47, DECK + 3, 27), (0, DECK + 5, 0), 70), ((60, 3, 26), (12, 60, 8), 95)], dirs=d); sys.exit()
 tri = soup(solid, near, foot, plaza, glass); parts = {}

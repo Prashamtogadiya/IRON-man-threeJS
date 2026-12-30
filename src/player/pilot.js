@@ -15,7 +15,7 @@ export class Pilot {
     this.t -= dt; if (speed > 6) go.copy(p.vel).multiplyScalar(1 / speed); else go.copy(dir); const near = Math.min(far(go), far(dir)); this.still += dt;
     if (near > reach - 0.5) { this.k *= 1 - ease(5, dt); this.free += dt; if (this.free > 0.25) this.on = false; return this.k; }
     const k = 1 - clamp((near - 3) / (reach - 3)); if (!this.on || this.t <= 0) { this.t = 0.07; this.pick(dir, reach, far); } this.free = 0;
-    this.k = Math.max(k, this.k * (1 - ease(3, dt))); const w = smooth(clamp((this.k - 0.1) / 0.45)); if (w > 0.2) this.on = true; dir.lerp(this.way, w).normalize(); return this.k;
+    this.k = Math.max(k, this.k * (1 - ease(3, dt))); const w = smooth(clamp((this.k - 0.1) / 0.45)); if (w > 0.2) { this.on = true; this.p.g.tip('clear', 'He steers clear of walls', 'You can turn this off under Settings, Control'); } dir.lerp(this.way, w).normalize(); return this.k;
   }
   pick(dir, reach, far) {
     r.crossVectors(dir, UP); if (r.lengthSq() < 0.01) r.set(Math.cos(this.p.yaw), 0, -Math.sin(this.p.yaw)); r.normalize(); u.crossVectors(r, dir).normalize(); let least = 1e9;

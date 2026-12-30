@@ -21,13 +21,14 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Change missile type | Y or mouse wheel | |
 | Punch and kick combo, finishing move on a monster that is weak or off balance | V | X |
 | Grab and throw a car or monster; take hold in a mission; use things in the tower | G | |
+| Lock on to a monster, or let go. Flick the mouse or turn the wheel for the next one | Tap middle click, or L | R3 |
 | Held blast: keep it down, let go to fire | Hold middle click | Hold LB |
 | Flares, against missiles that follow you | ` (key above Tab) | |
 | Scan: shows monsters through walls, and which copies are false | Tap Tab | |
 | Call Vesper, your partner (after story chapter 2) | N | |
 | Faceplate up or down | J | |
 | Aegis shield (raise late to send shots back) | T | L3 |
-| Overdrive | R | R3 |
+| Overdrive | R | Hold R3 |
 | Powers: arc storm, singularity, wing drones, time fracture, orbital lance | 1 to 5 | D-pad (first four) |
 | Energy blade, wrist lasers, Colossus (the giant suit), Legion (all your suits fight) | 6 to 9 | Hold the D-pad |
 | Helmet view / photo mode | H / O | From the pause menu |
@@ -35,7 +36,7 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 
 You never have to leave WASD: all nine powers, flares, Vesper and the faceplate are on the wheel. The number keys and the others still work. A dodge also drops flares when a missile is on your tail.
 
-**Walls are hard.** Slowly, the suit catches itself with hands and feet. From about 60 km/h a crash costs health, up to a fifth at full speed, and throws you back tumbling until the jets catch you. It never kills by itself.
+**He looks where he flies.** In fast flight he swings over or round a building by himself and comes back to your course. Hold C to come down and land. Switch it off under Settings, Control, and walls are hard: slowly, the suit catches itself with hands and feet. From about 60 km/h a crash costs health, up to a fifth at full speed, and throws you back tumbling until the jets catch you. It never kills by itself.
 
 Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash, camera and speed blur strength, suit voice and subtitles.
 
@@ -53,13 +54,17 @@ Every key can be changed under Controls in the menu. Settings also has press-onc
 - **Star fall:** break burning rocks in the air before they reach a shelter
 - **Runaway train:** stand in front of a monorail without brakes and stop it, gently
 
-**Ardent Tower:** your own tower at the north edge of the park in Meridian (Pause, then Go to the base). Land on the ring and walk in: mechanical arms work on the suit as you pass. All suits stand in the hall; press G to wear or buy one. The war table shows the city, and the carrier Halcyon holds its place over the harbour with a deck, a catapult and three fighters that help in big fights. Ghost is for stealth, Bastion is heavy, Apogee is for space.
+**Ardent Tower:** your own tower at the north edge of the park in Meridian (Pause, then Go to the base), with its name along the rim of the flight deck. Land on the ring and walk through the three rings: mechanical arms work on the suit as you pass. Inside are your suits (press G to wear or buy one), a bar, a fireside lounge and the workshop. The war table shows the city, and the carrier Halcyon holds its place over the harbour with a deck, a catapult and three fighters that help in big fights. Ghost is for stealth, Bastion is heavy, Apogee is for space.
 
 **Skills:** three branches in the Workshop, paid with points from rifts, chapters and ranks.
 
 Close rifts for credits, with bonuses for speed and unbroken hit combos. Aim for weak points (heads and the wraith's hood) for 60% more damage. Each world also has a timed sky run (green dot on the compass) and 10 rift shards. Contracts pay out and raise your rank. 
 
-Between rifts two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive.
+**You decide when to fight.** A rift waits under a column of light until you fly to it; an amber column is somebody who needs help. Settings, Control, Rifts has two other choices: rifts that open by themselves, or none at all. The pause menu has a Free flight button for the same thing.
+
+**Warnings:** a ring closes round a monster before every heavy attack and names it. When the ring is shut, it strikes. Yellow: get off the ground. Pink: something follows you, turn hard. Blue: raise the shield. Red: dodge.
+
+In between, two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive.
 
 New players get a short training flight that can be skipped.
 

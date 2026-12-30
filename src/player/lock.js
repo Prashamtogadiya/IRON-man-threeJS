@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { angDiff, clamp, ease } from '../core/util.js';
 const v = new THREE.Vector3(), w = new THREE.Vector3(), TAP = 0.2, FAR = 230;
-/** Holds one monster in view: the camera follows it, the hand shots and powers go there, and fast flight circles round it. A tap of the middle mouse button takes or drops it; a flick of the mouse or the wheel goes to the next one. */
+/** Holds one monster in view: the camera follows it, the hand shots and powers go there, and fast flight circles round it. A tap of L or of the middle mouse button takes or drops it; a flick of the mouse or the wheel goes to the next one. */
 export class Lock {
   constructor(game) { this.g = game; this.reset(); }
   reset() { this.e = null; this.t = 0; this.press = -1; this.off = [0, 0]; this.flick = 0; this.blind = 0; this.side = 1; }
@@ -18,8 +18,8 @@ export class Lock {
   }
   /** Before each step: keys, mouse and the view. Takes the mouse movement for itself while something is held. */
   frame(real) {
-    const { g } = this, i = g.input, P = g.player; if (i.pressed.has('M4')) { i.pressed.delete('M4'); this.toggle(); }
-    if (i.pressed.has('M1')) this.press = 0; if (this.press >= 0) { if (i.keys.has('M1')) this.press += real; else { if (this.press < TAP && i.latched.size >= 0) this.toggle(); this.press = -1; } }
+    const { g } = this, i = g.input, P = g.player; if (i.pressed.has('KeyL')) { i.pressed.delete('KeyL'); this.toggle(); }
+    if (i.pressed.has('M1')) this.press = 0; if (this.press >= 0) { if (i.keys.has('M1')) this.press += real; else { if (this.press < TAP) this.toggle(); this.press = -1; } }
     const e = this.e; if (!e) return; this.t += real; if (e.dead || !g.enemies.list.includes(e)) { this.e = null; const n = this.list(-0.2).find((x) => x.d < 110); if (n) this.take(n.e); else g.sound.play('lockoff'); return; }
     v.copy(e.center).sub(P.pos); const d = v.length(); this.blind = g.physics.clear(P.pos, e.center) ? 0 : this.blind + real; if (d > FAR * 1.25 || this.blind > 4 || P.dead > 0) return this.drop();
     if (i.wheel) { this.next(Math.sign(i.wheel)); i.wheel = 0; } this.flick = this.flick * Math.exp(-7 * real) + i.dx; if (Math.abs(this.flick) > 420) { this.next(Math.sign(this.flick)); this.flick = 0; }

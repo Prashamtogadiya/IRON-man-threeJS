@@ -16,9 +16,11 @@ export class Director {
   /** For the music. */
   get mood() { return this.state === 'fight' ? (this.big ? 'boss' : 'fight') : this.state === 'warn' ? 'tense' : this.g.events.active ? this.g.events.mood : 'calm'; }
   get marker() { return this.state === 'warn' || this.state === 'wait' ? this.pos : null; }
+  /** Are the models of these monsters here? If not, they are fetched now. */
+  ready(k) { const miss = (k === 'surge' ? this.g.foesOf(this.g.world.id) : squad(k)[2].flatMap(([t]) => foe(t))).filter((x) => !has(x)); if (miss.length) need(miss); return !miss.length; }
   /** A rift that has not opened yet. It stands somewhere in the city with a column of light over it and leaves the player in peace until he comes. Now and then it is somebody who needs help instead. */
   wait() {
-    const { g } = this, s = g.world.spawnPoint(g.player.pos, 130, 260); this.type_ = this.roll(); this.call = g.save.wins > 0 && Math.random() < 0.34 && !(g.save.wins % 5 === 4); this.size = squad(this.type_)[4]; this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + 4.5, s.z); this.face = undefined; this.state = 'wait'; this.t = 200; const c = this.call ? 0xffb24a : glowOf(g.world.id); this.mesh.material.uniforms.c.value.set(c); this.beam.material.uniforms.c.value.set(c); this.mesh.position.copy(this.pos); this.beam.position.set(s.x, this.pos.y - 4.5, s.z); this.mesh.visible = !this.call; this.beam.visible = true; this.grow = 0; g.sound.play('stage', 0.5, this.pos, 0.4);
+    const { g } = this, s = g.world.spawnPoint(g.player.pos, 130, 260); this.type_ = this.roll(); this.call = g.save.wins > 0 && Math.random() < 0.34 && !(g.save.wins % 5 === 4); this.size = squad(this.type_)[4]; this.ready(this.type_); this.pos = new THREE.Vector3(s.x, g.physics.height(s.x, s.z) + 4.5, s.z); this.face = undefined; this.state = 'wait'; this.t = 200; const c = this.call ? 0xffb24a : glowOf(g.world.id); this.mesh.material.uniforms.c.value.set(c); this.beam.material.uniforms.c.value.set(c); this.mesh.position.copy(this.pos); this.beam.position.set(s.x, this.pos.y - 4.5, s.z); this.mesh.visible = !this.call; this.beam.visible = true; this.grow = 0; g.sound.play('stage', 0.5, this.pos, 0.4); g.tip('wait', this.call ? 'Somebody needs help' : 'A rift is waiting', 'Go there when you like. It opens when you come close');
   }
   get hp() { const b = this.lead; if (b) return b.bar; let h = 0, m = 0; for (const e of this.foes) { h += e.hp; m += e.max; } return m ? h / m : 0; }
   /** A foe that tells its own story on the boss bar (bar: 0 to 1) instead of plain health. */
@@ -43,12 +45,12 @@ export class Director {
     const how = g.save.opt.rifts, busy = g.goals.run || g.goals.lesson || g.events.active || g.story.active || g.modes.active;
     if (this.state === 'wait') {
       if (busy || how !== 'wait') return this.reset(6); const P = g.player.pos, d = Math.hypot(P.x - this.pos.x, P.z - this.pos.z); if (d > 620 || this.t <= 0) return this.reset(0.5); if (d > 52 || g.player.dead > 0) return;
-      const at = { x: this.pos.x, z: this.pos.z }, k = this.type_, call = this.call; this.reset(1.5); if (call && g.events.offer(true)) return; const miss = (k === 'surge' ? g.foesOf(g.world.id) : squad(k)[2].flatMap(([t]) => foe(t))).filter((x) => !has(x)); if (miss.length) { need(miss); return; } this.open(k, at); return;
+      const at = { x: this.pos.x, z: this.pos.z }, k = this.type_, call = this.call; if (!call && !this.ready(k)) return; this.reset(1.5); if (call && g.events.offer(true)) return; if (this.ready(k)) this.open(k, at); return;
     }
     if (this.state === 'calm' && this.t <= 0 && how !== 'auto' && !busy && !g.player.dead) { if (how === 'wait') this.wait(); else this.t = 2; }
     else if (this.state === 'calm' && this.t <= 0 && !g.player.dead && !g.goals.run && !g.goals.lesson && !g.events.active && !g.story.active && !g.modes.active) { if (!g.events.offer()) { const k = this.roll(), miss = (k === 'surge' ? g.foesOf(g.world.id) : squad(k)[2].flatMap(([t]) => foe(t))).filter((x) => !has(x)); if (miss.length) { this.t = 1.5; need(miss); } else this.open(k); } }
     else if (this.state === 'warn' && this.t <= 0) {
-      this.state = 'fight'; this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p); if (this.big) { const e = this.foes.find((q) => q.boss); if (e) g.lens.boss(e); }
+      this.state = 'fight'; this.g.tip('lock', 'Lock on to a monster', `Tap ${this.g.input.label('KeyL')} or the middle mouse button. Flick the mouse for the next one`); this.time = 0; this.wave = 0; this.gap = 0; this.g.abilities.best = 0; const p = this.pos; g.sound.play('roar', 1, p); this.release(p); if (this.big) { const e = this.foes.find((q) => q.boss); if (e) g.lens.boss(e); }
       g.fx.explode(p, this.size * 0.8, glowOf(g.world.id));
     } else if (this.state === 'fight') {
       this.time += dt; if (!this.foes.length || !this.foes.every((e) => e.dead)) return;

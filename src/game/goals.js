@@ -85,7 +85,7 @@ export class Goals {
   get lesson() { return LESSONS[this.g.save.tut] ?? null; }
   train(dt) {
     const L = this.lesson; if (!L) return; this.lt = (this.lt ?? 0) + dt; if (this.li !== this.g.save.tut) { this.li = this.g.save.tut; this.lk = 0; this.base = { ...this.s }; }
-    this.lk = Math.max(this.lk, clamp(L.test(this.g, this, dt))); if (this.lk >= 1) { this.g.save.tut++; this.g.sound.play('buy'); if (!this.lesson) { this.g.hud.say('Training complete', 'Rifts will find you. Good hunting'); this.g.director.t = 6; } store(this.g.save); }
+    this.lk = Math.max(this.lk, clamp(L.test(this.g, this, dt))); if (this.lk >= 1) { this.g.save.tut++; this.g.sound.play('buy'); if (!this.lesson) { this.g.hud.say('Training complete', this.g.save.opt.rifts === 'wait' ? 'Fly to a rift when you want to fight' : 'Good hunting'); this.g.director.t = 6; } store(this.g.save); }
   }
   since(k) { return (this.s[k] ?? 0) - (this.base[k] ?? 0); }
   skip() { this.g.save.tut = 99; store(this.g.save); }
