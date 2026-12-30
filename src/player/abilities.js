@@ -33,7 +33,7 @@ export class Abilities {
   ready() { const on = this.charge >= 1; if (on && !this.told) this.g.voice.say('power'); this.told = on; }
   /** weak: the shot landed on a weak point. */
   hit(e, dmg, at, kind, weak = false) {
-    dmg *= this.g.sign.blow(); if (weak) { dmg *= this.arsenal.scanT > 0 ? 2.1 : 1.6; this.g.goals.bump('crit'); }
+    dmg *= this.g.sign.blow(); this.last = kind; if (weak) { dmg *= this.arsenal.scanT > 0 ? 2.1 : 1.6; this.g.goals.bump('crit'); }
     const R = this.g.modes; if (R.kind === 'daily') dmg *= R.rule('glass') ? 2 : R.rule('fists') ? (kind === 'strike' ? 3 : 0.5) : R.rule('giants') ? 0.67 : 1;
     const d = this.g.enemies.damage(e, dmg, at, weak ? 'crit' : kind); this.gain(d); if (d > 0) { this.combo++; this.comboT = 3.5; this.best = Math.max(this.best, this.combo); this.g.goals.high('combo', this.combo); }
   }

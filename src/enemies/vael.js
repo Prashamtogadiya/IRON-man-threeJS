@@ -59,3 +59,10 @@ export const duel = {
     const { g } = this, P = g.player; for (const f of this.sky) { const was = f.t; f.t -= dt; if (f.kind === 'rock' && was > 0.45 && f.t <= 0.45) g.shots.add({ own: false, p: u.copy(f.p).setY(f.p.y + 45), v: w.set(0, -100, 0), dmg: 0, life: 0.45, color: 0x6a5a50, size: 1.1, rock: true }); if (f.t > 0 || f.done) continue; f.done = true; if (f.kind === 'bolt') { u.copy(f.p).setY(f.p.y + 60); for (let i = 0; i < 3; i++) g.fx.bolt(u, f.p, 0xbfe0ff, 0.35); g.sound.play('arc', g.near(f.p, 160), f.p); } g.fx.explode(f.p, 4.6, f.kind === 'bolt' ? 0x9fd0ff : 0xff9a50); g.sound.play('boom', g.near(f.p, 180), f.p); g.world.blast(f.p, 7, 8); if (Math.hypot(P.pos.x - f.p.x, P.pos.z - f.p.z) < f.r && P.feet - f.p.y < 7 && P.feet - f.p.y > -2) P.damage(f.dmg, f.p, 12); } if (this.sky.some((f) => f.done)) this.sky = this.sky.filter((f) => !f.done);
   },
 };
+const WAYS = { pulse: 'hand shots', blast: 'hand shots', beam: 'beam', missile: 'missiles', strike: 'fists', blade: 'blade', arc: 'powers', lance: 'powers', well: 'powers' };
+/** He watches how he is being hurt. Whatever hurts him most he learns, and from then on it does half as much; a new stage of the fight, a new lesson. */
+export function studies(g, e, n) {
+  const k = WAYS[g.abilities.last] ?? 'powers', S = (e.seen ??= {}); S[k] = (S[k] ?? 0) + n; const all = Object.values(S).reduce((a, b) => a + b, 0);
+  if (e.studied !== e.stage && all > e.max * 0.1) { const [way, d] = Object.entries(S).sort((a, b) => b[1] - a[1])[0]; if (d > all * 0.42 && way !== e.knows) { e.knows = way; g.hud.say(`He has learned your ${way}`, 'They do half as much now. Try something else', true); g.voice.line('vael', 'learn', true); g.sound.play('shield', 0.7, e.pos); } e.studied = e.stage; e.seen = {}; }
+  return k === e.knows ? n * 0.5 : n;
+}

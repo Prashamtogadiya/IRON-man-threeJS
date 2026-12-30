@@ -5,7 +5,7 @@ import { glowOf } from './models.js';
 import { META, Rigs } from './forms.js';
 import { mood } from '../world/mood.js';
 import { beasts } from './beasts.js';
-import { duel } from './vael.js';
+import { duel, studies } from './vael.js';
 import { react } from './react.js';
 import { join } from './packs.js';
 import './roster.js';
@@ -50,8 +50,8 @@ export class Enemies {
   strikeTarget(p, max) { const e = p.target; if (e && !e.dead && e.center.distanceTo(p.pos) < max + e.radius) return e; return this.ranked(p, max + 3)[0]; }
 
   damage(e, n, at, kind) {
-    if (e.dead) return 0; if (e.meta.hurt && !((n = e.meta.hurt(e, n, at, kind, this)) > 0)) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } if (e.type === 'vael' && e.guard > 0 && kind === 'strike') { e.guard = 0; e.stun = 1.6; e.open = 1.6; this.g.fx.ring(e.center, 5, 0xff5a40); this.g.sound.play('snap', 1, e.center); this.g.hud.toast('Shield broken', true); }
-    const step = e.boss && e.stage < 3 && n < e.max ? e.max * (1 - e.stage / 3) : 0; let turnOver = false; if (step && e.hp - n <= step) { n = Math.max(1, e.hp - step); turnOver = true; } const real = Math.min(n, e.hp); e.hp -= n; e.hitT = 1; this.flinch(e, n, at); this.g.hud.number(at, n, kind); this.g.hud.mark(e.hp <= 0, kind === 'crit'); this.g.sound.play('hit', 0.8, at); if (n > 40 && e.hp > 0) this.call(e, 'hurt');
+    if (e.dead) return 0; if (e.type === 'vael') n = studies(this.g, e, n); if (e.meta.hurt && !((n = e.meta.hurt(e, n, at, kind, this)) > 0)) return 0; n *= rand(0.92, 1.08); if (e.open > 0) n *= 1.6; if (kind === 'crash') kind = 'crit'; else if (e.guard > 0 && kind !== 'strike') { n *= 0.2; kind = 'guard'; if (this.t - (this.gt ?? -9) > 2.5) { this.gt = this.t; this.g.hud.toast('Shielded. Break the Warden first'); } } if (e.type === 'vael' && e.guard > 0 && kind === 'strike') { e.guard = 0; e.stun = 1.6; e.open = 1.6; this.g.fx.ring(e.center, 5, 0xff5a40); this.g.sound.play('snap', 1, e.center); this.g.hud.toast('Shield broken', true); }
+    const step = e.boss && e.stage < 3 && n < e.max ? e.max * (1 - e.stage / 3) : 0; let turnOver = false; if (step && e.hp - n <= step) { n = Math.max(1, e.hp - step); turnOver = true; } if (e.floor && e.hp - n < e.max * e.floor) { n = Math.max(0, e.hp - e.max * e.floor); turnOver = false; } /* the story needs him alive */ const real = Math.min(n, e.hp); e.hp -= n; e.hitT = 1; this.flinch(e, n, at); this.g.hud.number(at, n, kind); this.g.hud.mark(e.hp <= 0, kind === 'crit'); this.g.sound.play('hit', 0.8, at); if (n > 40 && e.hp > 0) this.call(e, 'hurt');
     if (turnOver && e.hp > 0) { this.stageUp(e); this.onStage?.(e); }
     if (e.hp <= 0) this.kill(e); return real;
   }

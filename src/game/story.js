@@ -29,12 +29,12 @@ export class Story {
   get step_() { return this.pause > 0 ? null : this.ch?.steps[this.i] ?? null; }
   advance() { this.tidy(); this.i++; const s = this.step_; if (!s) return this.finish(); if (s.say) this.g.voice.talk(s.say); this.enter(s); this.g.goals.dirty = true; }
   tidy() { const P = this.g.world.people; this.goal.visible = this.anchor.visible = false; for (const p of this.folk ?? []) P?.remove(p.who); this.folk = []; this.carry = null; for (const p of this.pylons) { p.o.visible = false; p.hp = 0; this.solid(p, false); } if (this.g.player?.suit.act?.name === 'cradle') this.g.player.suit.act = null; this.at = null; this.fire = null; this.wait = 0; this.waves = null; }
-  stop(quiet) { if (!this.ch && !this.want) return; this.tidy(); this.ch = null; this.want = null; this.pause = 0; this.g.voice.skip(); this.g.director.reset(8); if (!quiet) this.g.hud.say('Chapter left', 'Start it again from the Story page'); }
+  stop(quiet) { if (!this.ch && !this.want) return; this.g.scenes?.stop(); this.g.lens?.end(true); this.tidy(); this.ch = null; this.want = null; this.pause = 0; this.g.voice.skip(); this.g.director.reset(8); if (!quiet) this.g.hud.say('Chapter left', 'Start it again from the Story page'); }
   finish() {
     const { g } = this, c = this.ch, first = !this.done(c.id), pay = first ? c.pay : Math.round(c.pay * 0.35); this.ch = null; if (first) g.save.story.push(c.id); g.save.credits += pay; g.goals.bump('chapters'); store(g.save); g.sound.play('win'); g.hud.cash(); g.hud.banner(`${c.name} complete`, first ? 'Two skill points' : 'Played again', pay); if (first && c.id === 'c2') g.hud.banner('Vesper joins you', `Call her with ${g.input.label('KeyN')}`); if (first && c.id === 'c6') { g.save.skins.includes('regent') || g.save.skins.push('regent'); store(g.save); g.hud.banner('New suit', 'Vael\'s own armor, repaired'); } g.world.people?.cheer(g.player.pos, 90); g.director.reset(14);
   }
   /** After a fall: the same step from its beginning. */
-  retry() { if (!this.ch) return; this.g.director.reset(1e9); this.i--; this.pause = 1.5; this.tidy(); }
+  retry() { if (!this.ch) return; if (this.ch.steps[this.i]?.do === 'lose') { this.g.director.reset(1e9); this.pause = 1.2; this.tidy(); return; } /* he was going to lose anyway */ this.g.director.reset(1e9); this.i--; this.pause = 1.5; this.tidy(); }
   spot(kind) {
     const { g } = this, W = g.world, P = g.player.pos; if (kind === 'roof') { const l = W.buildings.filter((b) => !b.ghost && !b.round && b.y + b.sy > 28 && b.y + b.sy < 75 && b.sx > 15 && b.sz > 15 && Math.hypot(b.x - P.x, b.z - P.z) > 90 && Math.hypot(b.x - P.x, b.z - P.z) < 330 && !W.buildings.some((o) => o !== b && o.y >= b.y + b.sy - 1 && Math.abs(o.x - b.x) < (o.sx + b.sx) / 2 - 1 && Math.abs(o.z - b.z) < (o.sz + b.sz) / 2 - 1)); const b = l[Math.floor(rand(l.length))]; if (b) return new THREE.Vector3(b.x, 300 - g.physics.cast({ x: b.x, y: 300, z: b.z }, DOWN, 299), b.z); }
     const s = W.spawnPoint(P, kind === 'far' ? 160 : 70, kind === 'far' ? 300 : 150); return new THREE.Vector3(s.x, this.ground(s.x, s.z, 260), s.z);
@@ -51,6 +51,8 @@ export class Story {
     else if (s.do === 'defend') { const c = this.place ?? this.spot('street'); this.place = c; this.anchor.visible = true; this.anchor.position.copy(c); this.at = c.clone(); this.hp = 1; this.heat = 0; this.waves = s.waves.slice(); this.pendT = 3; this.total = s.waves.length; }
     else if (s.do === 'pylons') { let n = 0; for (const p of this.pylons) { const q = g.world.spawnPoint(g.player.pos, 90 + n * 30, 190 + n * 40); p.p.set(q.x, this.ground(q.x, q.z), q.z); p.o.position.copy(p.p); p.o.rotation.set(rand(-0.12, 0.12), rand(6), rand(-0.12, 0.12)); p.o.visible = true; p.hp = p.max = 420; this.solid(p, true); n++; } this.pendT = 5; this.ran = false; }
     else if (s.do === 'talk') this.wait = 0.5;
+    else if (s.do === 'film') { g.enemies.clear(); g.scenes.play(s.scene); this.wait = 0.4; }
+    else if (s.do === 'lose') { this.pend = s.type; this.pendT = 0.6; this.t = 0; this.ran = false; }
   }
   /** What the marker on the screen points at. */
   get marker() {
@@ -60,13 +62,17 @@ export class Story {
   near() { const P = this.g.player.pos; return this.folk.filter((f) => !f.safe).sort((a, b) => a.p.distanceToSquared(P) - b.p.distanceToSquared(P))[0]; }
   /** Short text for the goals panel: [title, line, progress]. */
   get panel() {
-    const s = this.step_, D = this.g.director; if (!this.ch) return null; if (!s) return [this.ch.name, 'Getting ready', 0]; const T = { go: [s.name, 'Fly to the marker'], rescue: [s.name, this.carry ? 'Take them to the green light and slow down' : `${this.home} of ${this.need} safe. Touch someone to pick them up`], fight: [SQUADS[s.type]?.[0], D.state === 'fight' || D.state === 'warn' ? SQUADS[s.type]?.[1] : 'They are coming'], runner: [s.name, 'Boost and touch it'], defend: [s.name, `Wave ${this.total - (this.waves?.length ?? 0)} of ${this.total}. Anchor at ${Math.round(this.hp * 100)}%`], pylons: [s.name, `${this.pylons.filter((p) => p.hp > 0).length} left. Shoot them, punch them or throw something`], talk: ['Listen', ''] }[s.do]; return [...T, this.i / this.ch.steps.length];
+    const s = this.step_, D = this.g.director; if (!this.ch) return null; if (!s) return [this.ch.name, 'Getting ready', 0]; const T = { go: [s.name, 'Fly to the marker'], rescue: [s.name, this.carry ? 'Take them to the green light and slow down' : `${this.home} of ${this.need} safe. Touch someone to pick them up`], fight: [SQUADS[s.type]?.[0], D.state === 'fight' || D.state === 'warn' ? SQUADS[s.type]?.[1] : 'They are coming'], runner: [s.name, 'Boost and touch it'], film: [this.ch.name, 'Any key skips the scene'], lose: ['Vael', 'Hold out against him'], defend: [s.name, `Wave ${this.total - (this.waves?.length ?? 0)} of ${this.total}. Anchor at ${Math.round(this.hp * 100)}%`], pylons: [s.name, `${this.pylons.filter((p) => p.hp > 0).length} left. Shoot them, punch them or throw something`], talk: ['Listen', ''] }[s.do]; return [...T, this.i / this.ch.steps.length];
   }
   step(dt) {
     if (!this.ch) return; const { g } = this, s = this.step_, P = g.player, D = g.director; if (this.pause > 0) { if ((this.pause -= dt) <= 0) this.advance(); return; } if (!s || P.dead > 0) return;
-    if (this.wait > 0 && s.do !== 'talk') { if ((this.wait -= dt) <= 0) this.advance(); return; }
+    if (this.wait > 0 && s.do !== 'talk' && s.do !== 'film') { if ((this.wait -= dt) <= 0) this.advance(); return; }
     if (s.do === 'go') { if (Math.hypot(P.pos.x - this.at.x, P.pos.z - this.at.z) < 11 && Math.abs(P.pos.y - this.at.y) < 14) { g.sound.play('ring'); this.advance(); } }
     else if (s.do === 'talk') { if (!g.voice.busy && (this.wait -= dt) <= 0) this.advance(); }
+    else if (s.do === 'film') { if (!g.scenes.on && !g.lens.live && (g.save.opt.film !== false || !g.voice.busy) && (this.wait -= dt) <= 0) this.advance(); }
+    else if (s.do === 'lose') { // nobody wins this one: he only shows what he can do
+      if (this.pend) { if ((this.pendT -= dt) <= 0) { D.open(this.pend, { x: P.pos.x - Math.sin(P.yaw) * 26, z: P.pos.z - Math.cos(P.yaw) * 26 }); D.t = Math.min(D.t, 0.6); this.pend = null; } return; } const e = D.foes.find((x) => x.boss && !x.dead); if (e) { this.ran = true; this.t += dt; e.floor = 0.7; if (this.t > s.secs || P.hp < P.st.hp * 0.32) { g.fx.explode(P.pos, 4, 0xff5a40); g.sound.play('smash', 1); g.sound.play('blink', 1, e.center); P.hp = Math.max(1, P.st.hp * 0.12); P.hurtT = 0; g.enemies.clear(); g.shots.clear(); D.reset(1e9); if (P.mode !== 'ground') { P.mode = 'air'; P.vel.set(0, -14, 0); } this.wait = 0.9; } }
+    }
     else if (s.do === 'fight') {
       if (this.pend) { if ((this.pendT -= dt) <= 0) { D.open(this.pend); this.pend = null; this.ran = true; } } else if (s.until && D.state === 'fight') { const e = D.foes.find((x) => x.boss); if (e && e.hp < e.max * s.until) { g.fx.explode(e.center, 5, 0xff5a40); g.sound.play('blink', 1, e.center); e.dead = 1; e.hp = 0; g.enemies.clear(); D.reset(1e9); this.ran = false; this.wait = 1.6; } }
       else if (this.ran && D.state === 'calm') { this.ran = false; D.t = 1e9; this.wait = 1.4; }
