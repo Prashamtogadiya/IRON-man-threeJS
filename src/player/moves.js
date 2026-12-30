@@ -44,7 +44,7 @@ export function flow(j, x, y, z) {
   if (j === 'face') d = 1.17 + 0.13 * Math.max(0, 1 - Math.hypot(x / 0.062, (y - 0.765) / 0.1));
   else if (j === 'head') d = 0.62 + 0.42 * Math.min(1, Math.max(0, (z + 0.12) / 0.22)) + 0.55 * Math.max(0, y - 0.68);
   else if (/^(arm|fore|hand|fing|tip)$/.test(j)) d = 0.25 + (0.6 - y) * 0.86; else if (/^(thigh|shin|foot)$/.test(j)) d = 0.5 + Math.max(0, -y) * 0.66 + Math.max(0, 0.05 - z) * 0.35;
-  else d = Math.hypot(x, y - 0.478) + Math.max(0, 0.13 - z) * 0.75;
+  else { d = Math.hypot(x, y - 0.478); if (d < 0.0585 && z > 0.1 && j === 'chest') return -1; /* the reactor itself is always there */ d += Math.max(0, 0.13 - z) * 0.75; }
   return Math.min(1, d / 1.3);
 }
 /** The head in two pieces: the front of the inner helmet leaves with the faceplate. old: fill these again instead of making new ones. */

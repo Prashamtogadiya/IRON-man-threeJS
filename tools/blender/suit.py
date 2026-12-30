@@ -12,7 +12,7 @@ f_waist = f_torso
 def f_hips(p): # the body itself, cut to the shape of briefs so that the legs can swing
     q = sx(p); hi = np.stack([q[..., 0], np.maximum(q[..., 1], -.035), q[..., 2]], -1); d = smin(f_torso(hi), cone(q, (0, -.05, .012), (0, .015, .03), .046, .066), .04); d = smax(d, -q[..., 2] - .112 + .08 * q[..., 0], .02); return smax(d, (-.082 + q[..., 0] * .62 - q[..., 1]) * .8, .03)
 f_arm, f_fore = form.limb(form.ARM, .30, 1.08, lambda t: (.004, -.010)), form.limb(form.FORE, .275, 1.09, lambda t: (.011 * t, -.004), lambda t: 1.03 - .1 * step(.45, 1., t))
-f_thigh = form.limb(form.THIGH, .475, .945, lambda t: (.013, 0), lambda t: 1.03 - .07 * step(.35, 1., t)); f_shin = form.limb(form.SHIN, .47, 1.02, lambda t: (.018 * (1 - t), 0), lambda t: 1 + .1 * np.exp(-((t - .3) / .17) ** 2) - .08 * np.exp(-((t - .82) / .18) ** 2)) # a full calf over a slim ankle
+f_thigh = form.limb(form.THIGH, .475, .945, lambda t: (.013, 0), lambda t: 1.03 - .07 * step(.35, 1., t) - .13 * (1 - step(-.02, .13, t))); f_shin = form.limb(form.SHIN, .47, 1.02, lambda t: (.018 * (1 - t), 0), lambda t: 1 + .1 * np.exp(-((t - .3) / .17) ** 2) - .08 * np.exp(-((t - .82) / .18) ** 2)) # a full calf over a slim ankle
 f_up = lambda p: smax(f_arm(p), cone(p, (-.008, -.03, .002), (0, -.42, 0), .076, .095), .012) # leaves room under the shoulder plate
 def track(P, n=9):
     """A smooth curve through a few (height, value) points."""
@@ -75,7 +75,9 @@ for i, (a, b) in enumerate([(.297, .242), (.249, .195), (.202, .149), (.156, .1)
 for i, y in enumerate(np.arange(.092, .28, .0385)): plate('torso', f'spin{i}', STL, f_waist, CB, [(0, y + .0365), (.011, y + .0365), (.0165, y + .03), (.0165, y + .0095), (.0105, y + .0035), (0, y + .0035)], h=.0105, b=.002, r=.003, half=True, tilt=.09, folds=[([(0, y + .035), (0, y + .005)], .008, .002)])
 
 # ---------------------------------------------------------------- hips
-sleeve('legs', 'u_hips', DRK, f_hips, CH, -.1, .125, .94, sharp=.4, grid=.022)
+def f_under(p): # the cloth reaches further down than the plates, so that no gap opens when a leg swings
+    q = sx(p); hi = np.stack([q[..., 0], np.maximum(q[..., 1], -.035), q[..., 2]], -1); d = smin(f_torso(hi) + .004, cone(q, (.05, -.085, .008), (.03, .0, .02), .062, .078), .05); return smax(d, (-.125 + q[..., 0] * .5 - q[..., 1]) * .85, .03)
+sleeve('legs', 'u_hips', DRK, f_under, CH, -.118, .125, .94, sharp=.4, grid=.022)
 for n_, C_ in (('belt', CH), ('belt_b', CB)): plate('legs', n_, DRK, f_hips, C_, [(.02, .1235), (.12, .125), (.234, .128), (.234, .101), (.12, .097), (.02, .094)], h=.0085, t=.008, b=.0024, r=.003, pair=True, cuts=[([(.03, .1045), (.236, .109)], .0014, .0018), ([(.085, .12), (.085, .09)], .0014, .0018), ([(.17, .122), (.17, .092)], .0014, .0018)], bolts=[(.06, .1115, .002), (.2, .115, .002)])
 plate('legs', 'buckle', SEC, f_hips, FRONT, [(0, .127), (.017, .126), (.026, .108), (.02, .09), (0, .085)], h=.0125, t=.008, b=.0024, half=True, steps=[([(-.01, .118), (.012, .117), (.018, .107), (.014, .097), (-.01, .094)], -.0025, .002)])
 plate('legs', 'front', PRI, f_hips, FRONT, [(0, .084), (.031, .09), (.047, .085), (.05, .052), (.036, .006), (.022, -.042), (.011, -.07), (0, -.074)], h=.0115, half=True, folds=[([(0, .08), (0, -.071)], .02, .0035)], steps=[([(.018, .07), (.037, .07), (.038, .05), (.026, .01), (.018, -.008)], -.003, .003)])

@@ -32,7 +32,7 @@ function armour(U, joints = null, grows = false) {
       gWet=0.; gEdge=0.;
       ${grows ? `if(vG>=0.&&uBuild<1.){ // the front of the flowing metal: small cells that reach ahead, close up, and harden into plates behind it
         vec3 c=vL*150., ci=floor(c), cf=fract(c); float near=9., id=0.; for(int x=-1;x<2;x++) for(int y=-1;y<2;y++) for(int z=-1;z<2;z++){ vec3 o=vec3(float(x),float(y),float(z)); float h=hh(ci+o); vec3 q=o+vec3(h,fract(h*7.3),fract(h*13.7))-cf; float l=dot(q,q); if(l<near){ near=l; id=h; } }
-        float f=uBuild*1.2-vG+(ns(vL*16.)-.5)*.045-id*.05; if(f<near*.012) discard; gWet=1.-smoothstep(.03,.15,f); gEdge=(1.-smoothstep(.0,.028,f-near*.012)); }` : ''}
+        float f0=uBuild*1.2-vG+(ns(vL*16.)-.5)*.045, f=f0-id*.038; if(f<near*.01) discard; gWet=1.-smoothstep(.02,.14,f0); gEdge=(1.-smoothstep(.0,.02,f-near*.01)); }` : ''}
       { vec3 K=texture2D(uSM,vS.xy).rgb; float T=vS.z; gAo=K.r; float under=step(1.5,T)*step(T,2.5), steel=step(2.5,T), gold=step(.5,T)*step(T,1.5), dust=ns(vL*7.), fine=ns(vL*vec3(60.,210.,60.));
         vec3 base=T<.5?uPal[0]:T<1.5?uPal[1]:T<2.5?uPal[2]:uPal[3]; gM=under>.5?.05:steel>.5?1.:gold>.5?mix(1.,.94,uCoat.y):uCoat.x; gR=under>.5?.74:steel>.5?.36:gold>.5?uCoat.z*.86:uCoat.z; gR+=(fine-.5)*.07+(dust-.45)*.12;
         float wear=smoothstep(.34,.75,K.g*(.55+.9*ns(vL*38.)))*(1.-under); base=mix(base,vec3(.5,.49,.47),wear*.7); gR=mix(gR,.32,wear); gM=mix(gM,1.,wear);
@@ -44,7 +44,7 @@ function armour(U, joints = null, grows = false) {
         vec3 wn=normalize((vec4(normalMatrix*vLn,0.)*viewMatrix).xyz); float burn=0.; for(int i=0;i<4;i++){ vec4 h=uScar[i]; burn=max(burn,smoothstep(.62,1.05,dot(wn,h.xyz)+(dn-.5)*1.1)*h.w); }
         float cut=0.; for(int i=0;i<2;i++){ float a=i==0?.62:2.3; vec2 q=vec2(vL.x*.8+vL.z*.6,vL.y); q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))*(i==0?31.:23.); float id=floor(q.y), y=abs(q.y-id-.5), w=fwidth(q.y), n=hh(vec3(id*.37+float(i)*5.1,2.7,1.3)); cut=max(cut,step(1.-uDmg*.34-burn*.3,n)*smoothstep(.62,.7,ns(vec3(q.x*.24+id*3.7,id*1.3,float(i)*7.)))*(1.-smoothstep(.05,.05+max(w,.05),y))*clamp(.35/max(w,.01),0.,1.)); }
         gCut=cut*(1.-under); base=mix(base,vec3(.62,.6,.57),gCut*.85); gR=mix(gR,.3,gCut); gM=mix(gM,1.,gCut); gSoot=max(gSoot,burn*.9*(1.-gCut*.7)); gEmber+=smoothstep(.55,.8,burn)*smoothstep(.7,.8,ns(vL*46.))*.3;
-        base=mix(base,vec3(.42,.43,.45),gWet*.85); gR=mix(gR,.16,gWet); gM=mix(gM,1.,gWet); diffuseColor.rgb=gC=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
+        base=mix(base,vec3(.2,.2,.215),gWet*.8); gR=mix(gR,.2,gWet); gM=mix(gM,1.,gWet); diffuseColor.rgb=gC=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(gR+gSoot*.45,.06,1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=gM*(1.-gSoot*.6);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 d=texture2D(uSN,vS.xy).xyz*2.00787-1.00787; d*=abs(d)*(1.-gWet); d.x*=vS.w; normal=normalize(normalMatrix*(normalize(vLn)+d)); }')
@@ -53,7 +53,7 @@ function armour(U, joints = null, grows = false) {
       { // soft light strips that turn with the camera, like the lamps around a car in a photo studio: they draw every edge and curve
         vec3 r=reflect(-normalize(vViewPosition),normalize(normal)); float up=smoothstep(-.35,.35,r.y), k=smoothstep(.34,.46,-r.x)*smoothstep(.8,.68,-r.x)*up+.8*smoothstep(.7,.78,r.x)*smoothstep(.97,.9,r.x)*up+.55*smoothstep(.6,.72,r.y)*smoothstep(.95,.84,r.y);
         totalEmissiveRadiance+=(gC*gM*1.5+vec3(.05))*dot(uAmb,vec3(.34))*k*(1.-smoothstep(.45,.75,gR))*(.25+.75*gAo)*(1.-gSoot*.8); }
-      totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.)+(vec3(.55,.86,1.)*2.6*gEdge+vec3(1.,.5,.16)*.35*gWet*(1.-gEdge));`);
+      totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.)+(vec3(.5,.82,1.)*1.5*gEdge+vec3(1.,.42,.12)*.07*gWet*gWet);`);
     if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying float vJ; uniform mat4 uJ[${MOST}];`).replace('normalMatrix*vLn', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*vLn)').replace('normalMatrix*(normalize(vLn)+d)', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*(normalize(vLn)+d))');
   };
   m.customProgramCacheKey = () => `armour7${joints ? 'f' : ''}${grows ? 'g' : ''}`; return m;
@@ -67,7 +67,7 @@ function fuse(parts, make, key) {
   o.onBeforeRender = () => parts.forEach((m, k) => list.value[k].copy(seen(m) ? m.matrixWorld : GONE)); for (const m of parts) m.layers.mask = 0; return o;
 }
 /** A lamp comes on when the armour round it is there. */
-const lit = (s, build) => { s.uniforms.uBuild = build; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aC; uniform float uBuild;').replace('#include <begin_vertex>', '#include <begin_vertex>\n if(aC.w>=0.&&uBuild<1.) transformed-=normal*.02*step(uBuild*1.2-.07,aC.w);'); };
+const lit = (s, build) => { s.uniforms.uBuild = build; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aC; uniform float uBuild;').replace('#include <begin_vertex>', '#include <begin_vertex>\n if(aC.w>=0.&&uBuild<1.) transformed*=step(aC.w,uBuild*1.2-.09);'); };
 /** The lamps of a fused suit. */
 const lampMat = (joints, color, build) => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.color = color; m.onBeforeCompile = (s) => { s.uniforms.uJ = joints; lit(s, build); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>'); }; m.customProgramCacheKey = () => 'lampsf'; return m; };
 const flameMat = () => new THREE.ShaderMaterial({
