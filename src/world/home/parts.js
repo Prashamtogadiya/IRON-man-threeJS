@@ -1,3 +1,4 @@
+import { loadFar } from '../../player/moves.js';
 import * as THREE from 'three';
 import { at, bin, bitmap, group, json } from '../../core/depot.js';
 import { MATLIB, NORMAL_OUT, tex } from '../../core/assets.js';
@@ -30,7 +31,7 @@ group('home', async (small) => {
       if (m.u2 !== undefined) { const u = new THREE.BufferAttribute(Float32Array.from(new Uint16Array(b, m.u2, N * 2), (x) => x / 65535), 2); g.setAttribute('uv1', u); g.setAttribute('aU2', u); } g.setIndex(new THREE.BufferAttribute(new (m.wide ? Uint32Array : Uint16Array)(b, m.id, m.i), 1)); g.computeBoundingSphere(); made.set(k, g); return g;
     } };
   };
-  const [c, n] = await Promise.all([pack('c', size, true), pack('n', size, false), kit('tower'), kit('hall')]); if (!own.light) { const t = (own.light = await new THREE.TextureLoader().loadAsync(at('home/hall_light.jpg'))); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.channel = 1; } own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
+  const [c, n] = await Promise.all([pack('c', size, true), pack('n', size, false), kit('tower'), kit('hall'), loadFar()]); if (!own.light) { const t = (own.light = await new THREE.TextureLoader().loadAsync(at('home/hall_light.jpg'))); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.channel = 1; } own.uOwnC.value?.dispose(); own.uOwnN.value?.dispose(); own.uOwnC.value = c; own.uOwnN.value = n;
 });
 /** Surface direction from a picture, for any uv: no tangents needed. gTn: slope in the picture. */
 const BUMP = `#include <normal_fragment_maps>

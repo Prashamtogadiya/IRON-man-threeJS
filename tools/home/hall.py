@@ -17,6 +17,9 @@ def plan(y, out, x0=-19.6, x1=19.6, front=0., n=33):  # outline of the room betw
     xs = np.linspace(x0, x1, n); return [(x, float(fz(x)) + front) for x in xs] + [(x, rz(x, y, out)) for x in xs[::-1]]
 def walls(g, P, y0, y1, m, inward=False):  # upright faces along an open line of points
     P = np.asarray(P, float); g.grid(np.stack([np.column_stack([P[:, 0], np.full(len(P), y), P[:, 1]]) for y in (y0, y1)]), m, flip=inward)
+def tile(g, x, y, w, h, d, m, z0=-.14):  # a slab seen only from the front: its face and four short sides
+    a, b, z1 = w / 2, h / 2, z0 + d; Q = [([(-a, -b, z1), (a, -b, z1), (a, b, z1), (-a, b, z1)], (0, 0, 1)), ([(-a, b, z1), (a, b, z1), (a, b, z0), (-a, b, z0)], (0, 1, 0)), ([(-a, -b, z0), (a, -b, z0), (a, -b, z1), (-a, -b, z1)], (0, -1, 0)), ([(a, -b, z1), (a, -b, z0), (a, b, z0), (a, b, z1)], (1, 0, 0)), ([(-a, -b, z0), (-a, -b, z1), (-a, b, z1), (-a, b, z0)], (-1, 0, 0))]
+    for P, n in Q: P = np.array(P, float) + [x, y, 0]; g.add(P, np.tile(np.array(n, float), (4, 1)), [[0, 1, 2], [0, 2, 3]], m)
 TX, TZ = 0., -2.2  # the war table
 # --- floor: dark stone, a pale ring round the table, wood in the two side bays
 flat(hall, plan(0, -.2), gran, .02)
@@ -87,7 +90,7 @@ for s in (-1, 1):
                     x = -l / 2 + .08
                     while x < l / 2 - .12:
                         w, h = r.uniform(.025, .06), r.uniform(.24, .36)
-                        if r.random() < .84: near.box(x + w / 2, y + h / 2, .02, w * .92, h, .24, cloth.col([0x6a2f28, 0x2c4356, 0x6e6246, 0x2f3c30, 0x8a857a, 0x1f2226][int(r.integers(6))]).but(r=.7), .004)
+                        if r.random() < .84: tile(near, x + w / 2, y + h / 2, w * .92, h, .24, cloth.col([0x6a2f28, 0x2c4356, 0x6e6246, 0x2f3c30, 0x8a857a, 0x1f2226][int(r.integers(6))]).but(r=.7), -.1)
                         x += w
 # --- the war table
 hall.lathe([(1.5, 0), (1.5, .08), (1.1, .2), (.95, .55), (1.25, .8), (2.0, .92), (2.08, .98), (2.08, 1.06), (1.98, 1.1), (1.72, 1.1), (1.7, 1.06), (0, 1.06)], dark.but(m=.7, r=.35), 56, (TX, .02, TZ)); hall.solid(TX, .55, TZ, 2.9, 1.1, 2.9); hall.solid(TX, .55, TZ, 2.9, 1.1, 2.9, rotY(math.pi / 4))
@@ -111,9 +114,6 @@ hall.solid(0, DH / 2, -12., 18.6, DH, 7.4); [hall.solid(s * 7.4, DH / 2, (ez - 8
 for a in np.linspace(-SA, SA, 9): c, q = math.cos(a), math.sin(a); hall.solid(TX + q * (R2_ + 1.3), DH / 2, TZ - c * (R2_ + 1.3), 1.9, DH, 2.6, rotY(-a)); hall.solid(TX + q * (R1_ + .4), DH / 4, TZ - c * (R1_ + .4), 1.5, DH / 2, .8, rotY(-a))
 # --- the long wall behind it: split stone in relief between bronze posts, washed with light from above and below
 rel, r = Mat('concrete', 0xc2a983, .78, tile=2.4), np.random.default_rng(11); WT = 7.2; WX = np.linspace(-9.2, 9.2, 9)
-def tile(g, x, y, w, h, d, m):  # a slab seen only from the front: its face and four short sides
-    a, b, z0, z1 = w / 2, h / 2, -.14, -.14 + d; Q = [([(-a, -b, z1), (a, -b, z1), (a, b, z1), (-a, b, z1)], (0, 0, 1)), ([(-a, b, z1), (a, b, z1), (a, b, z0), (-a, b, z0)], (0, 1, 0)), ([(-a, -b, z0), (a, -b, z0), (a, -b, z1), (-a, -b, z1)], (0, -1, 0)), ([(a, -b, z1), (a, -b, z0), (a, b, z0), (a, b, z1)], (1, 0, 0)), ([(-a, -b, z0), (-a, -b, z1), (-a, b, z1), (-a, b, z0)], (-1, 0, 0))]
-    for P, n in Q: P = np.array(P, float) + [x, y, 0]; g.add(P, np.tile(np.array(n, float), (4, 1)), [[0, 1, 2], [0, 2, 3]], m)
 for i in range(8):
     xa, xb = WX[i], WX[i + 1]; p, q = np.array([xa, rz(xa, 2, -.95)]), np.array([xb, rz(xb, 2, -.95)]); d = q - p; L = float(np.hypot(*d)); m2 = (p + q) / 2; ry = -math.atan2(d[1], d[0]); mid = i in (3, 4)
     with hall.push(m2[0], DH, m2[1], ry=ry):

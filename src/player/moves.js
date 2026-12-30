@@ -17,15 +17,17 @@ export class Moves {
 }
 
 /** The sculpted suit: geometry per joint, two baked sheets, and the movement clips. */
-export const hero = { ready: false, joints: {}, normal: null, mask: null, moves: null, big: null };
+export const hero = { ready: false, joints: {}, normal: null, mask: null, moves: null, big: null, far: null };
 const sheet = async (f, small) => { const t = await new THREE.TextureLoader().loadAsync(at(`hero/${f}`, small)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t; };
 /** A sharper picture in the place of the one that is in use. */
 const swap = (old, t) => { if (!old) return t; old.image = t.image; old.dispose(); old.needsUpdate = true; return old; };
 export async function loadHero(small) {
   const [n, m] = await Promise.all([sheet('n.jpg', small), sheet('m.jpg', small)]); hero.normal = swap(hero.normal, n); hero.mask = swap(hero.mask, m); const body = small ? 'hero/suit_low' : 'hero/suit'; if (hero.ready && (small || !hero.light)) return;
-  if (hero.ready) { hero.joints = unpack(...(await Promise.all([json(`${body}.json`), bin(`${body}.bin`)]))); hero.light = false; for (const [key, g] of [...made]) { const [big, j, side, light] = key.split('|'); if (big === 'true' || !g) continue; made.delete(key); const n = limb(j, +side, light === 'true'); const { two } = g.userData; g.dispose(); g.copy(n); made.set(key, g); if (two) halves(g, two); } return; }
+  if (hero.ready) { hero.joints = unpack(...(await Promise.all([json(`${body}.json`), bin(`${body}.bin`)]))); hero.light = false; for (const [key, g] of [...made]) { const [big, j, side, light] = key.split('|'); if (big !== 'false' || !g) continue; made.delete(key); const n = limb(j, +side, light === 'true'); const { two } = g.userData; g.dispose(); g.copy(n); made.set(key, g); if (two) halves(g, two); } return; }
   const [meta, buf, mm, mb] = await Promise.all([json(`${body}.json`), bin(`${body}.bin`), json('hero/moves.json'), bin('hero/moves.bin')]); hero.light = small; hero.joints = unpack(meta, buf); hero.moves = new Moves(mm, mb); hero.ready = true;
 }
+/** The suit for display stands seen from some way off. */
+export async function loadFar() { hero.far ??= { joints: unpack(...(await Promise.all([json('hero/suit_far.json'), bin('hero/suit_far.bin')]))) }; }
 /** Colossus. */
 group('big', async (small) => { const [n, m] = await Promise.all([sheet('bn.jpg', small), sheet('bm.jpg', small)]); if (hero.big) { swap(hero.big.normal, n); swap(hero.big.mask, m); return; } const [meta, buf] = await Promise.all([json('hero/big.json'), bin('hero/big.bin')]); hero.big = { joints: unpack(meta, buf), normal: n, mask: m }; });
 function unpack(meta, bin) {
@@ -54,8 +56,8 @@ export function halves(g, old = null) {
 }
 /** Geometry for one joint, made once and shared by every suit. side -1 mirrors it. light: only the lamps, or everything else. */
 export function limb(j, side, light, big = false) {
-  const key = `${big}|${j}|${side}|${light}`; if (made.has(key)) return made.get(key); const want = light ? (t) => t === 4 : (t) => t < 4, h = (big ? hero.big : hero).joints[j]; if (!h) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(h.V * 3), N = new Float32Array(h.V * 3), U = new Float32Array(h.V * 2), A = new Float32Array(h.V * 2), C = new Float32Array(h.V * 4), I = [];
-  for (let i = 0; i < h.V; i++) { for (let e = 0; e < 3; e++) { const s = e ? 1 : side; P[i * 3 + e] = (h.pos[i * 3 + e] / 32000) * s; N[i * 3 + e] = (h.nor[i * 3 + e] / 32767) * s; } U[i * 2] = h.uv[i * 2] / 65535; U[i * 2 + 1] = h.uv[i * 2 + 1] / 65535; A[i * 2] = h.id[i * 2] & 127; A[i * 2 + 1] = h.id[i * 2] > 127 ? -side : side; /* 128: the mirrored half of a part, which reads the same baked surface */ const p = h.plates[h.id[i * 2 + 1]]; C[i * 4] = p[1] * side; C[i * 4 + 1] = p[2]; C[i * 4 + 2] = p[3]; C[i * 4 + 3] = p[0].startsWith('u_') || p[0].endsWith('_d') || p[0] === 'neck' || p[0] === 'palm' || p[0] === 'thumb' ? -1 : big ? (h.id[i * 2 + 1] * 0.618034 + side * 0.21 + 1) % 1 : flow(j, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
+  const key = `${big}|${j}|${side}|${light}`; if (made.has(key)) return made.get(key); const want = light ? (t) => t === 4 : (t) => t < 4, h = (big === 'far' ? hero.far : big ? hero.big : hero).joints[j]; if (!h) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(h.V * 3), N = new Float32Array(h.V * 3), U = new Float32Array(h.V * 2), A = new Float32Array(h.V * 2), C = new Float32Array(h.V * 4), I = [];
+  for (let i = 0; i < h.V; i++) { for (let e = 0; e < 3; e++) { const s = e ? 1 : side; P[i * 3 + e] = (h.pos[i * 3 + e] / 32000) * s; N[i * 3 + e] = (h.nor[i * 3 + e] / 32767) * s; } U[i * 2] = h.uv[i * 2] / 65535; U[i * 2 + 1] = h.uv[i * 2 + 1] / 65535; A[i * 2] = h.id[i * 2] & 127; A[i * 2 + 1] = h.id[i * 2] > 127 ? -side : side; /* 128: the mirrored half of a part, which reads the same baked surface */ const p = h.plates[h.id[i * 2 + 1]]; C[i * 4] = p[1] * side; C[i * 4 + 1] = p[2]; C[i * 4 + 2] = p[3]; C[i * 4 + 3] = p[0].startsWith('u_') || p[0].endsWith('_d') || p[0] === 'neck' || p[0] === 'palm' || p[0] === 'thumb' ? -1 : big === true ? (h.id[i * 2 + 1] * 0.618034 + side * 0.21 + 1) % 1 : flow(j, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
   for (let i = 0; i < h.tri.length; i += 3) { const a = h.tri[i], b = h.tri[i + 1], c = h.tri[i + 2]; if (!want(h.id[a * 2] & 127)) continue; if (side < 0) I.push(a, c, b); else I.push(a, b, c); }
   if (!I.length) { made.set(key, null); return null; } made.set(key, g); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('aT', new THREE.BufferAttribute(A, 2)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4)); g.setIndex(I); return g;
 }

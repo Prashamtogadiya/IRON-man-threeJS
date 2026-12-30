@@ -167,7 +167,7 @@ for j in range(len(W4) - 1):
     if L < .05: continue
     k = max(1, int(round(L / 2.6))); ry = -math.atan2(b[1] - a[1], b[0] - a[0]); door = abs(a[1] - dz) < .01 and abs(b[1] - dz) < .01
     for i in range(k):
-        p, r = a + (b - a) * i / k, a + (b - a) * (i + 1) / k; m2 = (p + r) / 2; mid = door and abs(m2[0]) < 1.6; y0 = 3.9 if mid else .3; clear_.box(m2[0], (y0 + H4) / 2, m2[1], L / k, H4 - y0, .04, white, .004, ry=ry); j % 3 == 0 or door or L > 3 or None
+        p, r = a + (b - a) * i / k, a + (b - a) * (i + 1) / k; m2 = (p + r) / 2; mid = door and abs(m2[0]) < 1.6; y0 = 3.9 if mid else .3; clear_.grid([[[p[0], y0, p[1]], [r[0], y0, r[1]]], [[p[0], H4, p[1]], [r[0], H4, r[1]]]], white); j % 3 == 0 or door or L > 3 or None
         if j % 3 == 0 or door: foot.box(p[0], H4 / 2, p[1], .14, H4, .22, bronze, .02, ry=ry)
         if not mid: foot.solid(m2[0], H4 / 2, m2[1], L / k, H4, .2, rotY(ry))
 foot.box(0, H4 / 2, -1., 20, H4, 11, marble, .1, solid=True); [foot.box(i * 2.2, H4 / 2, 4.56, .12, H4 - .2, .12, bronze, .02) for i in range(-4, 5)]
