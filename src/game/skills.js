@@ -12,8 +12,10 @@ export class Skills {
   constructor(game) { this.g = game; }
   on(id) { return this.g.save.skills.includes(id); }
   get earned() { const s = this.g.save; return Math.floor(s.wins / 2) + s.story.length * 2 + Math.floor(s.done.length / 3); }
+  /** Points given by districts that trust you. */
+  get gifts() { return this.g.save.gift ?? 0; }
   get spent() { return Object.values(SKILLS).flatMap((b) => b.list).reduce((a, [id, , , c]) => a + (this.on(id) ? c : 0), 0); }
-  get free() { return this.earned - this.spent; }
+  get free() { return this.earned + this.gifts - this.spent; }
   /** 'on', 'open', 'poor' (not enough points) or 'locked'. */
   state(id) { const b = Object.values(SKILLS).find((x) => x.list.some(([k]) => k === id)), i = b.list.findIndex(([k]) => k === id); return this.on(id) ? 'on' : i && !this.on(b.list[i - 1][0]) ? 'locked' : this.free >= b.list[i][3] ? 'open' : 'poor'; }
   buy(id) { if (this.state(id) !== 'open') return false; this.g.save.skills.push(id); store(this.g.save); this.g.player.st = this.g.player.stats(); return true; }

@@ -50,7 +50,7 @@ export class Player {
     this.hurtT += dt; this.invuln = Math.max(0, this.invuln - dt); this.landT = Math.max(0, this.landT - dt); this.launchT = Math.max(0, this.launchT - dt); this.strikeT = Math.max(0, this.strikeT - dt * 3.2);
     if (this.dead > 0) { this.tumble = null; v.x *= 0.94; v.z *= 0.94; v.y -= grav * dt; this.thrust = 0; this.mode = 'air'; this.travel(dt); this.dead -= dt; if (this.dead <= 0) this.g.respawn(); return; }
     this.energy = Math.min(this.st.energy, this.energy + this.st.regen * (this.g.modes.rule('storm') ? 1.8 : 1) * dt);
-    if (this.hurtT > HULL.healDelay) this.hp = Math.min(this.st.hp, this.hp + this.st.hp * HULL.healRate * dt);
+    if (this.hurtT > HULL.healDelay) this.hp = Math.min(this.st.hp, this.hp + this.st.hp * HULL.healRate * (this.g.calls?.trust() > 1 ? 2 : 1) * dt);
 
     // --- intent -------------------------------------------------------
     const i = this.hold || this.tumble ? STILL : this.g.input, big = this.size > 1, ix = i.axis('KeyA', 'KeyD'), fwd = i.axis('KeyS', 'KeyW'), iz = (this.stood &&= fwd < 0 || i.down('KeyS')) ? Math.max(0, fwd) : fwd /* the brake stops him; he only flies backwards when S is pressed again */, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);

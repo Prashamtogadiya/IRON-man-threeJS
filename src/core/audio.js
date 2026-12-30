@@ -219,6 +219,7 @@ export class Sound {
       case 'shutter': this.burst(5000, 1800, 0.04, 0.3, o, 'highpass'); this.burst(3600, 1400, 0.05, 0.22, o, 'highpass'); this.tone('square', 1800, 900, 0.02, 0.05, o); break;
       case 'select': T('plate', 0.3, { rate: 1.25 }); this.tone('sine', 740 * k, 740 * k, 0.09, 0.07, o); break;
       case 'catch': [523, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, 0.45, 0.11, o, i * 0.06)); T('shield', 0.3, { rate: 1.4, len: 0.4 }); break;
+      case 'call': [0, 0.16].forEach((d) => { this.tone('sine', 1175, 1175, 0.12, 0.12, o, d); this.tone('sine', 1760, 1760, 0.1, 0.05, o, d + 0.02); }); break;
       case 'alert': this.clip('rift', 0.6, o, { rate: 0.55, vary: 0 }); T('rumble', 0.4, { rate: 1.1, len: 4 }); this.tone('sine', 48, 96, 1.4, 0.4, o); [0, 0.24].forEach((d) => this.tone('triangle', 587, 580, 0.18, 0.1, o, d)); break;
       case 'tick': this.tone('sine', 1500, 1300, 0.03, 0.03, o); break;
       case 'click': this.tone('triangle', 620, 440, 0.07, 0.1, o); break;

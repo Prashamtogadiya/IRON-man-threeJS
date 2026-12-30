@@ -55,10 +55,12 @@ export class People {
   add(x, y, z, clip = 'cower') { const row = this.free.pop(); if (row === undefined) return null; const p = this.make(row, Math.floor(this.r() * crowd.people.length)); Object.assign(p, { x, y, z, want: clip, clip, yaw: this.r() * 6.283, held: true }); this.extras.push(p); return p; }
   remove(p) { const i = this.extras.indexOf(p); if (i >= 0) { this.extras.splice(i, 1); this.free.push(p.row); } }
   step(dt, player, foes) {
-    const P = player.pos; if (dt <= 0) return; if ((this.look = (this.look ?? 0) - dt) <= 0) { this.look = 0.4; for (const e of foes) if (!e.dead && e.grow >= 1 && e.pos.y - 0 < 40) this.alarm(e.pos, 34 + e.radius * 4); }
+    const P = player.pos; if (dt <= 0) return; this.trust = this.w.game?.calls?.trust(P) ?? 0; if ((this.look = (this.look ?? 0) - dt) <= 0) { this.look = 0.4; for (const e of foes) if (!e.dead && e.grow >= 1 && e.pos.y - 0 < 40) this.alarm(e.pos, 34 + e.radius * 4); }
     for (const p of this.list) {
       const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz); if (d > 135) { this.place(p, P.x, P.z, 70, 125); continue; }
-      p.fear = Math.max(0, p.fear - dt); let sp = 0;
+      p.fear = Math.max(0, p.fear - dt); let sp = 0; p.gaze = (p.gaze ?? this.r() * 6) - dt;
+      if (p.gaze <= 0 && !p.held && p.fear <= 0 && d < 38 && player.mode !== 'ground' && P.y - (p.gy ?? 0) < 30) { // he flies past: some duck, some wave, more of them where he has helped
+        p.gaze = 12 + this.r() * 16; const v = player.vel.length(); if (v > 40 && d < 11 && P.y - (p.gy ?? 0) < 7) { p.fear = 1.5; p.want = 'cower'; } else if (this.r() < 0.34 + 0.2 * this.trust) { p.want = 'cheer'; p.wait = 2.4 + this.r() * 2.6; p.face = P; } }
       if (p.want === 'cower') { if (p.fear <= 0) p.want = 'walk'; }
       else if (p.fear > 0) { p.want = 'run'; }
       else if (p.wait > 0) { p.wait -= dt; if (p.want === 'cheer') p.yaw += angDiff(p.yaw, Math.atan2(p.face.x - p.x, p.face.z - p.z)) * Math.min(1, dt * 6); if (p.wait <= 0) p.want = p.slow ? 'stroll' : 'walk'; }
