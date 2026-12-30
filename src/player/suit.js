@@ -8,9 +8,9 @@ import { far } from '../world/sunshadow.js';
 import { ease, lerp, clamp, smooth } from '../core/util.js';
 
 const PILOT = { h: 0.262, y: -0.036, z: 0.092 };
-const L1 = 0.45, L2 = 0.44, HIP = 0.95; // thigh, shin, hip height above the sole
+const BONES = { suit: [0.475, 0.47, 1.005], colossus: [0.45, 0.44, 0.95] }; // thigh, shin, hip height above the sole
 const LEGS = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'], ARMS = ['armL', 'foreL', 'handL', 'fingL', 'tipL', 'armR', 'foreR', 'handR', 'fingR', 'tipR'];
-const DOWN = new THREE.Vector3(0, -1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0), ID = new THREE.Quaternion();
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Painted metal. Panel lines, bolts, contact shadow and worn edges come from the baked sheets; dust, scratches and battle damage are added live. */
@@ -79,7 +79,7 @@ const flameMat = () => new THREE.ShaderMaterial({
 export class Suit {
   static light = false; static all = [];
   constructor(skin, kind = 'suit') {
-    const big = (this.big = kind === 'colossus'), src = big ? hero.big : hero; this.size = 1; this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
+    const big = (this.big = kind === 'colossus'), src = big ? hero.big : hero; this.size = 1; [this.L1, this.L2, this.hip] = BONES[kind]; this.leg = this.L1 + this.L2; this.root = new THREE.Group(); this.body = new THREE.Group(); const base = new THREE.Group(); base.position.y = this.hip - 0.95; this.root.add(base); base.add(this.body); /* the root is 0.95 m above the soles, whatever the length of the legs */ this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
     this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); const U = { uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } }; this.mat = armour(U);
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.lamps = [];
     const J = (name, parent, x, y, z, part = name, side = 1, dy = 0, dz = 0) => {
@@ -91,10 +91,10 @@ export class Suit {
     const legs = J('legs', this.body, 0, 0, 0), torso = J('torso', this.body, 0, 0.12, 0), chest = J('chest', torso, 0, 0.2, 0), head = J('head', chest, 0, big ? 0.312 : 0.335, big ? 0.08 : 0.012); J('face', head, 0, 0.16, -0.012, 'face', 1, -0.16, 0.012); if (big) { this.man = new THREE.Group(); this.inner = new THREE.Group(); } else this.pilot(head); this.core = mark(chest, 0, 0.158, big ? 0.27 : 0.174);
     for (const [n, s] of [['L', 1], ['R', -1]]) {
       J('fin' + n, chest, s * 0.108, 0.248, -0.136, 'fin', s);
-      const up = J('arm' + n, chest, s * (big ? 0.345 : 0.224), big ? 0.24 : 0.215, -0.012, 'arm', s), fore = J('fore' + n, up, 0, big ? -0.32 : -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, big ? -0.34 : -0.275, 0, 'hand', s), fing = J('fing' + n, hand, 0, big ? -0.135 : -0.082, 0, 'fing', s); J('tip' + n, fing, 0, big ? -0.07 : -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, big ? 0.06 : 0.02);
-      const th = J('thigh' + n, legs, s * (big ? 0.15 : 0.098), -0.01, 0, 'thigh', s), sh = J('shin' + n, th, 0, -L1, 0, 'shin', s); J('foot' + n, sh, 0, -L2, 0, 'foot', s);
+      const up = J('arm' + n, chest, s * (big ? 0.345 : 0.214), big ? 0.24 : 0.215, -0.012, 'arm', s), fore = J('fore' + n, up, 0, big ? -0.32 : -0.3, 0, 'fore', s), hand = J('hand' + n, fore, 0, big ? -0.34 : -0.275, 0, 'hand', s), fing = J('fing' + n, hand, 0, big ? -0.135 : -0.082, 0, 'fing', s); J('tip' + n, fing, 0, big ? -0.07 : -0.043, 0, 'tip', s); this['palm' + n] = mark(hand, 0, -0.04, big ? 0.06 : 0.02);
+      const th = J('thigh' + n, legs, s * (big ? 0.15 : 0.098), -0.01, 0, 'thigh', s), sh = J('shin' + n, th, 0, -this.L1, 0, 'shin', s); J('foot' + n, sh, 0, -this.L2, 0, 'foot', s);
       const flame = (p, y, w, len, kind, x = 0, z = 0, rx = 0) => { const g = new THREE.ConeGeometry(0.05, 1, 14, 6, true); g.rotateX(PI); g.translate(0, -0.5, 0); const m = new THREE.Mesh(g, flameMat()); m.position.set(x, y, z); m.rotation.x = rx; m.userData = { w, len, kind }; m.visible = false; m.frustumCulled = false; p.add(m); this.flames.push(m); };
-      flame(sh, -L2 - 0.05, 1.5, 1.5, 'foot'); flame(hand, -0.04, 1, 0.8, n, 0, 0.02, -PI / 2); flame(chest, 0.014, 0.95, 0.9, 'back', s * 0.108, -0.127, 0.35);
+      flame(sh, -this.L2 - 0.05, 1.5, 1.5, 'foot'); flame(hand, -0.04, 1, 0.8, n, 0, 0.02, -PI / 2); flame(chest, 0.014, 0.95, 0.9, 'back', s * 0.108, -0.127, 0.35);
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
@@ -136,9 +136,9 @@ export class Suit {
   /** Extra rotation on top of the current pose. */
   add(name, x, y = 0, z = 0) { this.joints[name].quaternion.multiply(q1.setFromEuler(e1.set(x, y, z, 'XYZ'))); }
   legIK(n, f, h, toe = 0, side = 0, turn = 0) { // place the ankle at (f forward, h below the hip); side: leg angle outward
-    const d = clamp(Math.hypot(f, h), 0.2, L1 + L2 - 0.002), a = Math.atan2(f, h);
-    const bend = Math.acos(clamp((d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1));
-    const c = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+    const d = clamp(Math.hypot(f, h), 0.2, this.L1 + this.L2 - 0.002), a = Math.atan2(f, h);
+    const bend = Math.acos(clamp((d * d - this.L1 * this.L1 - this.L2 * this.L2) / (2 * this.L1 * this.L2), -1, 1));
+    const c = Math.acos(clamp((this.L1 * this.L1 + d * d - this.L2 * this.L2) / (2 * this.L1 * d), -1, 1));
     this.pose('thigh' + n, -(a + c), turn, side); this.pose('shin' + n, bend); this.pose('foot' + n, a + c - bend + toe, 0, -side);
   }
   /** Copy a blend of clips into the pose targets. */
@@ -172,13 +172,13 @@ export class Suit {
   /** Bend a leg so its ankle moves by dy, without turning the foot. */
   reach(n, dy, pitch) {
     const T = this.joints['thigh' + n], S = this.joints['shin' + n], F = this.joints['foot' + n]; q2.copy(T.quaternion).multiply(S.quaternion).multiply(F.quaternion); // foot, in hip space
-    v1.set(0, -L2, 0).applyQuaternion(S.quaternion); v1.y -= L1; v1.applyQuaternion(T.quaternion); v2.copy(v1); v2.y += dy; const d0 = v1.length(), d = clamp(v2.length(), 0.25, L1 + L2 - 0.003), bend = Math.acos(clamp((d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1)); S.quaternion.setFromEuler(e1.set(bend, 0, 0)); // a knee is a hinge
-    v3.set(0, -L2, 0).applyQuaternion(S.quaternion); v3.y -= L1; v3.applyQuaternion(T.quaternion).normalize(); T.quaternion.premultiply(q1.setFromUnitVectors(v3, v2.normalize())); F.quaternion.copy(q1.copy(T.quaternion).multiply(S.quaternion).invert()).multiply(q2).multiply(q1.setFromEuler(e1.set(pitch, 0, 0)));
+    v1.set(0, -this.L2, 0).applyQuaternion(S.quaternion); v1.y -= this.L1; v1.applyQuaternion(T.quaternion); v2.copy(v1); v2.y += dy; const d0 = v1.length(), d = clamp(v2.length(), 0.25, this.L1 + this.L2 - 0.003), bend = Math.acos(clamp((d * d - this.L1 * this.L1 - this.L2 * this.L2) / (2 * this.L1 * this.L2), -1, 1)); S.quaternion.setFromEuler(e1.set(bend, 0, 0)); // a knee is a hinge
+    v3.set(0, -this.L2, 0).applyQuaternion(S.quaternion); v3.y -= this.L1; v3.applyQuaternion(T.quaternion).normalize(); T.quaternion.premultiply(q1.setFromUnitVectors(v3, v2.normalize())); F.quaternion.copy(q1.copy(T.quaternion).multiply(S.quaternion).invert()).multiply(q2).multiply(q1.setFromEuler(e1.set(pitch, 0, 0)));
   }
   /** Keep the soles on the real ground: the lower foot carries the body, and neither may sink in. */
   plant(oL, oR, pL, pR) {
-    const J = this.joints, low = (n) => { const T = J['thigh' + n], S = J['shin' + n], F = J['foot' + n]; q2.copy(T.quaternion).multiply(S.quaternion); v1.set(0, -L1, 0).applyQuaternion(T.quaternion); v2.set(0, -L2, 0).applyQuaternion(q2); const y = v1.y + v2.y; q2.multiply(F.quaternion); v3.set(0, -0.06, 0.15).applyQuaternion(q2); v1.set(0, -0.06, -0.08).applyQuaternion(q2); return y + Math.min(v3.y, v1.y) - 0.01; };
-    const a = low('L'), b = low('R'), y = this.body.position.y + HIP, m = Math.min(a, b) + y; const fly = Math.max(0, m - 0.09); this.body.position.y -= m > 0 ? Math.max(m * this.stick, fly * 0.6) : m; /* a suit this heavy never leaves the ground for long */ const base = this.body.position.y + HIP; for (const [n, l, o, p] of [['L', a, oL, pL], ['R', b, oR, pR]]) { const h = l + base, up = clamp(1 - h / 0.3); this.reach(n, o * (o > 0 ? 1 : up) - this.motion.drop, p * up); } this.body.position.y += this.motion.drop;
+    const J = this.joints, low = (n) => { const T = J['thigh' + n], S = J['shin' + n], F = J['foot' + n]; q2.copy(T.quaternion).multiply(S.quaternion); v1.set(0, -this.L1, 0).applyQuaternion(T.quaternion); v2.set(0, -this.L2, 0).applyQuaternion(q2); const y = v1.y + v2.y; q2.multiply(F.quaternion); v3.set(0, -0.06, 0.15).applyQuaternion(q2); v1.set(0, -0.06, -0.08).applyQuaternion(q2); return y + Math.min(v3.y, v1.y) - 0.01; };
+    const a = low('L'), b = low('R'), y = this.body.position.y + this.hip, m = Math.min(a, b) + y; this.body.position.y -= m > 0 ? m * this.stick : m; /* walking, one foot always carries him; running, he flies between two steps, but never sinks in */ const base = this.body.position.y + this.hip; for (const [n, l, o, p] of [['L', a, oL, pL], ['R', b, oR, pR]]) { const h = l + base, up = clamp(1 - h / 0.3); this.reach(n, o * (o > 0 ? 1 : up) - this.motion.drop, p * up); } this.body.position.y += this.motion.drop;
   }
   /** Ground height under a foot, at the heel and the toe, relative to the soles. */
   feel(n, s) { const p = this.joints['foot' + n].getWorldPosition(v1); p.x += s.v.x * 0.045; p.z += s.v.z * 0.045; const Z = this.size, fx = Math.sin(s.yaw) * Z, fz = Math.cos(s.yaw) * Z, y = s.sole, g = (d) => (s.ground(p.x + fx * d, p.z + fz * d, y) - y) / Z; return { heel: g(-0.08), toe: g(0.14) }; }
@@ -194,18 +194,20 @@ export class Suit {
     // a landing is held for a moment when nothing pushes on, and shaken off at once when running
     if (s.landT > this.lastLand) { this.landK = s.landHard; this.land = 0.35 + 0.65 * s.landHard; } this.lastLand = s.landT; this.land = Math.max(0, this.land - dt * (s.skid > 0.5 ? 0.55 : s.speed > 2 || s.mode !== 'ground' ? 3 : 1));
     if (s.mode === 'ground') {
-      const v = s.speed; still = v <= 0.4; const G = M.planted(dt, s.yaw, still && !this.land); if (dt > 0) M.ground(dt, this.feel('L', s), this.feel('R', s)); const H = HIP - 0.06;
-      const mv = this.moves, C = mv.clips, B = mv.clear(this.B), W = C.walk.gait * 0.89, JG = C.jog.gait * 0.89, SP = C.sprint.gait * 0.89;
+      const v = s.speed; still = v <= 0.4; const G = M.planted(dt, s.yaw, still && !this.land); if (dt > 0) M.ground(dt, this.feel('L', s), this.feel('R', s)); const H = this.hip - 0.06;
+      const mv = this.moves, C = mv.clips, B = mv.clear(this.B), g = (n) => C[n].gait * this.leg;
       if (!still) {
-        // walk, jog and sprint share one stride clock, so any speed in between is a real gait and planted feet do not slide
-        const wj = smooth((v - 2.3) / 1.9), ws = smooth((v - 6) / 4), run = clamp((v - 2) / 7); let ang = s.moveAngle, dir = 1; if (Math.abs(ang) > Math.PI / 2 + 0.1) { ang -= Math.sign(ang) * Math.PI; dir = -1; } legYaw = ang;
-        const a = (1 - wj), b = wj * (1 - ws), c = wj * ws, stride = a * W * C.walk.t + b * JG * C.jog.t + c * SP * C.sprint.t, prev = this.phase; this.phase = (this.phase + (dt * v * dir) / stride + 1) % 1; M.resting(dt, false);
+        // Four recorded gaits share one stride clock that starts when the left foot lands, so any speed in between is a real gait. Above the speed of the recording both the stride and the step rate grow, as with a real sprinter.
+        const run = clamp((v - 2) / 7); let ang = s.moveAngle, dir = 1; if (Math.abs(ang) > Math.PI / 2 + 0.1) { ang -= Math.sign(ang) * Math.PI; dir = -1; } legYaw = ang * (dir < 0 ? 1 : 0.9);
+        const j = smooth((v - 1.9) / 1.5), k = smooth((v - 3.7) / 1.4), l = smooth((v - 5) / 2.6), K = { walk: 1 - j, jog: j * (1 - k), run: j * k * (1 - l), sprint: j * k * l }; let stride = 0, own = 0; for (const n in K) { stride += K[n] * g(n) * C[n].t; own += K[n] * g(n); }
+        const over = v / own, long = over > 1 ? over ** 0.52 : over ** 0.35, prev = this.phase; this.phase = (this.phase + (dt * v * dir) / (stride * long) + 1) % 1; M.resting(dt, false);
         if (dt > 0 && Math.floor(prev * 2) !== Math.floor(this.phase * 2)) this.onStep?.(run);
-        mv.mix(B, 'walk', this.phase * C.walk.t, a); mv.mix(B, 'jog', this.phase * C.jog.t, b); mv.mix(B, 'sprint', this.phase * C.sprint.t, c); this.fromClip(B); this.tuck(0.1 + 0.05 * run, 0.35 + run * 0.4); bob = B.h[1] * 0.89 + 0.012; this.stick = 1 - smooth((v - 3) / 2); clip = 1; rate = 34; look = 0.55; w = 0.6; if (low > 0) this.q.torso.multiply(q1.setFromEuler(e1.set(low * 0.16, 0, 0)));
+        for (const n in K) mv.mix(B, n, this.phase * C[n].t, K[n]); this.fromClip(B); this.tuck(0.07 + 0.04 * run, 0.35 + run * 0.35); const reach = clamp(long, 0.72, 1.34); for (const n of ['thighL', 'thighR']) { q2.copy(this.q[n]); this.q[n].copy(ID).slerp(q2, reach); } // longer steps swing the thigh further
+        const air = Math.max(0, long - 1) * 0.16 * Math.abs(Math.sin((this.phase - 0.2) * 6.283)); bob = B.h[1] * this.leg + 0.012 + air; this.stick = 1 - smooth((v - 2.2) / 1.6); clip = 1; rate = 34; look = 0.6; w = 0.4; if (low > 0) this.q.torso.multiply(q1.setFromEuler(e1.set(low * 0.16, 0, 0)));
       } else {
         const a = M.resting(dt, !aiming && !this.land), sw = M.sway.x, c = aiming ? 0.05 : 0, k = a?.k ?? 0, is = (n) => (a?.name === n ? k : 0), p = (a?.p ?? 0) * 6.283, S = a?.s ?? 1; legYaw = s.brawl ? 0 : G.yaw;
         shift = sw * 0.035; bob = -0.03 - c + breath * 0.25 + M.drop - M.sink.x * 0.35;
-        mv.mix(B, 'idle', t * 0.8, 1); this.fromClip(B); this.legIK('L', 0.08, H + bob - G.L - M.offL, M.pitL, 0.1 - shift / 0.89, 0.24); this.legIK('R', -0.09, H + bob - G.R - M.offR, M.pitR, -0.1 - shift / 0.89, -0.3);
+        mv.mix(B, 'idle', t * 0.8, 1); this.fromClip(B); this.legIK('L', 0.08, H + bob - G.L - M.offL, M.pitL, 0.1 - shift / this.leg, 0.24); this.legIK('R', -0.09, H + bob - G.R - M.offR, M.pitR, -0.1 - shift / this.leg, -0.3);
         const palm = is('palm'), fist = is('fists'), sh = is('shoulders'), flex = 0.5 - 0.5 * Math.cos(p * 3);
         A('L', { x: lerp(0.05, -0.5, low) + breath * 1.4 - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, -sw) * 0.03, y: 0.5 * low, bend: lerp(0.34, 1.75, low) + 0.4 * fist, tw: 0.42, ext: 0.06, grip: lerp(0.42, 0.95, Math.max(fist * flex, low)) });
         A('R', { x: 0.09 + breath * 1.4 - 0.75 * palm - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, sw) * 0.03 - 0.05 * palm, y: 0.35 * palm, bend: 0.3 + 1.3 * palm + 0.4 * fist, tw: lerp(0.42, 0.04, palm), ext: 0.06 - 0.25 * palm, grip: lerp(lerp(0.42, 0.95, fist * flex), flex, palm) });
@@ -238,7 +240,7 @@ export class Suit {
     if (s.beam) { P('chest', -0.16); for (const n of ['L', 'R']) A(n, { x: 0.5, out: 0.75, bend: 0.6, tw: 0.4, grip: 1 }); }
     if (s.strikeT > 0) { const k = Math.sin(smooth(1 - s.strikeT) * Math.PI); P('torso', 0.2, 0.75 * k); P('chest', 0.05, 0.4 * k); A('L', { x: 0.8, out: 0.4, bend: 1.6, grip: 1 }); s.aimR = 1; }
 
-    this.overlay(dt, s.mode !== 'ground' || !still); this.acts(dt); if (this.clip || this.act) rate = this.act?.name === 'lift' ? Math.max(rate, 22) : 46; if (s.brawl) { look = 0; w = 0.25; if (s.mode === 'ground') { clip = 1; this.stick = 1; bob = -0.05; if (this.clip && this.clip.name !== 'swing') { this.legIK('L', 0.27, HIP - 0.13, 0, 0.13, 0.12); this.legIK('R', -0.3, HIP - 0.13, 0.42, -0.14, -0.5); } } }
+    this.overlay(dt, s.mode !== 'ground' || !still); this.acts(dt); if (this.clip || this.act) rate = this.act?.name === 'lift' ? Math.max(rate, 22) : 46; if (s.brawl) { look = 0; w = 0.25; if (s.mode === 'ground') { clip = 1; this.stick = 1; bob = -0.05; if (this.clip && this.clip.name !== 'swing') { this.legIK('L', 0.27, this.hip - 0.13, 0, 0.13, 0.12); this.legIK('R', -0.3, this.hip - 0.13, 0.42, -0.14, -0.5); } } }
     const k = ease(rate, dt);
     for (const n of Object.keys(J)) if (n !== 'legs') { this.b[n].slerp(this.q[n], k); J[n].quaternion.copy(this.b[n]); }
     J.legs.rotation.y += (legYaw - J.legs.rotation.y) * ease(still ? 40 : 14, dt);

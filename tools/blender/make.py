@@ -10,7 +10,7 @@ from kit import A, Mesh, PLATES, unit
 ARGS = sys.argv[sys.argv.index('--') + 1:]; PAL = {0: ('8a0c12', .58, .26), 1: ('d9a24c', 1., .24), 2: ('1b1d21', .05, .7), 3: ('8b8f94', 1., .34), 4: ('9fe9ff', 0, .5)}
 lin = lambda h: [((int(h[i:i + 2], 16) / 255 + .055) / 1.055) ** 2.4 for i in (0, 2, 4)] + [1]
 # where each joint sits in the body, and whether it also exists mirrored
-SPOT = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0), 'head': (0, .655, .012), 'face': (0, .655, .012), 'fin': (.108, .568, -.136), 'arm': (.224, .535, -.012), 'fore': (.224, .235, -.012), 'hand': (.224, -.04, -.012), 'fing': (.224, -.122, -.012), 'tip': (.224, -.165, -.012), 'thigh': (.098, -.01, 0), 'shin': (.098, -.46, 0), 'foot': (.098, -.9, 0)}
+SPOT = {'legs': (0, 0, 0), 'torso': (0, .12, 0), 'chest': (0, .32, 0), 'head': (0, .655, .012), 'face': (0, .655, .012), 'fin': (.108, .568, -.136), 'arm': (.214, .535, -.012), 'fore': (.214, .235, -.012), 'hand': (.214, -.04, -.012), 'fing': (.214, -.122, -.012), 'tip': (.214, -.165, -.012), 'thigh': (.098, -.01, 0), 'shin': (.098, -.485, 0), 'foot': (.098, -.955, 0)}
 SPOT.update(getattr(DRAWN, 'SPOT', {}))
 INBODY = {'legs', 'torso', 'chest'} # these are drawn in body space, the others around their own joint
 LIMB = {'fin', 'arm', 'fore', 'hand', 'fing', 'tip', 'thigh', 'shin', 'foot'} | getattr(DRAWN, 'LIMB', set()); PAL.update(getattr(DRAWN, 'PAL', {}))
@@ -49,7 +49,7 @@ def preview(out, views, fine=False, only=None):
     W = bpy.data.worlds.new('w'); S.world = W; W.use_nodes = True; nt = W.node_tree; e = nt.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(os.path.join(HERE, '../../public/assets/sky', 'kloofendal_48d.jpg')); bg = nt.nodes['Background'] if 'Background' in nt.nodes else nt.nodes.new('ShaderNodeBackground'); nt.links.new(e.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .9; ow = next((x for x in nt.nodes if x.type == 'OUTPUT_WORLD'), None) or nt.nodes.new('ShaderNodeOutputWorld'); nt.links.new(bg.outputs[0], ow.inputs[0])
     for loc, en, size in (((-2.2, -2.6, 2.6), 160, 1.2), ((2.6, 1.8, 2.2), 220, .8), ((2.4, -2.4, .4), 40, 2.)):
         L = bpy.data.lights.new('l', 'AREA'); L.energy = en; L.size = size; o = bpy.data.objects.new('l', L); o.location = loc; S.collection.objects.link(o); look(o, (0, 0, .2))
-    bpy.ops.mesh.primitive_plane_add(size=9, location=(0, 0, -.965)); g = bpy.data.materials.new('g'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.12, .125, .13, 1); g.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .6; bpy.context.object.data.materials.append(g)
+    bpy.ops.mesh.primitive_plane_add(size=9, location=(0, 0, -1.02)); g = bpy.data.materials.new('g'); g.use_nodes = True; g.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.12, .125, .13, 1); g.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .6; bpy.context.object.data.materials.append(g)
     c = bpy.data.cameras.new('c'); cam = bpy.data.objects.new('c', c); S.collection.objects.link(cam); S.camera = cam; S.cycles.samples = 14; S.cycles.use_denoising = True; S.cycles.max_bounces = 5; S.view_settings.view_transform = 'AgX'; S.view_settings.look = 'AgX - Medium High Contrast'; S.render.image_settings.file_format = 'JPEG'; S.render.image_settings.quality = 90
     for v in views:
         (x, y, z), (lx, ly, lz), mm, (w, h) = VIEWS[v]; cam.location = toB(A(x, y, z)); look(cam, toB(A(lx, ly, lz))); c.lens = mm; S.render.resolution_x, S.render.resolution_y = w, h; S.render.filepath = f'{out}/{v}.jpg'; bpy.ops.render.render(write_still=True)
@@ -57,7 +57,7 @@ def preview(out, views, fine=False, only=None):
 def look(o, at):
     from mathutils import Vector; o.rotation_euler = (Vector(at) - o.location).to_track_quat('-Z', 'Y').to_euler()
 T_, W_ = (540, 940), (800, 600)
-VIEWS = {'front': ((.0, .1, 4.6), (0, .02, 0), 72, T_), 'q': ((-2.3, .5, 3.9), (0, .02, 0), 72, T_), 'back': ((1.6, .5, -4.3), (0, .02, 0), 72, T_), 'side': ((4.6, .1, .3), (0, .02, 0), 72, T_),
+VIEWS = {'front': ((.0, .1, 4.7), (0, -.03, 0), 72, T_), 'q': ((-2.3, .5, 4.), (0, -.03, 0), 72, T_), 'back': ((1.6, .5, -4.4), (0, -.03, 0), 72, T_), 'side': ((4.7, .1, .3), (0, -.03, 0), 72, T_),
     'head': ((-.45, .92, 1.05), (0, .8, 0), 85, W_), 'headf': ((0, .82, 1.2), (0, .8, 0), 90, W_), 'heads': ((1.15, .86, .1), (0, .8, 0), 90, W_), 'headb': ((.6, .95, -1.), (0, .8, 0), 90, W_), 'chest': ((-.5, .66, 1.5), (0, .47, 0), 70, W_), 'chestb': ((.55, .75, -1.6), (0, .45, 0), 70, W_), 'waist': ((-.6, .3, 1.5), (0, .13, 0), 75, W_),
     'arm': ((1.7, .45, .9), (.25, .35, 0), 75, W_), 'hand': ((1.0, .1, .75), (.25, -.02, 0), 85, W_), 'thigh': ((-.7, -.1, 1.6), (0, -.3, 0), 70, W_), 'shin': ((-.8, -.5, 1.6), (0, -.68, 0), 65, W_), 'legb': ((1.0, -.4, -1.9), (0, -.55, 0), 55, W_)}
 VIEWS.update(getattr(DRAWN, 'VIEWS', {}))
