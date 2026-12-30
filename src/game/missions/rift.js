@@ -19,6 +19,6 @@ export class Rift {
   tick(dt) { if (this.open <= 0) return; this.open = Math.max(0, Math.min(1, this.open + dt * (this.to ? 0.7 : -1.1))); }
   draw(g, dt, t) {
     const on = (this.m.visible = this.open > 0); if (!on) return; const { pm } = this, s = Math.max(0.01, smooth(this.open) * (1 + 0.02 * Math.sin(t * 5))) * this.r; this.m.renderOrder = (g.world.clouds?.mesh.renderOrder ?? -1) + 0.3; pm.uniforms.time.value = t; pm.uniforms.k.value += (1.1 + 0.3 * Math.sin(t * 7) - pm.uniforms.k.value) * ease(2, dt); this.m.scale.setScalar(s);
-    if (dt > 0 && this.to && Math.random() < 0.35) { a.randomDirection().cross(this.n).normalize().multiplyScalar(s * 1.14).add(this.p); b.randomDirection().multiplyScalar(rand(5, 15)).add(a); g.fx.bolt(a.clone(), b, 0xffa060, 0.18); }
+    if (dt > 0 && this.to && Math.random() < (this.wild ?? 0.35)) { a.randomDirection().cross(this.n).normalize().multiplyScalar(s * 1.14).add(this.p); b.randomDirection().multiplyScalar(rand(5, 15)).add(a); g.fx.bolt(a.clone(), b, 0xffa060, 0.18); }
   }
 }

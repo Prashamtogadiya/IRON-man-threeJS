@@ -42,7 +42,9 @@ export class Walker {
     const { spec, pos } = this, R = spec.ride - this.sink, near = this.sense(); this.gripped = near < 1e8; if (!this.gripped) return false;
     if (N.lengthSq() > 1e-4) { N.normalize(); if (N.dot(this.up) < -0.9) N.add(this.fwd); this.up.lerp(N, ease(spec.tilt ?? 2.4, dt)).normalize(); }
     // along the surface
-    v.copy(dir).addScaledVector(this.up, -dir.dot(this.up)); const l = v.length(); this.along = l; if (l > 1e-3) v.multiplyScalar(speed / l); else v.set(0, 0, 0); this.vel.addScaledVector(this.up, -this.vel.dot(this.up)).lerp(v, ease(spec.push ?? 2.2, dt)); pos.addScaledVector(this.vel, dt);
+    v.copy(dir).addScaledVector(this.up, -dir.dot(this.up)); const l = v.length(); this.along = l; if (l > 1e-3) v.multiplyScalar(speed / l); else v.set(0, 0, 0); this.vel.addScaledVector(this.up, -this.vel.dot(this.up)).lerp(v, ease(spec.push ?? 2.2, dt));
+    { const sp = this.vel.length(), H = sp > 0.1 ? this.F.castNormal(pos, d.copy(this.vel).multiplyScalar(1 / sp), R * 0.7 + sp * dt) : null; if (H && H.t < R * 0.6) { o.set(H.n.x, H.n.y, H.n.z); const into = this.vel.dot(o); if (into < 0) this.vel.addScaledVector(o, -into); pos.addScaledVector(o, Math.min(R * 0.6 - H.t, 9 * dt)); } } // a wall straight ahead can lie between two feelers: the body never goes into it
+    pos.addScaledVector(this.vel, dt);
     // keep the ride height above the nearest surface
     v.copy(pos).sub(this.near); const h = v.length() || 1; pos.addScaledVector(v, (clamp((R - h) * 4.5, -14, 14) * dt) / h);
     const lo = this.F.land(pos.x, pos.z) + R * 0.45; if (pos.y < lo) pos.y = lo;

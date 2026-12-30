@@ -29,6 +29,8 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Faceplate up or down | J | |
 | Aegis shield (raise late to send shots back) | T | L3 |
 | Overdrive | R | Hold R3 |
+| The power of the suit you wear / call another suit in mid air | Tap K / hold K | On the wheel |
+| Turn round in the air and shoot at whoever follows you | S twice in fast flight | |
 | Powers: arc storm, singularity, wing drones, time fracture, orbital lance | 1 to 5 | D-pad (first four) |
 | Energy blade, wrist lasers, Colossus (the giant suit), Legion (all your suits fight) | 6 to 9 | Hold the D-pad |
 | Helmet view / photo mode | H / O | From the pause menu |
@@ -43,7 +45,15 @@ Every key can be changed under Controls in the menu. Settings also has press-onc
 **Graphics:** High is meant for a card like the GTX 1650. Ultra adds light that bounces between surfaces and sharper shadows.
 
 ## Things to do
-**Story:** six chapters, one per world, against Vael, the Rift King. Rescue people, defend an anchor, break pylons, chase couriers. Falling in battle only restarts the current step.
+**Story:** six chapters, one per world, against Vael, the Rift King, with film scenes before and after (any key skips them). You meet him early, and the first time you lose. Later he learns what you use most against him, and it does half as much: change your ways. Falling in battle only restarts the current step.
+
+**The living city** (Meridian and Neon Umbra): people call for help while you fly. Go to the amber marker or fly on, both are fine.
+- **Getaway car:** grab it, block the road, or shoot its tyres
+- **Broken cradle:** take the window cleaner off it, or catch him on the way down
+- **Burning car:** rip the door off, then blow the fire out by flying past fast
+- **Car on the edge** of a river bridge: take hold and pull it back
+
+Every district remembers. Where they trust you, you earn more, heal faster, and people wave. See the City page. Settings, Control, Calls for help turns it down or off.
 
 **Challenges:** survival waves, a daily challenge and timed sky runs. All of it stays on your computer.
 
@@ -53,8 +63,13 @@ Every key can be changed under Controls in the menu. Settings also has press-onc
 - **High fire:** carry people off the roof of a burning tower and blow the flames back
 - **Star fall:** break burning rocks in the air before they reach a shelter
 - **Runaway train:** stand in front of a monorail without brakes and stop it, gently
+- **City race:** two laps against three rivals, under the river bridges and round the tower
+- **Smuggler:** chase him through the streets and tear his engines off
+- **Dogfight:** three waves of fighters over the city
 
-**Ardent Tower:** your own tower at the north edge of the park in Meridian (Pause, then Go to the base), with its name along the rim of the flight deck. Land on the ring and walk through the three rings: mechanical arms work on the suit as you pass. Inside are your suits (press G to wear or buy one), a bar, a fireside lounge and the workshop. The war table shows the city, and the carrier Halcyon holds its place over the harbour with a deck, a catapult and three fighters that help in big fights. Ghost is for stealth, Bastion is heavy, Apogee is for space.
+**Ardent Tower:** your own tower at the north edge of the park in Meridian (Pause, then Go to the base), with its name along the rim of the flight deck. Land on the ring and walk through the three rings: mechanical arms work on the suit as you pass. Inside are your suits (press G to wear or buy one), a bar, a fireside lounge and the workshop. A lift beside the bar goes down to a second lounge with a pool table and the lower balcony over the park. The war table shows the city, and the carrier Halcyon holds its place over the harbour with a deck, a catapult and three fighters that help in big fights. Ghost is for stealth, Bastion is heavy, Apogee is for space.
+
+**Suits:** ten of them, each with a power of its own on K: Crimson gets its second wind, Arctic freezes, Nightjar blinks through walls, Cobalt sends shots back, Onyx doubles the pay, Verdigris mends itself, Ghost vanishes, Bastion runs straight through buildings, Apogee goes supersonic, Regent steps behind its target.
 
 **Skills:** three branches in the Workshop, paid with points from rifts, chapters and ranks.
 
@@ -64,7 +79,7 @@ Close rifts for credits, with bonuses for speed and unbroken hit combos. Aim for
 
 **Warnings:** a ring closes round a monster before every heavy attack and names it. When the ring is shut, it strikes. Yellow: get off the ground, or away. Pink: something follows you, turn hard. Blue: raise the shield. Red: dodge.
 
-In between, two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive.
+In between, two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive. So does skimming the water.
 
 New players get a short training flight that can be skipped.
 
@@ -128,6 +143,8 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `src/world/skylight.js`: soft light that knows where it is. A grid of points over the world stores how much sky each spot sees and how much sunlight reaches it from the walls and ground around it (all settings but Low)
 - `src/world/wall.js`: walls with real depth: windows, frames, ledges and shopfronts stand out and cast shadows (all settings but Low)
 - `src/world/wounds.js`, `src/fx/debris.js`, `src/fx/haze.js`: damaged buildings, flying pieces, heat haze
+- `src/game/calls.js`: calls for help, trust and the news; `scenes.js`: the film scenes; `missions/air.js`: race, chase, dogfight
+- `src/player/signature.js`: the power of every suit, and the suit call
 - `src/world/home`: Ardent Tower, its hall, and the carrier
 - `src/game/events.js`: escape pods and the courier drone
 - `src/game/goals.js`: contracts, rank, shards, sky runs, training

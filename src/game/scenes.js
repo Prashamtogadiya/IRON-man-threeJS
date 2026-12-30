@@ -14,7 +14,7 @@ class Actor {
   face(l) { this.yaw = Math.atan2(l.x - this.p.x, l.z - this.p.z); }
   off() { this.on = this.root.visible = false; }
   draw(dt) {
-    if (!this.on) return; this.t += dt; a.copy(this.p); this.p.lerp(this.to, ease(this.speed ?? 3, dt)); if (dt > 0) this.v.copy(this.p).sub(a).multiplyScalar(1 / dt); const y = this.p.y + Math.sin(this.t * 1.4) * 0.07; this.root.position.set(this.p.x, y, this.p.z); this.root.rotation.set(0, this.yaw, 0);
+    if (!this.on) return; this.t += dt; if (this.who === 'vael') { const l = this.g.player.rpos, w = Math.atan2(l.x - this.p.x, l.z - this.p.z); this.yaw += Math.atan2(Math.sin(w - this.yaw), Math.cos(w - this.yaw)) * ease(6, dt); } a.copy(this.p); this.p.lerp(this.to, ease(this.speed ?? 3, dt)); if (dt > 0) this.v.copy(this.p).sub(a).multiplyScalar(1 / dt); const y = this.p.y + Math.sin(this.t * 1.4) * 0.07; this.root.position.set(this.p.x, y, this.p.z); this.root.rotation.set(0, this.yaw, 0);
     if (this.e) { this.e.yaw = this.yaw; this.e.t = this.t; (this.e.aimDir ??= new THREE.Vector3()).copy(this.g.player.pos).sub(this.p).normalize(); this.R.anim(this.t, this.e, dt); } else this.S.update(dt, { mode: 'hover', speed: 0, moveAngle: 0, v: this.v, yaw: this.yaw, lookYaw: 0, lookPitch: 0, launchT: 0, evade: false, alt: 9, hurt: 0, power: 0, sole: y - 1, ground: null, thrust: 0.5, aim: this.v, aimL: 0, aimR: 0, landT: 0, landHard: 0 });
   }
   free() { this.root.removeFromParent(); this.S.unfuse(); this.S.mat.dispose(); }
@@ -60,7 +60,7 @@ export const SCENES = {
 export const sceneLines = () => Object.values(SCENES).flatMap((s) => s.map((q) => q.say).filter(Boolean));
 
 export class Scenes {
-  constructor(game) { this.g = game; this.on = false; this.root = new THREE.Group(); game.scene.add(this.root); this.rift = new Rift(this.root); this.look = new THREE.Vector3(); this.eye = new THREE.Vector3(); this.fov = 46; }
+  constructor(game) { this.g = game; this.on = false; this.root = new THREE.Group(); game.scene.add(this.root); this.rift = new Rift(this.root); this.rift.wild = 0.07; this.look = new THREE.Vector3(); this.eye = new THREE.Vector3(); this.fov = 46; }
   /** Plays a scene. With film shots switched off only its lines are spoken. Returns how long it takes. */
   play(id) {
     const L = SCENES[id], { g } = this, P = g.player; if (!L) return 0; this.stop(); if (!g.lens.allowed) { g.voice.talk(L.map((s) => s.say).filter(Boolean)); return 0; } if (P.mode === 'boost') P.mode = 'hover'; P.vel.set(0, 0, 0); P.beam = false; P.slam = false; g.shots.clear();
