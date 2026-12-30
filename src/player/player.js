@@ -102,7 +102,7 @@ export class Player {
     } else { // fast flight: steer the velocity toward the view, and bring the speed to where the throttle stands
       const dir = this.forward(b), k = this.throttle; if (iz <= 0 && up && shift) dir.set(0, 1, 0);
       if (!this.g.lock?.orbit(dir, this, ix)) dir.addScaledVector(c.set(cy, 0, -sy), ix * 0.45); if (up && dir.y < 0.99) dir.y += 0.4; if (down) dir.y -= 0.4; dir.normalize();
-      const s0 = v.length(), near = this.g.save.opt.clear && !this.rig && this.size === 1 ? this.pilot.clear(dir, s0, dt, down) : 0, sp = lerp(s0, lerp(T.cruise, this.top, k) * (cold < 1 ? 0.72 : 1) * (1 - 0.32 * near), ease(T.boostAccel * (1 + 2 * near), dt));
+      const s0 = v.length(), near = this.g.save.opt.clear && !this.rig && this.size === 1 ? this.pilot.clear(dir, s0, dt, down) : (this.pilot.flare = 0), sp = lerp(s0, lerp(T.cruise, this.top, k) * (cold < 1 ? 0.72 : 1) * (1 - 0.32 * near) * (1 - 0.7 * this.pilot.flare), ease(T.boostAccel * (1 + 2 * near + 2.5 * this.pilot.flare), dt));
       if (s0 > 1) { c.copy(v).multiplyScalar(1 / s0).lerp(dir, ease(T.boostTurn * lerp(1.4, 1, k) * (this.g.skills.on('vector') ? 1.25 : 1) * (1 + 2.6 * near), dt)); if (c.lengthSq() < 0.01) c.copy(dir); c.normalize(); const was = q3.copy(v).multiplyScalar(1 / s0), bend = was.angleTo(c), most = dt * lerp(4.4, 7.6, near); if (bend > most) { q4.crossVectors(was, c).normalize(); c.copy(was).applyAxisAngle(q4, most); } } else c.copy(dir); // even a swerve is a curve
       v.copy(c.multiplyScalar(sp)); thrust = lerp(0.62, 1, k) * (1 - 0.7 * this.braking);
     }
@@ -139,7 +139,8 @@ export class Player {
   /** Straight into something solid. Slowly: hands and a foot go to the wall, and nothing is lost. Fast: it cracks, he bounces off and tumbles until the jets catch him. It never kills by itself. */
   impact(dx, dy, dz, bx, by, bz) {
     const { g } = this, l = Math.hypot(dx, dy, dz) || 1, h = g.physics.castNormal(this.pos, { x: dx / l, y: dy / l, z: dz / l }, 2.6), n = h ? h.n : { x: -dx / l, y: -dy / l, z: -dz / l }, floor = n.y > 0.6, v = this.vel, k = -(bx * n.x + by * n.y + bz * n.z), hover = this.mode === 'hover' ? 3 : 0;
-    if (g.save.opt.clear && this.mode === 'boost' && !(floor && g.input.down('KeyC'))) { // the pilot could not get him clear in time: he runs along the wall instead of into it
+    if (g.save.opt.clear && this.mode === 'boost' && floor && this.pilot.down > 0) { this.mode = 'ground'; this.grounded = true; this.throttle = 0; v.set(bx * 0.3, 0, bz * 0.3); this.onLand(Math.min(24, k * 0.8)); return; } // he meant to land here
+    if (g.save.opt.clear && this.mode === 'boost') { // the pilot could not get him clear in time: he runs along the wall instead of into it
       const into = v.x * n.x + v.y * n.y + v.z * n.z, s = Math.hypot(bx, by, bz) * 0.82; v.set(bx + n.x * k, by + n.y * k + (floor ? 0 : 4), bz + n.z * k); if (v.lengthSq() < 9) v.set(n.x * 4, 14, n.z * 4); v.normalize().multiplyScalar(Math.max(14, Math.min(s, 40))).addScaledVector(n, 5 + Math.max(0, -into)); if ((this.brushT ?? -9) < g.world.time - 0.35) { this.brushT = g.world.time; g.sound.play('thud', 0.6, b); g.fx.sparks(b, 14, 0xffc070, 9); g.fx.dust(b, 7); this.shake = Math.max(this.shake, 0.16); g.input.rumble(0.3, 90); } return;
     }
     if (k < T.bump + hover) return; const q = clamp((k - T.crash) / (T.boost * 0.92 - T.crash)); b.set(this.pos.x + (dx / l) * (h?.t ?? 0.5), this.pos.y + (dy / l) * (h?.t ?? 0.5), this.pos.z + (dz / l) * (h?.t ?? 0.5));

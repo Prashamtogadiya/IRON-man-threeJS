@@ -205,7 +205,7 @@ def smooth(L, P, N):  # takes the grain out of the light: averages only over poi
 def fill(L, known):  # the empty space between the pieces takes the colour of its neighbours, so nothing dark creeps in from a distance
     if len(L) == 1: return L
     w = known[..., None].astype(np.float32); q = lambda a: a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]; sw = q(w); small = fill(np.where(sw > 0, q(L * w) / np.maximum(sw, 1e-6), 0), sw[..., 0] > 0); return np.where(w > 0, L, np.repeat(np.repeat(small, 2, 0), 2, 1))
-P, N, U, C, M, I = hall.arrays(); size, sam = (512, 24) if 'fast' in A else (1024, 56); 
+P, N, U, C, M, I = hall.arrays(); size, sam = (512, 24) if 'fast' in A else (1024, 220); 
 import hashlib, tempfile; key = hashlib.sha1(b''.join(a.tobytes() for a in (np.round(P, 3), np.round(N, 2), C, M, I)) + bytes([sam])).hexdigest()[:16]; store = f'{tempfile.gettempdir()}/riftward-light-{key}.npz'  # the light is only worked out again when the room changes
 if os.path.exists(store): q = np.load(store); L, uv, I, Pm, Nm = (q[k] for k in ('L', 'uv', 'I', 'P', 'N'))
 else: L, uv, I, Pm, Nm = lit(P, N, C, M, I, size, sam, 14.); np.savez(store, L=L, uv=uv, I=I, P=Pm, N=Nm)
