@@ -90,7 +90,7 @@ export const upgradeCost = (k, lvl) => Math.round((UPGRADES[k].base * 1.55 ** lv
 
 // [primary, secondary, dark, glow]
 export const SKINS = {
-  crimson: { name: 'Crimson', cost: 0, c: [0x8e0b12, 0xd9a24c, 0x1b1d21, 0x9fe9ff], coat: [0.58, 0, 0.26] },
+  crimson: { name: 'Crimson', cost: 0, c: [0x8e0b12, 0xe5ad4e, 0x1b1d21, 0x9fe9ff], coat: [0.58, 0, 0.26] },
   arctic: { name: 'Arctic', cost: 900, c: [0xc9d0d6, 0x2f6fb5, 0x20262e, 0x7fd0ff], coat: [0.35, 0, 0.24] },
   nightjar: { name: 'Nightjar', cost: 1500, c: [0x16181d, 0x7a1fd1, 0x0c0d10, 0xd08bff], coat: [0.6, 0.6, 0.3] },
   cobalt: { name: 'Cobalt', cost: 1200, c: [0x123a8c, 0xdfe6ee, 0x14181f, 0x9fe0ff], coat: [0.6, 0, 0.24] },

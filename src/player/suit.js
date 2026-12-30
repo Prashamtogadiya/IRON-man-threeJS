@@ -7,7 +7,7 @@ import { crowd } from '../world/people.js';
 import { far } from '../world/sunshadow.js';
 import { ease, lerp, clamp, smooth } from '../core/util.js';
 
-const PILOT = { h: 0.262, y: -0.036, z: 0.092 };
+const PILOT = { h: 0.256, y: -0.04, z: 0.084 };
 const BONES = { suit: [0.475, 0.47, 1.005], colossus: [0.45, 0.44, 0.95] }; // thigh, shin, hip height above the sole
 const LEGS = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'], ARMS = ['armL', 'foreL', 'handL', 'fingL', 'tipL', 'armR', 'foreR', 'handR', 'fingR', 'tipR'];
 const DOWN = new THREE.Vector3(0, -1, 0), ID = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0);
@@ -273,7 +273,7 @@ export class Suit {
       const bend = 0.16 + 0.5 * rc; v1.applyAxisAngle(v2.crossVectors(v1, YUP).normalize(), 0.5 * bend * -0.9).normalize(); /* never a stick: the elbow gives, and the palm stays on the line */ q1.setFromUnitVectors(DOWN, v1); if (w < 0.12) this.aq[i].copy(J['arm' + n].quaternion); this.aq[i].rotateTowards(q1, dt * 15); J['arm' + n].quaternion.slerp(this.aq[i], w); J['fore' + n].quaternion.slerp(q1.setFromEuler(e1.set(-bend, -sd * 0.95, 0, 'XYZ')), w); J['hand' + n].quaternion.slerp(q1.setFromEuler(e1.set(fist ? 0 : 1.3 + 0.25 * rc, -sd * 2.19, 0, 'YXZ')), w); const g = fist ? 1 : 0.02; J['fing' + n].quaternion.slerp(q1.setFromEuler(e1.set(-g * 1.45, 0, 0, 'XYZ')), w); J['tip' + n].quaternion.slerp(q1.setFromEuler(e1.set(-0.1 - g * 1.6, 0, 0, 'XYZ')), w);
     }
     // the suit shows how much it has taken: soot and embers, and lights that fail near the end
-    this.dmg.value += (clamp(s.hurt * 1.15) - this.dmg.value) * ease(3, dt); this.root.getWorldQuaternion(q1); this.scars.forEach((o, i) => { o.w = Math.max(0, Math.min(o.w, s.hurt * 5) - dt * 0.012); v1.copy(o.d).applyQuaternion(q1); this.scarU.value[i].set(v1.x, v1.y, v1.z, o.w); }); const fail = low > 0.1 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.62 ? 0.25 : 1; this.glow.color.copy(this.glowC).multiplyScalar(3 * fail * (1 + 0.8 * s.power) * (1 + 0.05 * Math.sin(t * 3)));
+    this.dmg.value += (clamp(s.hurt * 1.15) - this.dmg.value) * ease(3, dt); this.root.getWorldQuaternion(q1); this.scars.forEach((o, i) => { o.w = Math.max(0, Math.min(o.w, s.hurt * 5) - dt * 0.012); v1.copy(o.d).applyQuaternion(q1); this.scarU.value[i].set(v1.x, v1.y, v1.z, o.w); }); const fail = low > 0.1 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.62 ? 0.25 : 1; this.glow.color.copy(this.glowC).multiplyScalar((this.one ? 1.9 : 3) * fail * (1 + 0.8 * s.power) * (1 + 0.05 * Math.sin(t * 3)));
     this.flames.forEach((f) => {
       const kd = f.userData.kind, aim = kd === 'L' ? s.aimL : s.aimR, th = kd === 'L' || kd === 'R' ? s.thrust * (1 - aim) * 0.85 : kd === 'back' ? Math.max(0, s.thrust - 0.35) * 1.4 : s.thrust, u = f.material.uniforms;
       u.k.value += (th - u.k.value) * ease(18, dt); u.time.value = t; f.visible = u.k.value > 0.03 && !(this.inside && kd.length > 1);
