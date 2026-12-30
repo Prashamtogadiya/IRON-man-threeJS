@@ -5,7 +5,7 @@ const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength)
 for (const [j, h] of Object.entries(meta)) {
   let p = h.at; const V = h.v, next = (T, n) => { const a = new T(buf, p, n); p += Math.ceil((n * T.BYTES_PER_ELEMENT) / 4) * 4; return a; }, pos = next(Int16Array, V * 3), nor = next(Int16Array, V * 3), uv = next(Uint16Array, V * 2), id = next(Uint8Array, V * 2), tri = Uint32Array.from(next(Uint16Array, h.t * 3));
   const P = Float32Array.from(pos, (x) => x / 32000), A = new Float32Array(V * 5); for (let i = 0; i < V; i++) { for (let e = 0; e < 3; e++) A[i * 5 + e] = nor[i * 3 + e] / 32767; A[i * 5 + 3] = uv[i * 2] / 65535; A[i * 5 + 4] = uv[i * 2 + 1] / 65535; }
-  const want = Math.floor((tri.length * (j === 'face' || j === 'head' ? 0.34 : 0.22)) / 3) * 3, [ix] = S.simplifyWithAttributes(tri, P, 3, A, 5, [0.05, 0.05, 0.05, 0.12, 0.12], null, want, 0.004 / S.getScale(P, 3), []);
+  const want = Math.floor((tri.length * (j === 'face' ? 0.72 : j === 'head' ? 0.5 : 0.22)) / 3) * 3, [ix] = S.simplifyWithAttributes(tri, P, 3, A, 5, [0.05, 0.05, 0.05, 0.12, 0.12], null, want, 0.004 / S.getScale(P, 3), []);
   const map = new Int32Array(V).fill(-1), keep = []; for (const a of ix) if (map[a] < 0) { map[a] = keep.length; keep.push(a); } const n = keep.length, pick = (T, a, w) => { const o = new T(n * w); keep.forEach((s, i) => { for (let e = 0; e < w; e++) o[i * w + e] = a[s * w + e]; }); return o; };
   head[j] = { ...h, at, v: n, t: ix.length / 3 }; put(pick(Int16Array, pos, 3)); put(pick(Int16Array, nor, 3)); put(pick(Uint16Array, uv, 2)); put(pick(Uint8Array, id, 2)); put(Uint16Array.from(ix, (a) => map[a])); was += h.t; now += ix.length / 3;
 }
