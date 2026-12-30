@@ -217,7 +217,7 @@ export class Suit {
         const air = Math.max(0, long - 1) * 0.1 * Math.abs(Math.sin((this.phase - 0.2) * 6.283)); bob = B.h[1] * this.leg + 0.012 + air; this.stick = 1 - smooth((v - 2.2) / 1.6); clip = 1; rate = 34; look = 0.6; w = 0.4; if (low > 0) this.q.torso.multiply(q1.setFromEuler(e1.set(low * 0.16, 0, 0)));
       } else {
         const a = M.resting(dt, !aiming && !this.land), sw = M.sway.x, c = aiming ? 0.05 : 0, k = a?.k ?? 0, is = (n) => (a?.name === n ? k : 0), p = (a?.p ?? 0) * 6.283, S = a?.s ?? 1; legYaw = s.brawl ? 0 : G.yaw;
-        shift = sw * 0.035; bob = -0.03 - c + breath * 0.25 + M.drop - M.sink.x * 0.35;
+        shift = sw * 0.035; bob = -0.013 - c + breath * 0.25 + M.drop - M.sink.x * 0.35;
         mv.mix(B, 'idle', t * 0.8, 1); this.fromClip(B); this.q.legs.copy(ID); this.legIK('L', 0.08, H + bob - G.L - M.offL, M.pitL, 0.1 - shift / this.leg, 0.24); this.legIK('R', -0.09, H + bob - G.R - M.offR, M.pitR, -0.1 - shift / this.leg, -0.3);
         const palm = is('palm'), fist = is('fists'), sh = is('shoulders'), flex = 0.5 - 0.5 * Math.cos(p * 3);
         A('L', { x: lerp(0.05, -0.5, low) + breath * 1.4 - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, -sw) * 0.03, y: 0.5 * low, bend: lerp(0.34, 1.75, low) + 0.4 * fist, tw: 0.42, ext: 0.06, grip: lerp(0.42, 0.95, Math.max(fist * flex, low)) });
