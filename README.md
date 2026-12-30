@@ -9,18 +9,21 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 |---|---|---|
 | Move, look | WASD, mouse | Sticks |
 | Jump, again to hover; climb / descend | Space; Space / C | A; hold A / B |
-| Sprint, or boost in flight | Shift | Push the stick fully |
+| Sprint. In flight: hold to build speed step by step; let go and you keep it | Shift | Push the stick fully |
+| Air brake: takes speed off until you hover | S | Stick back |
 | Flight on / off | F | Y |
-| Look behind you | Hold Z | |
+| Look behind you, and shoot there with one hand | Hold Z | |
 | Dodge | X, or double-tap A, D or S | B |
-| Pulse / Nova beam | Left / right click | RT / LT |
+| Hand shot / Nova beam | Left / right click | RT / LT |
+| **Power wheel:** hold, push the mouse toward a power, let go. Time runs slowly meanwhile | Hold Tab | |
+| Last power from the wheel again | Mouse 4 | |
 | Missiles / Slam | Q / E | LB / RB |
 | Change missile type | Y or mouse wheel | |
 | Punch and kick combo, finishing move on a monster that is weak or off balance | V | X |
 | Grab and throw a car or monster; take hold in a mission; use things in the tower | G | |
 | Held blast: keep it down, let go to fire | Hold middle click | Hold LB |
 | Flares, against missiles that follow you | ` (key above Tab) | |
-| Scan: shows monsters through walls, and which copies are false | Tab | |
+| Scan: shows monsters through walls, and which copies are false | Tap Tab | |
 | Call Vesper, your partner (after story chapter 2) | N | |
 | Faceplate up or down | J | |
 | Aegis shield (raise late to send shots back) | T | L3 |
@@ -29,6 +32,10 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Energy blade, wrist lasers, Colossus (the giant suit), Legion (all your suits fight) | 6 to 9 | Hold the D-pad |
 | Helmet view / photo mode | H / O | From the pause menu |
 | Workshop / multiverse / pause | B / M / Esc | Back opens the map, Start pauses |
+
+You never have to leave WASD: all nine powers, flares, Vesper and the faceplate are on the wheel. The number keys and the others still work. A dodge also drops flares when a missile is on your tail.
+
+**Walls are hard.** Slowly, the suit catches itself with hands and feet. From about 60 km/h a crash costs health, up to a fifth at full speed, and throws you back tumbling until the jets catch you. It never kills by itself.
 
 Every key can be changed under Controls in the menu. Settings also has press-once boost and beam, flash, camera and speed blur strength, suit voice and subtitles.
 
@@ -99,6 +106,8 @@ Every world has its own map. Travel with M, or Enter at the gate.
 ## Where things are
 - `src/config.js`: every tuning number (speeds, enemy health, prices, worlds)
 - `src/player`: movement, camera, suit animation, abilities
+- `src/player/suit.js`, `poses.js`: the hero's body: gaits, flight poses, the arm that aims, and armour that flows out of the reactor
+- `src/ui/wheel.js`: the power wheel
 - `src/player/motion.js`: the weight of the body: springs, leaning, feet on the ground, idle habits, flinches
 - `src/player/moves.js`, `melee.js`, `ally.js`: recorded body movement, punches and throws, the partner
 - `src/game/story.js`, `modes.js`, `skills.js`: chapters, challenges, skill branches
@@ -155,6 +164,7 @@ Every world has its own map. Travel with M, or Enter at the gate.
 - `facade.py`: models the thirteen kinds of wall in `public/assets/wall`: windows, frames, sills and shopfronts, as heights the game reads as depth
 - `foes.py`: sculpts the eleven monsters. Bodies are described in `foes/species.py` and `foes/species2.py` as muscles, plates, horns and cracks; the script turns that into a light mesh with bones and bakes the fine relief into pictures. The game puts them on their bones in `src/enemies/flesh.js`
 - `moves.py`: packs the recorded body movement
+- `mocap.py`: walking, jogging, running and sprinting, taken from recordings of people
 - `people.mjs`, `crowd.py`: pack the people and their pictures
 - `plants.py`: turns tree and shrub scans with millions of leaves into light plants: every clump of leaves is photographed onto two crossed cards, thick wood stays a real mesh. The game plants them in `src/world/plants.js`
 - `props.mjs`, `bark.py`: street furniture and palm bark
@@ -173,6 +183,7 @@ If the title screen says you are on integrated graphics: Windows Settings > Syst
 ## Asset credits
 CC0, free for any use, unless a line says otherwise.
 - People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, Copyright (c) 2020 Microsoft. Full text in `public/assets/crowd/LICENSE.txt`
+- Walking and running: the motion capture database of Carnegie Mellon University (mocap.cs.cmu.edu, funded by NSF EIA-0196217), in the BVH version by Bruce Hahne
 - The body under the hero's armour, and the skull and muscles some monsters are stretched from: [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio
 - Hero movement: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius
 - Movement of the robot soldiers: [Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-app) human animations, CC0
