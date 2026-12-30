@@ -13,6 +13,7 @@ import { foes } from './enemies/flesh.js';
 import { WORLDS, SQUADS, SKINS } from './config.js';
 import { World } from './world/world.js';
 import { Suit } from './player/suit.js';
+import { Wheel } from './ui/wheel.js';
 import { Player } from './player/player.js';
 import { Abilities } from './player/abilities.js';
 import { Enemies } from './enemies/enemies.js';
@@ -43,7 +44,7 @@ class Game {
     this.quality = new Quality(canvas); this.quality.opt = this.save.opt; this.quality.tooMuch = (n) => this.tooMuch(n); await this.quality.ready; this.quality.apply(this.save.opt.quality, this.scene, this.camera);
     const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h1>Riftward</h1><p id="ld">Loading worlds</p><div class="bar load"><i id="lb"></i></div></div>'; const say = (t) => { const e = document.getElementById('ld'); if (e) e.textContent = t; };
     Suit.light = !this.quality.tier.detail && !this.quality.renderer.isWebGPURenderer; this.sizeUi(); if (!WORLDS[this.save.world]) this.save.world = 'prime'; setLow(!this.quality.tier.detail); await provide(this.save.world, !this.quality.tier.detail, (k) => { say(`Loading ${WORLDS[this.save.world].name}, ${Math.round(k * 100)}%`); const b = document.getElementById('lb'); if (b) b.style.transform = `scaleX(${k})`; });
-    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.g = this; this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.lens = new Lens(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
+    this.skills = new Skills(this); this.goals = new Goals(this); this.fx = new FX(this.scene, this.physics); this.fx.g = this; this.fx.scale = this.quality.tier.particles; this.fx.debris.build(this.quality.tier.detail); this.shots = new Shots(this); this.missiles = new Missiles(this); this.enemies = new Enemies(this); this.director = new Director(this); this.lens = new Lens(this); this.player = new Player(this); this.player.suit.setDetail(this.quality.tier.detail); this.abilities = new Abilities(this); this.hud = new Hud(this); this.wheel = new Wheel(this); this.menu = new Menu(this); this.events = new Events(this); this.story = new Story(this); this.modes = new Modes(this); this.ally = new Ally(this); this.photo_ = new Photo(this); this.player.fp = !!this.save.opt.helmet; this.fx.flashK = this.save.opt.flash;
     this.acc = 0; this.slowT = 0; this.last = performance.now(); this.load(this.save.world); await this.quality.warm?.(); this.menu.show('title'); this.sound.fetch(); this.stock = rest(this.foesOf(this.save.world)); this.stock?.then(() => this.breed()); // everything else comes while the title is on the screen and the first minutes are played
     this.input.onLockLost = () => { if (this.state === 'play') this.menuPage('pause'); else if (this.state === 'photo') this.photo_.close(); };
     this.input.onKey = (c) => {
@@ -125,7 +126,7 @@ class Game {
   frame(now) {
     const ms = now - this.last; this.last = now; this.input.poll(Math.min(ms / 1000, 0.1), this); if (ms <= 0) return; const real = Math.min(ms / 1000, 0.1), playing = this.state === 'play'; let dt = 0;
     if (playing) {
-      const i = this.input; if (i.dx || i.dy) { this.player.look(i.dx, i.dy); i.dx = i.dy = 0; }
+      const i = this.input; this.wheel.frame(real); if (i.dx || i.dy) { this.player.look(i.dx, i.dy); i.dx = i.dy = 0; }
       this.slowT = Math.max(0, this.slowT - real); this.lens.tick(real); dt = real * Math.min(this.slowT > 0 ? 0.3 : 1, this.lens.rate); this.acc += dt; let n = 0;
       while (this.acc >= STEP && n++ < 6) { this.step(); this.acc -= STEP; } if (this.acc > STEP) this.acc = 0;
     } else if (this.state === 'photo') this.photo_.frame(real); else if (this.state === 'cine') dt = 0; else if (this.showcase) { const S = this.world.def.sunDir; if (this.state === 'title') this.player.facing = Math.atan2(S[0], S[2]) - 0.35; this.player.yaw = this.player.facing + (this.state === 'title' ? 0 : 0.2) - 0.42 + Math.sin(now * 0.00021) * (this.state === 'title' ? 0.3 : 1.2); this.player.pitch = -0.03; } else if (this.view) { this.player.yaw = this.view[0]; this.player.pitch = this.view[1]; }

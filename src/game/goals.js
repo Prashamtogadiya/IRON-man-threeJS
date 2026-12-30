@@ -93,9 +93,10 @@ export class Goals {
 const LESSONS = [
   { t: 'Walk around', k: '{KeyW} {KeyA} {KeyS} {KeyD}, and the mouse to look', test: (g, s, dt) => (s.lk ?? 0) + (Math.hypot(g.player.vel.x, g.player.vel.z) > 1.2 ? dt / 1.6 : 0) },
   { t: 'Take off', k: '{Space} twice, or {KeyF}', test: (g) => (g.player.mode === 'hover' && g.player.altitude > 1.5 ? 1 : 0) },
-  { t: 'Boost across the sky', k: 'Hold {ShiftLeft} and {KeyW} while flying', test: (g, s, dt) => (s.lk ?? 0) + (g.player.mode === 'boost' ? dt / 2.2 : 0) },
-  { t: 'Fire your pulse emitters', k: '{M0}', test: (g, s) => s.since('shots') / 10 },
+  { t: 'Boost across the sky', k: 'Hold {KeyW} and {ShiftLeft} to build speed. Let go and you keep it, {KeyS} slows you down', test: (g, s, dt) => (s.lk ?? 0) + (g.player.mode === 'boost' ? dt / 2.2 : 0) },
+  { t: 'Fire from your hand', k: '{M0}', test: (g, s) => s.since('shots') / 6 },
   { t: 'Dodge', k: '{KeyX}, or tap {KeyA} or {KeyD} twice. Nothing can hit you while dodging', test: (g, s) => s.since('dodge') / 2 },
+  { t: 'Use a power', k: 'Hold {Tab}, push the mouse toward Arc storm or the blade, and let go', test: (g, s) => s.since('powers') },
   { t: 'Raise the Aegis shield', k: '{KeyT}. Raise it just before a shot lands to send it back', test: (g, s) => s.since('shield') },
   { t: 'Shake off a hunter', k: 'Boost past a building, let it get close, then turn hard. Or hold {KeyZ} and shoot it', test: (g, s, dt) => { s.ht = (s.ht ?? 2) - dt; if (s.ht <= 0 && !g.shots.hunters.length && g.state === 'play') { s.ht = 5; const p = g.player, a = p.yaw + 0.6, q = new THREE.Vector3(p.pos.x + Math.sin(a) * 95, p.pos.y + 34, p.pos.z + Math.cos(a) * 95); g.shots.hunter(q, new THREE.Vector3(-Math.sin(a) * 40, 6, -Math.cos(a) * 40), 60, { rise: 0.4 }); g.hud.say('Hunter launched', 'Keep moving', true); } return s.since('shaken') + s.since('intercept') + s.since('perfect') > 0 ? 1 : 0; } },
 ];

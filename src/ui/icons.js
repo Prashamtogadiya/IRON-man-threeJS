@@ -21,6 +21,7 @@ const P = {
   blade: '<path d="M20 3 9 14l1 2 2 1L21 6zM9 14l-3 1-2 5 5-2 1-3"/><path d="M4 9c1-3 3-5 6-6" opacity=".6"/>',
   lasers: '<circle cx="12" cy="12" r="2.500"/><path d="M2 12h7M15 12h7"/><path d="M5 6c4-4 10-4 14 0M19 18c-4 4-10 4-14 0M19 3v3h-3M5 21v-3h3" opacity=".7"/>',
   colossus: '<path d="M9 3h6l1 4 5 1v6l-3 1-1-3v9h-4v-5h-2v5H7v-9l-1 3-3-1V8l5-1z"/><circle cx="12" cy="10" r="1.500"/>',
+  visor: '<path d="M5 10c0-5 3-7 7-7s7 2 7 7v4l-3 6H8l-3-6z"/><path d="M8 11l3 1M16 11l-3 1M10 17h4"/>', ally: '<circle cx="8" cy="7" r="3"/><circle cx="16.500" cy="8" r="2.500"/><path d="M3 20c0-5 2-8 5-8s5 3 5 8M13.500 13c3-2 7 0 7 6"/>',
   legion: '<path d="M12 3l2 3-1 7h-2l-1-7zM5 8l1.500 2.500L6 16H4l-.500-5.500zM19 8l1.500 2.500L20 16h-2l-.500-5.500z"/><path d="M12 16v5M5 18.500V21M19 18.500V21" opacity=".6"/>',
   dodge: '<path d="M9 6l6 6-6 6M15 6l6 6-6 6"/><path d="M2 9h4M2 15h4" opacity=".6"/>',
   armor: '<path d="M6 4l6 2 6-2 2 5-3 2v9H7v-9L4 9z"/>', reactor: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M3.300 7l3.500 2M17.200 15l3.500 2M20.700 7l-3.500 2M6.800 15l-3.500 2"/>',
