@@ -129,7 +129,7 @@ export class Suit {
     const b = S.bulk ?? 1; for (const [n, g] of Object.entries(this.joints)) if (/^(chest|arm|fore|thigh|shin|foot|fin)/.test(n)) for (const m of g.children) if (m.isMesh && !this.flames.includes(m)) m.scale.set(b, 1 + (b - 1) * 0.25, b); // heavy plate is wider, the joints stay where they are
   }
   /** Play a captured move over the body. upper: leave the legs alone. */
-  play(name, { speed = 1, upper = false, from = 0, to = 1, fade = 0.09 } = {}) { const c = this.moves.clips[name]; this.clip = { name, t: from * c.t, end: to * c.t, speed, upper, fade, w: 0, len: c.t }; }
+  play(name, { speed = 1, upper = false, full = false, from = 0, to = 1, fade = 0.09 } = {}) { const c = this.moves.clips[name]; this.clip = { name, t: from * c.t, end: to * c.t, speed, upper, full, fade, w: 0, len: c.t }; }
   pose(name, x = 0, y = 0, z = 0) { this.q[name].setFromEuler(e1.set(x, y, z, 'XYZ')); }
   /** One arm. x: swing (minus is forward), out: away from the body, bend: elbow, tw: palm in (0.5) to palm back (1), ext: wrist bent back, grip: 0 open, 1 fist. */
   arm(n, { x = 0, out = 0.15, y = 0, bend = 0.2, tw = 0.45, ext = 0, grip = 0.35 }) {
@@ -150,7 +150,7 @@ export class Suit {
   /** Armour is wider than a person: hold the arms a little away from the hips, and close the hands. */
   tuck(out, grip) { for (const [n, k] of [['L', 1], ['R', -1]]) { this.q['arm' + n].premultiply(q1.setFromEuler(e1.set(0, 0, k * out))); q2.setFromEuler(e1.set(-grip * 1.45, 0, 0)); this.q['fing' + n].slerp(q2, 0.7); q2.setFromEuler(e1.set(-0.12 - grip * 1.6, 0, 0)); this.q['tip' + n].slerp(q2, 0.7); } }
   /** A one-off move (punch, throw, stagger) over whatever the body is doing. */
-  overlay(dt, moving) { const c = this.clip; if (!c) return; c.t += dt * c.speed; const left = (c.end - c.t) / c.speed; c.w = clamp(Math.min(c.w + dt / c.fade, Math.max(0, left) / 0.16)); if (left <= 0) { this.clip = null; return; } const B = this.moves.clear(this.B2); this.moves.mix(B, c.name, c.t, 1); this.fromClip(B, smooth(c.w), c.upper || moving); }
+  overlay(dt, moving) { const c = this.clip; if (!c) return; c.t += dt * c.speed; const left = (c.end - c.t) / c.speed; c.w = clamp(Math.min(c.w + dt / c.fade, Math.max(0, left) / 0.16)); if (left <= 0) { this.clip = null; return; } const B = this.moves.clear(this.B2); this.moves.mix(B, c.name, c.t, 1); this.fromClip(B, smooth(c.w), c.upper || (moving && !c.full)); this.clipH = c.full ? B.h[1] * this.leg : 0; }
   /** Moves that no recording covers: the kick, the double palm, lifting, throwing and the finishing blow. */
   acts(dt) {
     const a = this.act; if (!a) return; a.t += dt; const k = a.t / a.d, s = (x, y) => smooth((k - x) / (y - x)), A = this.arm.bind(this), P = this.pose.bind(this); if (k >= 1) { this.act = null; return; }
@@ -181,7 +181,7 @@ export class Suit {
   }
   /** Keep the soles on the real ground: the lower foot carries the body, and neither may sink in. */
   plant(oL, oR, pL, pR) {
-    const J = this.joints, low = (n) => { const T = J['thigh' + n], S = J['shin' + n], F = J['foot' + n]; q2.copy(T.quaternion).multiply(S.quaternion); v1.set(0, -this.L1, 0).applyQuaternion(T.quaternion); v2.set(0, -this.L2, 0).applyQuaternion(q2); const y = v1.y + v2.y; q2.multiply(F.quaternion); v3.set(0, -0.06, 0.15).applyQuaternion(q2); v1.set(0, -0.06, -0.08).applyQuaternion(q2); return y + Math.min(v3.y, v1.y) - 0.01; };
+    const J = this.joints, low = (n) => { const T = J['thigh' + n], S = J['shin' + n], F = J['foot' + n]; q2.copy(T.quaternion).multiply(S.quaternion); v1.set(0, -this.L1, 0).applyQuaternion(T.quaternion); v2.set(0, -this.L2, 0).applyQuaternion(q2); const y = v1.add(v2).applyQuaternion(J.legs.quaternion).y; q2.multiply(F.quaternion); v3.set(0, -0.06, 0.15).applyQuaternion(q2); v1.set(0, -0.06, -0.08).applyQuaternion(q2); return y + Math.min(v3.y, v1.y) - 0.01; };
     const a = low('L'), b = low('R'), y = this.body.position.y + this.hip, m = Math.min(a, b) + y; this.body.position.y -= m > 0 ? m * this.stick : m; /* walking, one foot always carries him; running, he flies between two steps, but never sinks in */ const base = this.body.position.y + this.hip; for (const [n, l, o, p] of [['L', a, oL, pL], ['R', b, oR, pR]]) { const h = l + base, up = clamp(1 - h / 0.3); this.reach(n, o * (o > 0 ? 1 : up) - this.motion.drop, p * up); } this.body.position.y += this.motion.drop;
   }
   /** Ground height under a foot, at the heel and the toe, relative to the soles. */
@@ -193,7 +193,7 @@ export class Suit {
   update(dt, s) {
     this.t += dt; const t = this.t, M = this.motion, P = (...a) => this.pose(...a), J = this.joints, A = this.arm.bind(this), aiming = s.aimL > 0.05 || s.aimR > 0.05 || s.beam;
     M.sense(dt, s.v, s.yaw); const low = smooth((s.hurt - 0.6) / 0.25), breath = Math.sin(t * (1.7 + low * 1.9)) * (0.014 + low * 0.03);
-    let bob = 0, shift = 0, rate = 16, legYaw = 0, w = 1, look = 0.8, still = false, clip = 0; this.stick = 0;
+    this.q.legs.copy(ID); let bob = 0, shift = 0, rate = 16, legYaw = 0, w = 1, look = 0.8, still = false, clip = 0; this.stick = 0;
     const open = s.mode === 'boost' ? 1 : s.mode === 'hover' ? 0.62 : 0.12, fast = clamp(s.v.length() / 60); P('finL', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, open * 0.35, open * 0.2); P('finR', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, -open * 0.35, -open * 0.2); this.visor += (this.visorTo - this.visor) * ease(7, dt); this.man.visible = this.visor > 0.04 && !this.inside; this.inner.visible = !this.man.visible && !this.inside; P('face', -this.visor * 1.75); J.face.position.set(0, 0.16 + this.visor * 0.012, -0.012 - this.visor * 0.004);
     // a landing is held for a moment when nothing pushes on, and shaken off at once when running
     if (s.landT > this.lastLand) { this.landK = s.landHard; this.land = 0.35 + 0.65 * s.landHard; } this.lastLand = s.landT; this.land = Math.max(0, this.land - dt * (s.skid > 0.5 ? 0.55 : s.speed > 2 || s.mode !== 'ground' ? 3 : 1));
@@ -211,7 +211,7 @@ export class Suit {
       } else {
         const a = M.resting(dt, !aiming && !this.land), sw = M.sway.x, c = aiming ? 0.05 : 0, k = a?.k ?? 0, is = (n) => (a?.name === n ? k : 0), p = (a?.p ?? 0) * 6.283, S = a?.s ?? 1; legYaw = s.brawl ? 0 : G.yaw;
         shift = sw * 0.035; bob = -0.03 - c + breath * 0.25 + M.drop - M.sink.x * 0.35;
-        mv.mix(B, 'idle', t * 0.8, 1); this.fromClip(B); this.legIK('L', 0.08, H + bob - G.L - M.offL, M.pitL, 0.1 - shift / this.leg, 0.24); this.legIK('R', -0.09, H + bob - G.R - M.offR, M.pitR, -0.1 - shift / this.leg, -0.3);
+        mv.mix(B, 'idle', t * 0.8, 1); this.fromClip(B); this.q.legs.copy(ID); this.legIK('L', 0.08, H + bob - G.L - M.offL, M.pitL, 0.1 - shift / this.leg, 0.24); this.legIK('R', -0.09, H + bob - G.R - M.offR, M.pitR, -0.1 - shift / this.leg, -0.3);
         const palm = is('palm'), fist = is('fists'), sh = is('shoulders'), flex = 0.5 - 0.5 * Math.cos(p * 3);
         A('L', { x: lerp(0.05, -0.5, low) + breath * 1.4 - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, -sw) * 0.03, y: 0.5 * low, bend: lerp(0.34, 1.75, low) + 0.4 * fist, tw: 0.42, ext: 0.06, grip: lerp(0.42, 0.95, Math.max(fist * flex, low)) });
         A('R', { x: 0.09 + breath * 1.4 - 0.75 * palm - 0.1 * fist + Math.sin(p) * 0.25 * sh, out: 0.19 + 0.16 * fist + breath + Math.max(0, sw) * 0.03 - 0.05 * palm, y: 0.35 * palm, bend: 0.3 + 1.3 * palm + 0.4 * fist, tw: lerp(0.42, 0.04, palm), ext: 0.06 - 0.25 * palm, grip: lerp(lerp(0.42, 0.95, fist * flex), flex, palm) });
@@ -229,25 +229,25 @@ export class Suit {
         this.legIK('L', lerp(0.1, 0.24, k), H + bob - M.offL, M.pitL, 0.09, 0.15); this.legIK('R', lerp(-0.1, -0.36, k), H + bob - M.offR, 0.85 * k + M.pitR, -0.12, -0.1);
         P('torso', 0.8 * k, -0.25 * k); P('chest', 0.18 * k, -0.2 * k); A('R', { x: -0.95 * k, out: 0.12, bend: 0.12, tw: 0.5, grip: 1 }); A('L', { x: 0.85 * k, out: 0.25 + 0.5 * k, bend: 0.35, tw: 0.8, ext: 0.4 * k, grip: 0.3 }); P('head', -0.6 * k, 0.2 * k); rate = 26; look = 0; w = 0.4;
       }
-    } else if (s.mode === 'boost') {
-      M.resting(dt, false); M.planted(dt, s.yaw, false); const q = Math.sin(t * 41) * 0.01 * fast + Math.sin(t * 9) * 0.015, B = s.bank;
-      A('L', { x: 0.2 + q, out: 0.2 + Math.max(0, B) * 0.34 - q, bend: 0.12, tw: 0.95, ext: 1.4, grip: 0.12 }); A('R', { x: 0.2 - q, out: 0.2 + Math.max(0, -B) * 0.34 + q, bend: 0.12, tw: 0.95, ext: 1.4, grip: 0.12 });
-      P('thighL', 0.05 + q - B * 0.1, 0, 0.035); P('thighR', 0.09 - q + B * 0.1, 0, -0.035); P('shinL', 0.06 + Math.max(0, B) * 0.35); P('shinR', 0.12 + Math.max(0, -B) * 0.35); P('footL', 0.9); P('footR', 0.9);
-      P('torso', -0.08, 0, -B * 0.1); P('chest', -0.1, B * 0.2, -B * 0.08); P('head', -0.95, 0, B * 0.25); rate = 9; w = 0.3; look = 0.35;
+    } else if (s.mode === 'boost') { // slow: half upright, arms spread to steady him, legs trailing. Fast: one straight line, arms along the body.
+      M.resting(dt, false); M.planted(dt, s.yaw, false); const f = s.flat ?? 1, u = 1 - f, br = smooth(s.brake ?? 0), B = s.bank, q = Math.sin(t * 41) * 0.012 * f * fast + Math.sin(t * 9) * 0.012, slow = Math.sin(t * 1.5) * 0.09 * u, sv = Math.sin(t * 0.53) > 0.72 ? Math.sin(t * 1.1) * u : 0; look = lerp(0.6, 0.3, f);
+      const arm = (n, k, o) => A(n, { x: lerp(lerp(0.34, 0.14, f) + q * k, -1.18, br), out: lerp(lerp(0.52, 0.17, f) + Math.max(0, B * k) * lerp(0.2, 0.42, f) - Math.max(0, -B * k) * 0.06 + o, 0.42, br), bend: lerp(lerp(0.42, 0.08, f), 0.5, br), tw: 0.95, ext: lerp(lerp(1.0, 1.42, f), 1.35, br), grip: lerp(0.2, 0.06, f) }); arm('L', 1, slow); arm('R', -1, -slow);
+      P('thighL', lerp(lerp(-0.3, 0.04, f) + slow + q - B * 0.1, -1.15, br), 0, lerp(0.1, 0.03, f) + 0.08 * br); P('thighR', lerp(lerp(0.12, 0.08, f) - slow - q + B * 0.1, -0.72, br), 0, -lerp(0.1, 0.03, f) - 0.08 * br); P('shinL', lerp(lerp(0.62, 0.05, f) + Math.max(0, B) * 0.4, 0.75, br)); P('shinR', lerp(lerp(0.34, 0.1, f) + Math.max(0, -B) * 0.4, 0.95, br)); P('footL', lerp(lerp(0.55, 0.92, f), -0.35, br)); P('footR', lerp(lerp(0.6, 0.92, f), -0.2, br));
+      P('torso', lerp(lerp(0.02, -0.08, f), 0.12, br), 0, -B * 0.12); P('chest', lerp(-0.1, -0.06, br), B * 0.24, -B * 0.1); P('head', lerp(lerp(-0.2, -0.95, f), -0.1, br), sv * 0.5, B * 0.28); rate = lerp(9, 13, br); w = lerp(0.5, 0.3, f);
     } else { // hover, jump, fall
-      M.resting(dt, false); M.planted(dt, s.yaw, false); const air = s.mode === 'air', q = Math.sin(t * 2.3) * 0.05, q2 = Math.sin(t * 1.7 + 1) * 0.05, fall = air ? clamp(-s.vy / 25) : 0, up = air && s.vy > 0 ? 1 : 0, brk = air ? 0 : smooth((-M.a.f - 14) / 34), kick = smooth(s.launchT / 0.35), reach = fall * smooth(1 - s.alt / Math.max(4, -s.vy * 0.35)), wind = Math.sin(t * 7) * 0.12 * fall;
-      const arm = (n, o, wv) => A(n, { x: 0.12 - fall * 0.5 - brk * 1.05 + kick * 0.1 + wv, out: 0.4 + o + fall * 0.65 - kick * 0.2 - brk * 0.1, bend: 0.3 + fall * 0.35 - kick * 0.25 + up * 0.3, tw: lerp(0.9, 0.5, fall), ext: air ? lerp(0.1, 0.5, fall) : 0.95 + kick * 0.2, grip: air ? 0.5 - fall * 0.35 : 0.12 }); arm('L', q, wind); arm('R', q2, -wind);
-      P('thighL', -0.12 - q - up * 0.75 - brk * 0.65 + kick * 0.12 - reach * 0.2, 0, 0.07); P('thighR', 0.06 + q2 - fall * 0.35 - brk * 0.4 + kick * 0.02, 0, -0.07); P('shinL', 0.3 + up * 0.8 - kick * 0.25 + brk * 0.15 - reach * 0.1); P('shinR', 0.26 + fall * 0.5 - kick * 0.2 + brk * 0.3 - reach * 0.4); P('footL', 0.5 + kick * 0.45 - brk * 0.7 - reach * 0.6); P('footR', 0.5 + kick * 0.45 - brk * 0.7 - reach * 0.6);
+      M.resting(dt, false); M.planted(dt, s.yaw, false); const air = s.mode === 'air', q = Math.sin(t * 2.3) * 0.05, q2 = Math.sin(t * 1.7 + 1) * 0.05, fall = air ? clamp(-s.vy / 25) : 0, up = air && s.vy > 0 ? 1 : 0, brk = air ? 0 : smooth((-M.a.f - 14) / 34), kick = smooth(s.launchT / 0.35), reach = fall * smooth(1 - s.alt / Math.max(4, -s.vy * 0.35)), wind = Math.sin(t * 7) * 0.12 * fall, hv = air ? 0 : 1, sn = Math.sin(s.yaw), cn = Math.cos(s.yaw), vf = clamp((s.v.x * sn + s.v.z * cn) / 15, -1, 1) * hv, vl = clamp((s.v.x * cn - s.v.z * sn) / 15, -1, 1) * hv, cl = clamp(s.vy / 14, -1, 1) * hv, rise = Math.max(0, cl), sink = Math.max(0, -cl), tread = Math.sin(t * 1.25) * 0.1 * hv * (1 - Math.abs(vf)); // where the push goes, the legs trail the other way
+      const arm = (n, o, wv, k) => A(n, { x: 0.12 - fall * 0.5 - brk * 1.05 + kick * 0.1 + wv + 0.3 * vf - 0.35 * sink, out: 0.38 + o + fall * 0.65 - kick * 0.2 - brk * 0.1 - 0.16 * rise + 0.34 * sink + 0.22 * Math.max(0, -vl * k), bend: 0.32 + fall * 0.35 - kick * 0.25 + up * 0.3 - 0.18 * rise + 0.3 * sink, tw: lerp(0.9, 0.5, fall), ext: air ? lerp(0.1, 0.5, fall) : 0.95 + kick * 0.2, grip: air ? 0.5 - fall * 0.35 : 0.12 }); arm('L', q, wind, 1); arm('R', q2, -wind, -1);
+      P('thighL', -0.14 - q + tread - up * 0.75 - brk * 0.65 + kick * 0.12 - reach * 0.2 + 0.3 * vf - 0.3 * sink + 0.1 * rise, 0, 0.07 - 0.24 * vl); P('thighR', 0.05 + q2 - tread - fall * 0.35 - brk * 0.4 + kick * 0.02 + 0.2 * vf - 0.12 * sink, 0, -0.07 - 0.24 * vl); P('shinL', 0.36 + up * 0.8 - kick * 0.25 + brk * 0.15 - reach * 0.1 + 0.28 * Math.max(0, vf) + 0.4 * sink - 0.24 * rise); P('shinR', 0.26 + fall * 0.5 - kick * 0.2 + brk * 0.3 - reach * 0.4 + 0.16 * Math.max(0, vf) + 0.25 * sink - 0.16 * rise); P('footL', 0.5 + kick * 0.45 - brk * 0.7 - reach * 0.6); P('footR', 0.5 + kick * 0.45 - brk * 0.7 - reach * 0.6);
       P('torso', 0.05 - kick * 0.12 + brk * 0.18 + fall * 0.12 + low * 0.12, 0, q2 * 0.4); P('chest', q * 0.4 + breath - kick * 0.08, 0, -q2 * 0.3); P('head', -0.05 - kick * 0.25); rate = kick > 0 ? 18 : 10; w = 0.55; look = 0.7;
     }
-    if (s.evade) { P('shinL', 0.9); P('shinR', 0.7); P('thighL', -0.6); P('thighR', -0.25); rate = 26; }
+    if (s.evade && s.mode !== 'ground') { P('shinL', 0.9); P('shinR', 0.7); P('thighL', -0.6); P('thighR', -0.25); rate = 26; }
     if (s.beam) { P('chest', -0.16); for (const n of ['L', 'R']) A(n, { x: 0.5, out: 0.75, bend: 0.6, tw: 0.4, grip: 1 }); }
     if (s.strikeT > 0) { const k = Math.sin(smooth(1 - s.strikeT) * Math.PI); P('torso', 0.2, 0.75 * k); P('chest', 0.05, 0.4 * k); A('L', { x: 0.8, out: 0.4, bend: 1.6, grip: 1 }); s.aimR = 1; }
 
-    this.overlay(dt, s.mode !== 'ground' || !still); this.acts(dt); if (this.clip || this.act) rate = this.act?.name === 'lift' ? Math.max(rate, 22) : 46; if (s.brawl) { look = 0; w = 0.25; if (s.mode === 'ground') { clip = 1; this.stick = 1; bob = -0.05; if (this.clip && this.clip.name !== 'swing') { this.legIK('L', 0.27, this.hip - 0.13, 0, 0.13, 0.12); this.legIK('R', -0.3, this.hip - 0.13, 0.42, -0.14, -0.5); } } }
+    this.overlay(dt, s.mode !== 'ground' || !still); this.acts(dt); if (this.clip?.full) { bob = lerp(bob, this.clipH, smooth(this.clip.w)); clip = 1; this.stick = 0; legYaw = 0; w = 0.2; look = 0; } if (this.clip || this.act) rate = this.act?.name === 'lift' ? Math.max(rate, 22) : 46; if (s.brawl) { look = 0; w = 0.25; if (s.mode === 'ground') { clip = 1; this.stick = 1; bob = -0.05; if (this.clip && this.clip.name !== 'swing') { this.legIK('L', 0.27, this.hip - 0.13, 0, 0.13, 0.12); this.legIK('R', -0.3, this.hip - 0.13, 0.42, -0.14, -0.5); } } }
     const k = ease(rate, dt);
-    for (const n of Object.keys(J)) if (n !== 'legs') { this.b[n].slerp(this.q[n], k); J[n].quaternion.copy(this.b[n]); }
-    J.legs.rotation.y += (legYaw - J.legs.rotation.y) * ease(still ? 40 : 14, dt);
+    for (const n of Object.keys(J)) { this.b[n].slerp(this.q[n], k); if (n !== 'legs') J[n].quaternion.copy(this.b[n]); }
+    this.legTurn = (this.legTurn ?? 0) + (legYaw - (this.legTurn ?? 0)) * ease(still ? 40 : 14, dt); J.legs.quaternion.setFromAxisAngle(YUP, this.legTurn).multiply(this.b.legs);
     this.body.position.y += (bob - this.body.position.y) * ease(clip ? 60 : 28, dt); this.body.position.x += (shift - this.body.position.x) * ease(20, dt);
     if (clip) this.plant(M.offL, M.offR, M.pitL, M.pitR);
     // weight and follow-through, layered over whatever the pose is

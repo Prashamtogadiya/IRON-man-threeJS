@@ -111,12 +111,12 @@ export class Player {
     if (over > 0) { const k = over * 0.6; v.x -= (this.pos.x / r) * k; v.z -= (this.pos.z / r) * k; this.g.hud.edge(); }
     if (this.pos.y > CITY.CEILING && v.y > 0) v.y *= 0.8;
     this.travel(dt); this.shave(dt);
-    if (this.tumble) { const U = this.tumble; U.t += dt; if (this.grounded) { this.tumble = null; this.suit.act = null; this.suit.play('roll', { speed: 1.25, from: 0.1 }); this.landT = 0; } else if (U.t >= U.d) { this.tumble = null; if (this.altitude > 1.5) this.ignite(); } }
+    if (this.tumble) { const U = this.tumble; U.t += dt; if (this.grounded) { this.tumble = null; this.suit.act = null; this.suit.play('roll', { speed: 1.3, from: 0.12, full: true }); this.landT = 0; } else if (U.t >= U.d) { this.tumble = null; if (this.altitude > 1.5) this.ignite(); } }
     if (this.hp < this.st.hp * 0.35 && (this.sparkT = (this.sparkT ?? 0) - dt) <= 0) { this.sparkT = 0.25 + Math.random() * 1.1; const n = ['armL', 'chest', 'shinR', 'torso', 'foreR', 'thighL'][Math.floor(Math.random() * 6)]; this.suit.joints[n].getWorldPosition(b); this.g.fx.sparks(b, 9, 0xffc070, 5, 0.08); this.g.sound.play('spark', 0.45); }
 
     // --- facing -------------------------------------------------------
     const aiming = this.aimHold[0] > 0 || this.aimHold[1] > 0 || this.beam, hs = Math.hypot(v.x, v.z);
-    const M = this.g.abilities.melee, foe = M.active && M.e && !M.e.dead ? M.e : null; const turn = this.g.abilities.arsenal.turn, want = turn || this.g.abilities.arsenal.cut ? this.facing : this.catchT > 0 ? this.catchYaw : foe ? Math.atan2(foe.center.x - this.pos.x, foe.center.z - this.pos.z) : M.active ? this.facing : aiming || this.mode === 'hover' || this.mode === 'boost' ? this.yaw + Math.PI : hs > 0.6 ? Math.atan2(v.x, v.z) + (this.biting ? this.pivot * 1.35 * clamp(1.25 - hs / 11) : 0) : this.facing;
+    const M = this.g.abilities.melee, foe = M.active && M.e && !M.e.dead ? M.e : null; const turn = this.g.abilities.arsenal.turn, want = turn || this.g.abilities.arsenal.cut ? this.facing : this.catchT > 0 ? this.catchYaw : this.rollT > 0 && this.mode === 'ground' ? this.facing : foe ? Math.atan2(foe.center.x - this.pos.x, foe.center.z - this.pos.z) : M.active ? this.facing : aiming || this.mode === 'hover' || this.mode === 'boost' ? this.yaw + Math.PI : hs > 0.6 ? Math.atan2(v.x, v.z) + (this.biting ? this.pivot * 1.35 * clamp(1.25 - hs / 11) : 0) : this.facing;
     const dy = angDiff(this.facing, want); this.facing += dy * ease((foe ? 30 : aiming ? 24 : 13) * (big ? 0.6 : 1), dt) + turn * dt;
     this.aimHold[0] = Math.max(0, this.aimHold[0] - dt); this.aimHold[1] = Math.max(0, this.aimHold[1] - dt);
   }
@@ -130,7 +130,7 @@ export class Player {
   }
   /** The throttle: Shift builds speed, S takes it off, and without either it stays. Below the slowest cruise he hovers again. */
   fly(dt, shift, iz, up, v) {
-    this.catchT = Math.max(0, this.catchT - dt); const on = this.mode === 'boost', slow = on && iz < 0; this.braking += ((slow ? 1 : 0) - this.braking) * ease(slow ? 9 : 6, dt); if (!on) return;
+    this.catchT = Math.max(0, this.catchT - dt); this.rollT = Math.max(0, (this.rollT ?? 0) - dt); const on = this.mode === 'boost', slow = on && iz < 0; this.braking += ((slow ? 1 : 0) - this.braking) * ease(slow ? 9 : 6, dt); if (!on) return;
     if (slow) { if (this.braking > 0.5 && !this.hissed) { this.hissed = true; this.g.sound.play('brake', 0.35 + 0.5 * this.throttle); } this.throttle -= dt * T.brake * (0.75 + 0.5 * this.throttle); if (this.throttle <= 0) { this.throttle = 0; this.mode = 'hover'; } } else { this.hissed = false; if (shift) this.throttle = Math.min(1, this.throttle + dt * T.spool * (1.3 - 0.55 * this.throttle)); }
     const n = Math.floor(this.throttle * 3 + 1e-6); if (n > this.stage && shift) { this.punch.kick(n === 3 ? 34 : 12); this.g.sound.play('stage', 1, null, 0.5 + n * 0.16); this.g.fx.ring(this.pos, n === 3 ? 7 : 3, n === 3 ? 0xffffff : this.suit.glowHex, this.forward(b), n === 3 ? 0.45 : 0.3); this.g.input.rumble(0.2 * n, 120); if (n === 3) this.shake = Math.max(this.shake, 0.25); } this.stage = n;
   }
@@ -153,7 +153,7 @@ export class Player {
     for (const k of ['KeyA', 'KeyD', 'KeyS']) { this.tapT[k] = Math.max(0, (this.tapT[k] ?? 0) - dt); if (i.hit(k)) { if (this.tapT[k] > 0) go = true; this.tapT[k] = 0.24; } }
     if (!go || this.hold || this.g.abilities.arsenal.cut || this.evadeT > 0 || this.dash || this.slam || !this.g.abilities.spend(10 * (this.perk.dodge ?? 1) * (this.g.skills.on('slip') ? 0.5 : 1))) return;
     const d = new THREE.Vector3(); if (wish.lengthSq() > 0.01) d.copy(wish).normalize(); else d.set(sy, 0, cy); if (this.mode === 'boost') { this.forward(c); d.set(cy * ix, 0, -sy * ix).multiplyScalar(0.8).add(c).normalize(); }
-    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length() + 8, 42) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = this.g.skills.on('slip') ? 0.36 : 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (i.pad && this.g.shots.hunters.length) this.g.abilities.arsenal.flare(true); if (this.g.shots.breakLock(15)) this.saved();
+    this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length() + 8, 42) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = this.g.skills.on('slip') ? 0.36 : 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; else if (this.size === 1 && !this.beam) { this.suit.play('roll', { speed: 2.1, from: 0.14, to: 0.86, full: true, fade: 0.05 }); this.facing = Math.atan2(d.x, d.z); this.rollT = 0.5; } this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (i.pad && this.g.shots.hunters.length) this.g.abilities.arsenal.flare(true); if (this.g.shots.breakLock(15)) this.saved();
     this.g.fx.ring(this.pos, 2.4, this.suit.glowHex, d, 0.3); this.g.fx.sparks(this.pos, 16, this.suit.glowHex, 6); if (this.altitude < 2) this.g.fx.dust(this.pos, 10);
   }
   /** Boots dragging over the ground: sparks on stone, dirt in the wild. */
