@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'public', 'assets'); OUT = os.path.join(ROOT, 's')
 SETS = {'foes': 0.5, 'army': 0.5, 'deep': 0.5, 'plants': 0.5, 'mat': 512, 'home': 512, 'hero': 0.5, 'crowd': 0.5, 'props': 0.5, 'missions': 0.5}
-SKIP = {'home/hall_light.jpg', 'missions/jet.jpg', 'missions/fire.jpg', 'missions/warhead.jpg', 'missions/starfall.jpg', 'missions/train.jpg'}
+SKIP = {'home/hall_light.jpg', 'missions/jet.jpg', 'missions/fire.jpg', 'missions/warhead.jpg', 'missions/starfall.jpg', 'missions/train.jpg', 'missions/race.jpg', 'missions/chase.jpg', 'missions/ace.jpg'}
 def one(job):
     rel, size = job; src = os.path.join(ROOT, rel); dst = os.path.join(OUT, rel)
     if os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src): return rel, os.path.getsize(src), os.path.getsize(dst)
