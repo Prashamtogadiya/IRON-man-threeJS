@@ -191,8 +191,8 @@ export class Player {
       const nx = res.m.x / dt, ny = res.m.y / dt, nz = res.m.z / dt;
       // Keep only the part of the velocity the world allowed; never gain speed from a contact.
       if (Math.abs(nx) < Math.abs(v.x)) v.x = nx; if (Math.abs(nz) < Math.abs(v.z)) v.z = nz; if (Math.abs(ny) < Math.abs(v.y)) v.y = ny;
-      const lost = before - v.length(); if (this.reel > 0) { const h = Math.hypot(bx - v.x, bz - v.z); if (h > 7) this.crash(h * 1.4, bx - v.x, 0, bz - v.z); }
-      const into = Math.hypot(bx - v.x, vy - v.y, bz - v.z); if (into > 1.2 && before > T.bump && (this.mode === 'boost' || this.mode === 'hover') && !this.evade && !this.dash && !this.hold && !this.rig && this.size === 1 && !(this.dead > 0)) this.impact(bx - v.x, vy - v.y, bz - v.z, bx, vy, bz);
+      const lost = before - v.length(), thrown = this.reel > 0; if (thrown) { const h = Math.hypot(bx - v.x, bz - v.z); if (h > 7) this.crash(h * 1.4, bx - v.x, 0, bz - v.z); }
+      const into = Math.hypot(bx - v.x, vy - v.y, bz - v.z); if (into > 1.2 && before > T.bump && (this.mode === 'boost' || this.mode === 'hover') && !thrown && !this.evade && !this.dash && !this.hold && !this.rig && this.size === 1 && !(this.dead > 0)) this.impact(bx - v.x, vy - v.y, bz - v.z, bx, vy, bz);
     }
     const canLand = this.mode === 'air' || this.slam || this.mode === 'ground' || (this.mode === 'hover' && vy < -1);
     if (res.grounded && canLand && vy <= 0.01) {
