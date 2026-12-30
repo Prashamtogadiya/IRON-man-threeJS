@@ -133,11 +133,11 @@ with hall.push(0, DH, rz(0, 2, -.95) + .12), near.push(0, DH, rz(0, 2, -.95) + .
             h, w = r.uniform(.22, .42), r.uniform(.036, .055); c = [0x6a3a14, 0x1f4a2c, 0xb9c4c0, 0x7a1f16, 0xc08a30, 0x20303c][int(r.integers(6))]
             if min(abs(x - k) for k in (-.73, .73)) > .1: near.lathe([(w, 0), (w, h * .58), (w * .36, h * .76), (w * .34, h), (0, h)], Mat('plain', c, .12, .1), 8, (x, y, .14 + r.uniform(-.06, .08)))
             x += w * 2 + r.uniform(.04, .12)
-CC, CR = -15.1, 4.7; bt = np.linspace(-1.02, 1.02, 33); ca = lambda R, y: np.column_stack([R * np.sin(bt), np.full(33, y), CC + R * np.cos(bt)]); bn = np.stack([np.sin(bt), 0 * bt, np.cos(bt)], 1)
+CC, CR = -15.1, 4.7; bt = np.linspace(-.62, 1.02, 33); ca = lambda R, y: np.column_stack([R * np.sin(bt), np.full(33, y), CC + R * np.cos(bt)]); bn = np.stack([np.sin(bt), 0 * bt, np.cos(bt)], 1)
 hall.grid(np.stack([ca(CR, DH), ca(CR, DH + 1.02)]), wal, N=np.stack([bn, bn])); hall.grid(np.stack([ca(CR - .5, DH + 1.02), ca(CR - .5, DH)]), dark, N=np.stack([-bn, -bn])); hall.tube(ca(CR - .22, DH + 1.07), 1, marb, 4, prof=[(-.42, -.045), (.42, -.045), (.42, .045), (-.42, .045)]); hall.tube(ca(CR + .1, DH + .99), .022, amber.on(.5), 4); hall.tube(ca(CR + .03, DH + .06), .02, amber.on(.5), 4); hall.tube(ca(CR + .2, DH + .22), .03, bronze, 6)
-for t in np.linspace(-1., 1., 29): hall.box((CR + .02) * math.sin(t), DH + .54, CC + (CR + .02) * math.cos(t), .06, .86, .06, bronze, .01, ry=t)
-for t in np.linspace(-.92, .92, 7): hall.solid((CR - .22) * math.sin(t), DH + .55, CC + (CR - .22) * math.cos(t), 1.5, 1.1, .7, rotY(t))
-for t in (-.78, -.47, -.16, .16, .47, .78): x, z = (CR + .85) * math.sin(t), CC + (CR + .85) * math.cos(t); near.lathe([(.2, 0), (.2, .025), (.03, .05), (.03, .7), (.17, .74), (.19, .84), (0, .86)], bronze, 12, (x, DH, z)); near.lathe([(.19, .84), (.2, .87), (.18, .91), (0, .92)], leath, 12, (x, DH, z)); [near.box(x + .17 * math.sin(t), DH + 1.02, z + .17 * math.cos(t), .3, .26, .04, leath, .015, ry=t)]
+for t in np.linspace(-.6, 1., 23): hall.box((CR + .02) * math.sin(t), DH + .54, CC + (CR + .02) * math.cos(t), .06, .86, .06, bronze, .01, ry=t)
+for t in np.linspace(-.54, .92, 6): hall.solid((CR - .22) * math.sin(t), DH + .55, CC + (CR - .22) * math.cos(t), 1.5, 1.1, .7, rotY(t))
+for t in (-.4, -.1, .2, .5, .8): x, z = (CR + .85) * math.sin(t), CC + (CR + .85) * math.cos(t); near.lathe([(.2, 0), (.2, .025), (.03, .05), (.03, .7), (.17, .74), (.19, .84), (0, .86)], bronze, 12, (x, DH, z)); near.lathe([(.19, .84), (.2, .87), (.18, .91), (0, .92)], leath, 12, (x, DH, z)); [near.box(x + .17 * math.sin(t), DH + 1.02, z + .17 * math.cos(t), .3, .26, .04, leath, .015, ry=t)]
 for x, h in ((-1.4, .24), (-1.15, .3), (1.5, .26)): t = x / CR; near.lathe([(.04, 0), (.045, h * .6), (.016, h * .78), (.014, h), (0, h)], Mat('plain', 0xb9862c, .1, .3), 10, ((CR - .2) * math.sin(t), DH + 1.115, CC + (CR - .2) * math.cos(t)))
 # --- workshop, back right: bench, two arms, drawers, a chest plate being repaired
 def bench(g, x, z, ry):
@@ -163,6 +163,53 @@ with hall.push(0, DH, 0), near.push(0, DH, 0):
     hall.lathe([(.62, 0), (.6, .04), (.2, .1), (.16, .3), (.66, .36), (.7, .4), (.66, .43), (0, .43)], marb, 32, (LX, .02, LZ)); hall.solid(LX, .22, LZ, 1., .44, 1.); near.lathe([(.1, 0), (.16, .05), (.17, .08), (.14, .07), (0, .03)], bronze, 16, (LX + .15, .45, LZ - .1)); near.box(LX - .25, .47, LZ + .12, .3, .03, .22, wal, .01)
     fx = -6.9; fzz = rz(fx, 2, -.95); sl2 = math.atan2(rz(fx + .5, 2, -.95) - rz(fx - .5, 2, -.95), 1.)
     with hall.push(fx, 0, fzz + .1, ry=-sl2): hall.box(0, .95, .16, 2.5, 1.1, .34, black, .03); hall.box(0, .95, .335, 2.1, .62, .02, amber.col(0xff6a1c).on(.09), .004); [hall.prism([(-.09, 0), (.09, 0), (.03, .24), (0, .42 + .1 * math.sin(i * 7.)), (-.04, .2)], .03, amber.col(0xffa038).on(.3), .004, at=(-.85 + i * .19, .66, .36)) for i in range(10)]; hall.box(0, .62, .37, 2.2, .06, .12, bronze, .01); hall.box(0, 1.58, .2, 2.9, .12, .5, marb, .02)
+def sofa(x, z, ry, w, m=None):
+    m = m or cloth.col(0x8d8578)
+    with hall.push(x, 0, z, ry=ry):
+        hall.box(0, .13, 0, w, .16, .96, wal, .02); n = max(1, int(round(w / .95))); hall.solid(0, .42, 0, w, .84, 1.)
+        for i in range(n): c = (i - (n - 1) / 2) * (w - .3) / n; hall.box(c, .34, .06, (w - .3) / n - .02, .26, .84, m, .07); hall.box(c, .66, -.36, (w - .3) / n - .02, .5, .22, m, .08, R=rotX(-.14))
+        for e in (-1, 1): hall.box(e * (w / 2 - .07), .42, 0, .18, .44, .96, m, .06)
+# --- the lift: bronze doors in the stone wall left of the bar, and the same doors one level down
+LIFT = []
+def lift(x, y, z, ry):
+    with hall.push(x, y, z, ry=ry):
+        hall.box(0, 1.42, .02, 2.1, 2.84, .3, dark, .03); [hall.box(sx * .455, 1.32, .16, .89, 2.6, .08, bronze, .015) for sx in (-1, 1)]; [hall.box(sx * 1.0, 1.4, .19, .12, 2.8, .14, steel, .02) for sx in (-1, 1)]; hall.box(0, 2.78, .19, 2.1, .14, .14, steel, .02); hall.box(0, 2.68, .2, 1.5, .035, .05, cool.on(.4), .004); hall.box(1.25, 1.25, .16, .14, .3, .06, black, .01); hall.box(1.25, 1.27, .195, .05, .05, .01, amber.on(.3), .002)
+    R = rotY(ry) @ np.array([0, 0, 1.25]); LIFT.append([round(float(x + R[0]), 3), round(float(y), 3), round(float(z + R[2]), 3), round(float(ry), 4)])
+lift(-3.45, DH, rz(-3.45, 2, -.95) + .34, -.17)
+# --- the lounge one level down, behind the lower balcony: stone, walnut, a pool table, a long fire, and the park below
+LB, LT, LX0, LZ0, LZ1 = -13.8, -9.22, -7.4, -7.3, 9.6
+def ox(z): return (20.4 * math.sqrt(max(0, 1 - max(0, (-.94 - z) / 14.4) ** (2 / 1.7))) if z < -.94 else 20.4 if z < 1 else 20.2 - (z - 3.9) * .192 if z > 3.9 else 20.36) * 1.01 - .5
+zsL = np.linspace(LZ0, LZ1, 25); LP_ = [(-ox(z), z) for z in zsL] + [(LX0, LZ1), (LX0, LZ0)]; flat(hall, LP_, parq.col(0x6f5138), LB); flat(hall, LP_, pale, LT, -1)
+flat(hall, [(x, z) for x, z in ((-18.9, -4.2), (-10.6, -4.2), (-10.6, 1.6), (-19.2, 1.6))], cloth.col(0x34383f), LB + .012); flat(hall, [(x, z) for x, z in ((-18.7, -4.0), (-10.8, -4.0), (-10.8, 1.4), (-19.0, 1.4))], cloth.col(0xa99a82), LB + .016)
+walls(hall, [(LX0, LZ1), (LX0, LZ0)], LB, LT, wal); LH = LT - LB
+for z in np.arange(LZ0 + .3, LZ1 - .1, .62): abs(z - 1.2) > 1.25 and hall.box(LX0 - .05, LB + LH / 2, z, .1, LH - .3, .34, wal.col(0x5b3d28), .015)  # slats
+hall.box(LX0 - .07, LT - .1, (LZ0 + LZ1) / 2, .05, .05, LZ1 - LZ0 - .3, warm.on(.5), .004); hall.box(LX0 - .07, LB + .06, (LZ0 + LZ1) / 2, .05, .04, LZ1 - LZ0 - .3, amber.on(.5), .004)
+lift(LX0 - .1, LB, 1.2, -math.pi / 2)
+LW = ox(LZ0) + LX0; r = np.random.default_rng(4)  # back wall: split stone and a long low fire
+with hall.push(LX0 - LW / 2, LB, LZ0):
+    hall.box(0, LH / 2, -.12, LW, LH, .1, dark, .01); y = 1.75
+    while y < LH - .3:
+        h = min(r.uniform(.3, .6), LH - .2 - y); x = -LW / 2 + .08
+        while x < LW / 2 - .1: w = min(r.uniform(.5, 1.3), LW / 2 - .06 - x); tile(hall, x + w / 2, y + h / 2, w - .014, h - .014, r.choice([.1, .14, .19, .24]), rel.but(c=rel.c * r.uniform(.78, 1.12)), -.07); x += w
+        y += h
+    hall.box(0, 1.6, .12, LW - .1, .14, .5, marb, .02); hall.box(0, .84, 0, LW - 1.2, 1.3, .16, black, .02); hall.box(0, .72, .1, LW - 2., .5, .02, amber.col(0xff6a1c).on(.09), .004); hall.box(0, .3, .16, LW - .4, .3, .46, marb, .03)
+    for i in range(22): hall.prism([(-.09, 0), (.09, 0), (.03, .2), (0, .34 + .1 * math.sin(i * 5.)), (-.04, .16)], .03, amber.col(0xffa038).on(.3), .004, at=(-LW / 2 + 1.3 + i * (LW - 2.6) / 21, .5, .14))
+walls(hall, [(-ox(LZ1), LZ1), (LX0, LZ1)], LB, LT, dark); LV = ox(LZ1) + LX0  # front wall: bottles behind glass
+with hall.push(LX0 - LV / 2, LB, LZ1, ry=math.pi), near.push(LX0 - LV / 2, LB, LZ1, ry=math.pi):
+    hall.box(0, 2.35, .06, LV - 1., 3.3, .04, amber.col(0xffa550).on(.06), .005); [hall.box(x, 2.35, .22, .06, 3.4, .34, bronze, .01) for x in np.linspace(-(LV - 1) / 2, (LV - 1) / 2, 6)]; [hall.box(0, y, .22, LV - 1., .05, .32, wal, .008) for y in (.72, 1.4, 2.08, 2.76, 3.44, 4.02)]; hall.box(0, .35, .28, LV - .8, .7, .5, wal, .02)
+    for y in (.75, 1.43, 2.11, 2.79, 3.47):
+        x = -(LV - 1.3) / 2
+        while x < (LV - 1.3) / 2: h, w = r.uniform(.24, .4), r.uniform(.036, .05); r.random() < .8 and near.lathe([(w, 0), (w, h * .58), (w * .36, h * .78), (w * .34, h), (0, h)], Mat('plain', [0x6a3a14, 0x1f4a2c, 0x3a1210, 0x20303c][int(r.integers(4))], .12, .1), 6, (x, y, .22)); x += r.uniform(.14, .3)
+with hall.push(0, LB, 0): sofa(-14.8, -3.2, 0, 5.4); sofa(-18.0, -.9, math.pi / 2, 2.9); sofa(-11.6, -.9, -math.pi / 2, 2.9)
+hall.box(-14.8, LB + .3, -.7, 2.6, .08, 1.2, marb, .02, solid=True); hall.box(-14.8, LB + .14, -.7, 2.1, .26, .8, bronze, .02)
+with hall.push(-13.2, LB, 5.6, ry=.08), near.push(-13.2, LB, 5.6, ry=.08):  # the pool table
+    hall.box(0, .78, 0, 3.1, .22, 1.75, wal.col(0x4a2f1e), .04); hall.box(0, .895, 0, 2.74, .02, 1.4, cloth.col(0x1f6b4a), .004); [hall.box(sx * 1.48, .93, 0, .14, .1, 1.7, wal, .03) for sx in (-1, 1)]; [hall.box(0, .93, sz * .8, 3.0, .1, .14, wal, .03) for sz in (-1, 1)]; [hall.box(sx * 1.2, .34, sz * .6, .26, .68, .26, wal.col(0x4a2f1e), .04) for sx in (-1, 1) for sz in (-1, 1)]; hall.solid(0, .5, 0, 3.1, 1., 1.75)
+    balls = [(-.7, 0)] + [(.45 + i * .1, (j - i / 2) * .115) for i in range(4) for j in range(i + 1)]
+    for k, (x, z) in enumerate(balls): near.lathe([(0, 0), (.04, .017), (.056, .056), (.04, .095), (0, .112)], Mat('plain', [0xf2efe6, 0xd8b021, 0x1f3f9c, 0xb3231b, 0x5b2350, 0xd86a1a, 0x1d6b3a, 0x6a1a1a, 0x101010][k % 9], .12), 8, (x, .905, z))
+    near.tube([[-1.1, .96, .5], [.35, .99, .12]], .014, wal.col(0xc89a5a), 5); hall.box(0, 2.9, 0, 2.6, .1, .5, bronze, .02); hall.box(0, 2.84, 0, 2.5, .03, .42, white.on(.42), .004); [near.tube([[sx, 2.95, 0], [sx, LH, 0]], .012, steel, 4, cap=False) for sx in (-1.1, 1.1)]
+for x in np.arange(-18.5, -8.4, 2.4):
+    for z in (-5.6, -2.2, 1.2, 4.4, 7.6): x > -ox(z) + .8 and (hall.lathe([(0, -.012), (.12, -.012)], white.on(.5), 10, (float(x), LT - .012, z)), hall.lathe([(.12, -.03), (.17, -.03), (.17, 0)], bronze, 10, (float(x), LT, z)))
+hall.solid(-14., LB - .25, 1.2, 14.4, .5, 18.6); hall.solid(-14., LT + .25, 1.2, 14.4, .5, 18.6); hall.solid(LX0 + .2, (LB + LT) / 2, 1.2, .5, LH, 18.); hall.solid(-13.5, (LB + LT) / 2, LZ0 - .1, 13., LH, .6); hall.solid(-13.6, (LB + LT) / 2, LZ1 + .1, 13., LH, .5)
 # --- two plinths beside the entrance: an old hand and a rift stone under glass
 for s in (-1, 1): hall.box(s * 6.4, .5, 4.4, .8, 1., .8, gran, .02, solid=True); hall.box(s * 6.4, 1.02, 4.4, .72, .03, .72, white.on(.42), .005); clr.box(s * 6.4, 1.45, 4.4, .74, .84, .74, white_, .004); hall.box(s * 6.4, .82, 4.81, .5, .1, .01, bronze, .003)
 hall.lathe([(.08, 0), (.09, .12), (.075, .16), (.1, .3), (.11, .38), (.05, .42)], Mat('satin', 0x7c8085, .5, .8), 16, (-6.4, 1.04, 4.4)); [hall.tube([[-6.4 + .035 * i - .05, 1.43, 4.4], [-6.4 + .045 * i - .065, 1.55, 4.42], [-6.4 + .05 * i - .07, 1.63, 4.47 + .02 * i]], .016, Mat('satin', 0x7c8085, .5, .8), 6) for i in range(4)]
@@ -178,7 +225,7 @@ g = arm['armUp']; g.prism([(-.12, -.12), (.12, -.12), (.09, 2.), (-.09, 2.)], .2
 g = arm['armLow']; g.prism([(-.085, -.08), (.085, -.08), (.055, 1.73), (-.055, 1.73)], .15, org, .025); g.prism([(-.03, .2), (.03, .2), (.02, 1.55), (-.02, 1.55)], .17, dark, .01); g.tube([[0, .05, .1], [0, .8, .15], [0, 1.6, .09]], .018, black, 6); g.cyl(0, 1.75, 0, .07, .22, steel, 16, .008, R=rotX(math.pi / 2))
 g = arm['armTool']; g.cyl(0, .06, 0, .055, .12, dark, 14, .01); g.cyl(0, .16, 0, .035, .12, steel, 12, .008); g.lathe([(.05, .2), (.05, .24), (.02, .33), (0, .34)], steel, 12); g.lathe([(.052, .205), (.056, .22), (.052, .235)], cool.on(.5), 12); [g.box(math.cos(a) * .06, .25, math.sin(a) * .06, .02, .14, .02, dark, .004, ry=-a) for a in (0, 2.09, 4.19)]
 g = arm['armLid']; g.box(0, 0, 0, .8, .05, 1.6, tread, .015); g.box(-.36, .028, 0, .06, .01, 1.6, org, .002)
-if 'look' in A: look('hall', [hall, near], [((0, 2.2, 6), (0, 3.2, -8), 82), ((-7.5, 2.4, 3), (8, 2.6, -9), 80), ((4, 2.2, -5), (-7, 1.6, -11), 75), ((-2, 2.0, -6.5), (4, 2, -14), 75), ((0, 1.7, -3), (0, 9.5, 1), 90), ((12, 7.6, 2), (-5, 2, -8), 75)], dirs=A[A.index('look') + 1]); sys.exit()
+if 'look' in A: look('hall', [hall, near], [((0, 2.2, 6), (0, 3.2, -8), 82), ((-1, 2.2, -8), (-4.5, 1.6, -14), 75), ((-18.6, LB + 1.9, 8.2), (-10, LB + 1.4, -6), 82), ((-8.4, LB + 2, -5.5), (-16, LB + 1.2, 8), 80), ((-19, LB + 1.8, -1), (-8, LB + 1.5, 2.5), 80)], dirs=A[A.index('look') + 1]); sys.exit()
 # --- lamp light: every glowing part is a lamp; Blender's path tracer works out what it does to the room
 def lit(P, N, C, M, I, size, samples, power):
     # merged only where place and direction agree, so the unwrap keeps flat pieces together
@@ -214,4 +261,4 @@ def save(a, f, q): i = bpy.data.images.new('s', a.shape[1], a.shape[0]); i.color
 save(im, f'{OUT}/hall_light.jpg', 90); c = I.ravel(); tri = soup(hall); parts = {}; J2 = np.arange(len(c)).reshape(-1, 3); ao = shade(P, N, tri, 9., 24, .1); parts['hall'] = (P[c], N[c], U[c], C[c], M[c], J2, ao[c], np.clip(uv, 0, 1)); Pn, Nn, Un, Cn, Mn, In = near.arrays(); parts['near'] = (Pn, Nn, Un, Cn, Mn, In, shade(Pn, Nn, tri, 9., 16, .1), None)
 parts['clear'] = (*clr.arrays(), None, None)
 for k, g in arm.items(): parts[k] = (*g.arrays(), None, None)
-pack('hall', parts, dict(solids=hall.solids, tris=hall.tris, stands=STAND, table=[TX, 1.1, TZ], screen=[0, SCR[1], SCR[2]], peak=peak, height=H))
+pack('hall', parts, dict(solids=hall.solids, tris=hall.tris, stands=STAND, table=[TX, 1.1, TZ], screen=[0, SCR[1], SCR[2]], lifts=LIFT, low=LB, peak=peak, height=H))

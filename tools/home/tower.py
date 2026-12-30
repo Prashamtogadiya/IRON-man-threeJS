@@ -9,6 +9,8 @@ bronze, steel, dark = Mat('panel', 0xb08a58, .34, .92), Mat('satin', 0xa9afb4, .
 marble, granite, deckm = Mat('marble', 0xd8cfbf, .42), Mat('granite', 0x5d5f62, .55), Mat('deck', 0x565a5e, .82, .05); paint, amber, green = Mat('deck', 0xe4e1d6, .7), Mat('deck', 0xd7a23a, .7), Mat('deck', 0x4c5f52, .8)
 warm, cool = Mat('plain', 0xffc98a, .5, 0, .42), Mat('plain', 0x7fdcff, .5, 0, .45); nwarm = warm.on(.95); glow = Mat('plain', 0xfff3df, .4, 0, .47)
 glass, solid, near, foot, clear_ = (Geo().push(ry=TURN) for _ in range(5)); T3 = rotY(TURN)
+# the lower balcony, on the side that faces the park: its floor, the top of its windows, how far it reaches along the wall, and which part of that is open to the lounge
+BAL, BTOP, BZ0, BZ1, OZ0, OZ1 = 82.2, 86.8, -8.5, 25., -7.6, 9.9
 def turned(p): return [round(float(v), 3) for v in T3 @ np.array(p, float)]
 # --- plan of the shaft and the deck: a round back, straight sides, and the landing ring as a smaller circle far in front
 PZ, R0, R1 = 35., 20.6, 14.; TIP = PZ + R1
@@ -37,9 +39,11 @@ for s in (1, -1):
     for i in range(0, len(H1), 2):
         if i == 0 and s < 0 or i == len(H1) - 1 and s < 0: continue
         p, n = H1[i] * F, HN[i] * F; z = float(p[1]); y0 = float(cut(z)) if z > ZS else LOW - 1.5; y1 = ROOF + 1.0 if z < 1.5 else DECK - 3.
+        if s < 0 and OZ0 - .3 < z < OZ1 + .3: flute(solid, p, n, y0, BAL - 1.6); flute(solid, p, n, BTOP + .5, y1); COL.append((p, n, z)); continue
         if y1 - y0 > .6: flute(solid, p, n, y0 - .5 if z > ZS else y0, y1); COL.append((p, n, z))
     for i in range(0, len(H1) - 2, 2):
         a, b = H1[i] * F, H1[i + 2] * F; z = float(max(a[1], b[1])); y0 = float(cut((a[1] + b[1]) / 2)) if z > ZS + 1 else LOW - 1.5; y1 = ROOF + .6 if z < 2.6 else DECK - 3.
+        if s < 0 and OZ0 < (a[1] + b[1]) / 2 < OZ1: panes((b, a), y0, BAL - 1.2, 0); panes((b, a), BTOP + .3, min(y1, DECK - .6), 0); y1 > DECK and panes((b, a), DECK - .6, y1, 4); continue
         if y1 - y0 > .6: panes((a, b) if s > 0 else (b, a), y0, min(y1, DECK - .6), 0); y1 > DECK and panes((a, b) if s > 0 else (b, a), DECK - .6, y1, 4)
 # every third rib reaches the pavement as a column
 for i, (p, n, z) in enumerate(COL):
@@ -47,6 +51,28 @@ for i, (p, n, z) in enumerate(COL):
 for y, h, o, m in ((LOW - 1.7, 1.2, .95, stone), (ROOF + 1.1, .5, 1., pale)):  # ledges at the foot of the glass and round the roof
     P = both(np.array([q for q in h1 if q[1] <= (ZS if y < 50 else 2.)])); n = half(P[:len(P) // 2 + 1]); n = np.concatenate([n, (n * [-1, 1])[::-1][1:]]); G = lambda yy, oo: np.stack([at(a, yy, oo, b) for a, b in zip(P, n)])
     for (y0, o0), (y1, o1) in (((y - h / 2, -.5), (y - h / 2, o)), ((y - h / 2, o), (y + h / 2, o)), ((y + h / 2, o), (y + h / 2, -.6))): solid.grid(np.stack([G(y0, o0), G(y1, o1)]), m)
+# --- the lower balcony: a crescent of concrete with a thick lip, a glass rail, and tall windows between pillars of warm stone behind it
+seg = np.array([q for q in even(h1, 700) if BZ0 <= q[1] <= BZ1]); WB = even(seg, 61); NB = half(WB); NB = NB if NB[30][0] > 0 else -NB; WB, NB = WB * [-1, 1], NB * [-1, 1]; tb = np.linspace(0, 1, 61); DB = 8.4 * np.sin(tb * math.pi) ** .6
+con, trav = Mat('concrete', 0xb7afa2, .78), Mat('stone', 0xc79a63, .55, tile=2.2); bl = lambda k, o, y: np.stack([at(q + n * (d * k + o), y) for q, n, d in zip(WB, NB, DB)])
+for a, b, m in ((bl(0, -.6, BAL - 2.7), bl(.55, 0, BAL - 1.75), con), (bl(.55, 0, BAL - 1.75), bl(1, -.5, BAL - .95), con), (bl(1, -.5, BAL - .95), bl(1, 0, BAL - .6), con), (bl(1, 0, BAL - .6), bl(1, .06, BAL + .1), con), (bl(1, .06, BAL + .1), bl(1, -.1, BAL + .3), con), (bl(1, -.1, BAL + .3), bl(1, -.6, BAL + .3), con), (bl(1, -.6, BAL + .3), bl(1, -.62, BAL), con)): solid.grid(np.stack([a, b]), m)
+pvb = Mat('slabs', 0xb9b2a4, .55); K6 = np.linspace(0, 1, 7); solid.grid(np.stack([bl(0, -.7, BAL) * (1 - k) + bl(1, -.61, BAL) * k for k in K6]), pvb, U=np.stack([(bl(0, -.7, BAL) * (1 - k) + bl(1, -.61, BAL) * k)[:, [0, 2]] for k in K6]), N=np.tile([0, 1., 0], (7, 61, 1)))
+solid.tube(bl(1, .1, BAL - .28)[1:-1], .06, nwarm.on(.5).col(0xffe0ae), 4); GR = bl(1, -.34, BAL + .3)[2:-2]; clear_.grid(np.stack([GR, GR + [0, 1.0, 0]]), white); solid.tube(GR + [0, 1.02, 0], .035, steel, 5); [near.box(*(GR[i] + [0, .5, 0]), .05, 1., .05, steel, .01) for i in range(0, len(GR), 5)]
+WO = [i for i in range(61) if OZ0 <= WB[i][1] <= OZ1]; ow = lambda o, y: np.stack([at(WB[i] + NB[i] * o, y) for i in WO])
+for a, b in ((ow(-.6, BTOP), ow(1.3, BTOP)), (ow(1.3, BTOP), ow(1.3, BTOP + .9)), (ow(1.3, BTOP + .9), ow(-.1, BTOP + 1.1))): solid.grid(np.stack([a, b]), con)  # the beam over the windows
+solid.tube(ow(1.31, BTOP + .2), .04, nwarm.on(.5), 4); GW = ow(-.62, BAL); npl = 6
+for j in range(npl):
+    i = WO[int(round(j * (len(WO) - 1) / (npl - 1)))]; q, n = WB[i], NB[i]; c = at(q - n * .3, 0); ry = math.atan2(n[0], n[1]); solid.box(c[0], (BAL + BTOP) / 2, c[2], 1.15, BTOP - BAL + .1, 1.35, trav, .06, ry=ry, solid=True)
+for j in range(len(WO) - 1):  # glass from pillar to pillar; the second and the fourth bay stand open
+    bay = int((j + .5) / (len(WO) - 1) * (npl - 1)); a, b = GW[j], GW[j + 1]; opn = bay in (1, 3); y0 = BAL + 3.1 if opn else BAL; clear_.grid([[[a[0], y0, a[2]], [b[0], y0, b[2]]], [[a[0], BTOP, a[2]], [b[0], BTOP, b[2]]]], white); L = float(np.hypot(b[0] - a[0], b[2] - a[2])); ry = -math.atan2(b[2] - a[2], b[0] - a[0]); m2 = (a + b) / 2
+    solid.box(m2[0], BAL + 3.1, m2[2], L + .02, .09, .14, bronze, .02, ry=ry); opn or solid.box(m2[0], BAL + .05, m2[2], L + .02, .1, .16, bronze, .02, ry=ry); opn or solid.solid(m2[0], BAL + 1.55, m2[2], L, 3.1, .16, rotY(ry)); solid.solid(m2[0], (BAL + 3.1 + BTOP) / 2, m2[2], L, BTOP - BAL - 3.1, .16, rotY(ry))
+for t, w in ((.16, 2.6), (.84, 2.6), (.5, 3.2)):  # planters, a bowl of fire, chairs that look over the park
+    i = int(t * 60); q, n, d = WB[i], NB[i], DB[i]; c = at(q + n * (d - 1.5), 0); ry = math.atan2(n[0], n[1]); solid.box(c[0], BAL + .32, c[2], w, .64, 1., con, .05, ry=ry, solid=True); solid.box(c[0], BAL + .65, c[2], w - .16, .02, .84, Mat('leaves', 0x7d9450, .9), .005, ry=ry)
+i = 22; c = at(WB[i] + NB[i] * (DB[i] * .55), 0); solid.lathe([(.55, 0), (.95, .34), (1.0, .42), (.9, .44), (.82, .36), (0, .34)], con, 24, (c[0], BAL, c[2])); solid.lathe([(.5, .36), (.3, .44), (0, .5)], amber.on(.3).col(0xff8a30), 12, (c[0], BAL, c[2])); solid.solid(c[0], BAL + .2, c[2], 1.5, .42, 1.5)
+for i, sd2 in ((27, .5), (31, .5), (35, .5), (39, .5)):
+    q, n, d = WB[i], NB[i], DB[i]; c = at(q + n * (d * .6), 0); ry = math.atan2(n[0], n[1])
+    with solid.push(c[0], BAL, c[2], ry=ry): solid.box(0, .3, 0, .75, .1, 1.5, white.but(L=LAYERS.index('cloth'), t=.3).col(0xd9d2c4), .04); solid.box(0, .62, -.72, .75, .66, .1, white.but(L=LAYERS.index('cloth'), t=.3).col(0xd9d2c4), .04, R=rotX(-.5)); solid.box(0, .14, 0, .6, .28, 1.2, Mat('walnut', 0x6b4a30, .5), .02)
+near.tube(ow(-.3, BTOP - .12), .035, nwarm.on(.5), 4, cap=False)
+back = Mat('walnut', 0x3a2618, .6); solid.box(-7.16, (BAL + BTOP) / 2, 1.15, .4, BTOP - BAL + .2, 17.6, back, .02); solid.box(-13.7, (BAL + BTOP) / 2, 9.85, 13.4, BTOP - BAL + .2, .4, back, .02); solid.box(-13.6, (BAL + BTOP) / 2, -7.62, 13., BTOP - BAL + .2, .4, back, .02)  # the walls behind the lounge, seen between its slats
 # --- the building inside the open front: a face of stone bars and windows that leans out toward the ground
 IW = 16.6; face = lambda y: ZS + .4 + 7.2 * (1 - np.asarray(y, float) / YS)
 def lean(x0, x1, y0, y1): return np.array([[x0, y0, face(y0)], [x1, y0, face(y0)]]), np.array([[x0, y1, face(y1)], [x1, y1, face(y1)]])
@@ -207,7 +233,9 @@ cradle = Geo(); cradle.box(0, .06, 0, 5, .12, .9, steel); [cradle.box(x, .6, z, 
 # --- what the hero bumps into: the same shapes with few corners
 def stitch(g, rows): V = np.concatenate(rows); w = len(rows[0]); I = [v for i in range(len(rows) - 1) for j in range(w - 1) for v in (i * w + j, i * w + j + 1, (i + 1) * w + j, i * w + j + 1, (i + 1) * w + j + 1, (i + 1) * w + j)]; g.tri(V, I)
 round_ = lambda P: np.concatenate([(P * [-1, 1])[::-1][:-1], P])  # from the left front round the back to the right front: open where the hall has its door
-SO = np.array([q for q in even(h1, 40) if q[1] <= ZS + .5]); sn2 = round_(half(SO)); SO = round_(SO); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2)]) for y in (LOW - 2.1, DECK - 3)])
+SO = np.array([q for q in even(h1, 40) if q[1] <= ZS + .5]); sn2 = round_(half(SO)); SO = round_(SO); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2)]) for y in (LOW - 2.1, BAL - 1.6)]); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2)]) for y in (BTOP + .2, DECK - 3)])
+i0 = next(i for i, p in enumerate(SO) if p[1] < OZ0 + .4); stitch(solid, [np.stack([at(p, y, .7, n) for p, n in list(zip(SO, sn2))[i0:]]) for y in (BAL - 1.6, BTOP + .2)])  # between them the wall is missing on the park side
+q4 = slice(None, None, 4); stitch(solid, [bl(0, -.6, BAL - 2.7)[q4], bl(.55, 0, BAL - 1.75)[q4], bl(1, 0, BAL - .7)[q4], bl(1, .05, BAL + .3)[q4]]); stitch(solid, [bl(0, -.9, BAL)[q4], bl(1, 0, BAL)[q4]]); stitch(solid, [bl(1, -.34, BAL)[q4], bl(1, -.34, BAL + 1.3)[q4]])
 stitch(solid, [np.stack([at(p, y, .7, n) for p, n in zip(SO, sn2) if p[1] < 2.6]) for y in (DECK - 3, ROOF + 1.4)])
 for s in (-1, 1):  # the side walls in front of the shaft, standing on the curve
     S = np.array([q for q in even(h1, 40) if ZS - 1 <= q[1] <= TIP - .5]) * [s, 1.]; stitch(solid, [np.stack([at(p, float(cut(p[1])) if p[1] > ZS else YS, 0) for p in S]), np.stack([at(p, DECK - 2.8, 0) for p in S])])
@@ -217,7 +245,7 @@ V = np.array([[-IW, LOW - 2, face(LOW - 2)], [IW, LOW - 2, face(LOW - 2)], [IW, 
 V = np.column_stack([RP2[:, 0], np.full(len(RP2), ROOF + .85), RP2[:, 1]])[::3]; n = len(V); solid.tri(np.concatenate([V, [[0, ROOF + .85, -3]]]), [v for i in range(n) for v in (i, (i + 1) % n, n)]); stitch(solid, [lay(a, y)[::4] for a, y in ((TI, ROOF + .1), (TF - TN * .9, ROOF + .2), (TF, ROOF + .5), (TF, ROOF + 1.1), (TF - TN * .4, ROOF + 1.3), (TF - TN * .4, ROOF + .85))])
 FO = round_(even(FH, 16)); stitch(solid, [np.stack([[p[0] * 1.05, ROOF + .8, p[1] - .3] for p in FO]), np.stack([[p[0] * 1.05, float(ftop(p[1])), p[1] - .3] for p in FO])]); gz = lambda x, y: float(zf(y)) - 1.8 + bow(min(9.9, abs(x))); stitch(solid, [np.stack([[x, y, gz(x, y) if abs(x) < 10 else float(zf(y)) + .5] for x in (-13, -9.95, -9.85, -5, 0, 5, 9.85, 9.95, 13)]) for y in (ROOF + .8, ROOF + 5, ROOF + 13, ROOF + 26, TOP)]); solid.solid(0, TOP + .2, -10.4, 2 * FW + 1., .6, 9.2)
 if 'look' in A:
-    d = A[A.index('look') + 1]; look('tower', [glass, solid, near, foot, plaza, clear_], [((60, 25, 165), (12, 78, 0), 58), ((25, 2, 75), (12, 70, 10), 85), ((130, 60, 120), (10, 95, 0), 42), ((150, 135, 30), (12, 100, 5), 42), ((78, 130, 62), (10, 100, 0), 50), ((-150, 90, -60), (0, 85, 0), 50), ((47, DECK + 3, 27), (0, DECK + 5, 0), 70), ((60, 3, 26), (12, 60, 8), 95)], dirs=d); sys.exit()
+    d = A[A.index('look') + 1]; look('tower', [glass, solid, near, foot, plaza, clear_], [((60, 25, 165), (12, 78, 0), 58), ((-30, 60, 70), (-8, 84, 10), 60), ((-38, 92, 42), (-10, 84, 16), 60), ((20, 70, 60), (0, 85, 12), 50), ((-16, BAL + 2.2, 33), (-6, BAL + 1.6, 16), 80)], dirs=d); sys.exit()
 tri = soup(solid, near, foot, plaza, glass); parts = {}
 for k, g, dist in (('solid', solid, 7.), ('near', near, None), ('foot', foot, 5.), ('plaza', plaza, 4.), ('cradle', cradle, None)): P, N, U, C, M, I = g.arrays(); parts[k] = (P, N, U, C, M, I, shade(P, N, tri, dist, 26, .16) if dist else None, None)
 for k, g in (('glass', glass), ('clear', clear_), ('water', water)): parts[k] = (*g.arrays(), None, None)
