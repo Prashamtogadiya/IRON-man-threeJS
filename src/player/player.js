@@ -11,7 +11,7 @@ import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 /** Stands in for the keyboard while the suit is being worked on. */
 const STILL = { axis: () => 0, down: () => false, hit: () => false };
 const UP = new THREE.Vector3(0, 1, 0), DOWN = { x: 0, y: -1, z: 0 }, FWD = new THREE.Vector3(0, 0, 1);
-const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mat = new THREE.Matrix4(), qt = new THREE.Quaternion(), qr = new THREE.Quaternion(), q0 = new THREE.Quaternion(), eu = new THREE.Euler();
+const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), q3 = new THREE.Vector3(), q4 = new THREE.Vector3(), mat = new THREE.Matrix4(), qt = new THREE.Quaternion(), qr = new THREE.Quaternion(), q0 = new THREE.Quaternion(), eu = new THREE.Euler();
 
 /** Movement runs only inside the fixed 60 Hz step; render() interpolates between the last two states. */
 export class Player {
@@ -103,7 +103,7 @@ export class Player {
       const dir = this.forward(b), k = this.throttle; if (iz <= 0 && up && shift) dir.set(0, 1, 0);
       if (!this.g.lock?.orbit(dir, this, ix)) dir.addScaledVector(c.set(cy, 0, -sy), ix * 0.45); if (up && dir.y < 0.99) dir.y += 0.4; if (down) dir.y -= 0.4; dir.normalize();
       const s0 = v.length(), near = this.g.save.opt.clear && !this.rig && this.size === 1 ? this.pilot.clear(dir, s0, dt, down) : 0, sp = lerp(s0, lerp(T.cruise, this.top, k) * (cold < 1 ? 0.72 : 1) * (1 - 0.32 * near), ease(T.boostAccel * (1 + 2 * near), dt));
-      if (s0 > 1) { c.copy(v).multiplyScalar(1 / s0).lerp(dir, ease(T.boostTurn * lerp(1.4, 1, k) * (this.g.skills.on('vector') ? 1.25 : 1) * (1 + 2.6 * near), dt)); if (c.lengthSq() < 0.01) c.copy(dir); c.normalize(); } else c.copy(dir);
+      if (s0 > 1) { c.copy(v).multiplyScalar(1 / s0).lerp(dir, ease(T.boostTurn * lerp(1.4, 1, k) * (this.g.skills.on('vector') ? 1.25 : 1) * (1 + 2.6 * near), dt)); if (c.lengthSq() < 0.01) c.copy(dir); c.normalize(); const was = q3.copy(v).multiplyScalar(1 / s0), bend = was.angleTo(c), most = dt * lerp(4.4, 7.6, near); if (bend > most) { q4.crossVectors(was, c).normalize(); c.copy(was).applyAxisAngle(q4, most); } } else c.copy(dir); // even a swerve is a curve
       v.copy(c.multiplyScalar(sp)); thrust = lerp(0.62, 1, k) * (1 - 0.7 * this.braking);
     }
     this.thrust = thrust; if (this.mode !== 'ground') this.biting = false; this.skid += ((this.biting ? 1 : 0) - this.skid) * ease(this.biting ? 20 : 9, dt); this.reel = Math.max(0, this.reel - dt);

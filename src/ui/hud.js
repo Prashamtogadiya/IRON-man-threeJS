@@ -87,6 +87,7 @@ export class Hud {
     const d = g.director, foes = d.foes.filter((e) => !e.dead), tag = $('tag'); let t = d.marker, name = d.state !== 'wait' ? 'Rift' : d.call ? 'Call for help' : 'Rift, waiting';
     if (G.run) { t = G.rings[G.run.i]; name = `Ring ${G.run.i + 1} of ${G.rings.length}`; }
     else if (foes.length) { const e = d.lead ?? foes.reduce((a, b) => (a.center.distanceToSquared(p.pos) < b.center.distanceToSquared(p.pos) ? a : b)); t = v.copy(e.center).setY(e.pos.y + e.height + 1).clone(); name = e.name + (foes.length > 1 && !d.lead ? ` (${foes.length})` : ''); }
+    if (g.lock.e && foes.length && !G.run) t = null; // it already has its frame
     const st = g.story.marker; if (st && !foes.length) { t = st.p; name = st.name; }
     const ev = g.events.marker, foe = name; if (ev) { t = ev.p; name = ev.name; }
     tag.style.display = t ? 'block' : 'none'; this.pinned = t ?? null; if (t) { this.pin(cam); set(tag.children[0], name); set(tag.children[1], `${Math.round(t.distanceTo(p.pos))} m`); }
