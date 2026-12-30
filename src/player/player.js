@@ -77,7 +77,7 @@ export class Player {
     } else if (this.g.abilities.arsenal.cut || this.hold) { const k = Math.exp(-7 * dt); v.x *= k; v.z *= k; if (this.mode === 'ground') v.y = -2; else if (this.mode === 'air') v.y = Math.max(v.y - grav * dt, -T.maxFall); else v.y *= k; thrust = this.mode === 'hover' ? 0.5 : 0;
     } else if (this.g.abilities.melee.active) { this.g.abilities.melee.drive(this, dt); thrust = this.mode === 'ground' ? 0 : 0.5;
     } else if (this.evade) {
-      this.evade.t -= dt; v.copy(this.evade.d).multiplyScalar(this.evade.sp); if (this.mode === 'ground') v.y = -2; thrust = 1;
+      this.evade.t -= dt; v.copy(this.evade.d).multiplyScalar(this.evade.sp); if (this.mode === 'ground') v.y = -2; thrust = this.mode === 'ground' ? 0 : 1;
       if (this.evade.t <= 0) { v.multiplyScalar(this.mode === 'boost' ? 0.9 : 0.34); this.evade = null; }
     } else if (this.slam) { v.set(v.x * 0.9, -T.maxFall, v.z * 0.9); thrust = 0.2; }
     else if (this.mode === 'ground') {
@@ -262,12 +262,13 @@ export class Player {
     if (!this.target && this.mode === 'ground' && g.enemies.list.length) { let best = 45; for (const e of g.enemies.list) { const l = e.dead ? 99 : e.center.distanceTo(this.pos); if (l < best) { best = l; d = a.copy(e.center).sub(this.pos).normalize(); } } }
     return { lookYaw: angDiff(yaw, Math.atan2(d.x, d.z)), lookPitch: Math.asin(clamp(d.y, -1, 1)) };
   }
-  /** The suit assembles itself round the pilot, then the faceplate drops. d: seconds. */
-  suitUp(d = 2.6) { const S = this.suit; this.up = { t: 0, d, n: 0 }; S.build.value = 0; S.visorTo = 1; S.visor = 1; this.g.sound.play('power', 0.5); }
+  /** The armour flows out of the reactor over the whole body and hardens; the face closes last. d: seconds. */
+  suitUp(d = 2.6) { const S = this.suit; this.up = { t: 0, d, n: 0 }; S.build.value = 0; S.visorTo = S.visor = 0; S.act = { name: 'dress', t: 0, d: d * 1.02 }; this.g.sound.play('awake'); }
   assemble(dt) {
-    const U = this.up; if (!U) return; const S = this.suit, was = U.t; U.t += dt; const k = U.t / U.d; S.build.value = clamp(k / 0.8);
-    if (Math.floor(U.t / 0.13) !== Math.floor(was / 0.13) && k < 0.82) { this.g.sound.play('plate', 0.55 + Math.random() * 0.4); const n = ['foreL', 'foreR', 'shinL', 'shinR', 'chest', 'armL', 'armR', 'torso', 'thighL', 'thighR'][U.n++ % 10]; S.joints[n].getWorldPosition(b); this.g.fx.sparks(b, 5, 0xffc890, 3, 0.05); }
-    if (k > 0.86 && S.visorTo) { S.visorTo = 0; this.g.sound.play('visor'); } if (k >= 1) { S.build.value = 1; this.up = null; this.g.fx.ring(this.pos, 3, S.glowHex, UP, 0.4); }
+    const U = this.up; if (!U) return; const S = this.suit, was = U.t, C = S.core.getWorldPosition(c); U.t += dt; const k = U.t / U.d, e = clamp((k - 0.1) / 0.84), grow = e * (0.62 + 0.38 * e); S.build.value = grow; // first the reactor wakes, then it goes faster and faster
+    if (was === 0) this.g.fx.ring(C, 0.7, S.glowHex, this.forward(b).negate(), 0.35);
+    if (k > 0.08 && k < 0.95 && Math.floor(U.t / 0.055) !== Math.floor(was / 0.055)) { this.g.sound.play('nano', 0.75, null, grow); const l = grow < 0.3 ? ['chest', 'armL', 'armR'] : grow < 0.6 ? ['foreL', 'foreR', 'torso', 'thighL', 'thighR'] : grow < 0.85 ? ['handL', 'handR', 'shinL', 'shinR'] : ['head']; S.joints[l[U.n++ % l.length]].getWorldPosition(b); b.x += (Math.random() - 0.5) * 0.16; b.y += (Math.random() - 0.3) * 0.25; b.z += (Math.random() - 0.5) * 0.16; this.g.fx.streak.emit(C, (b.x - C.x) * 4, (b.y - C.y) * 4, (b.z - C.z) * 4, 0.6, 0.85, 1, 0.22, 0.008, 0, -1e4); this.g.fx.sparks(b, 2, 0xffc890, 1.6, 0.03); }
+    if (!U.shut && k > 0.95) { U.shut = true; this.g.sound.play('visor'); } if (k >= 1) { S.build.value = 1; this.up = null; this.g.sound.play('power', 0.5); this.g.fx.ring(this.pos, 3, S.glowHex, UP, 0.4); }
   }
   /** Faceplate up or down, by hand. */
   visor(on = !this.suit.visorTo) { this.suit.visorTo = on ? 1 : 0; this.g.sound.play('visor'); }

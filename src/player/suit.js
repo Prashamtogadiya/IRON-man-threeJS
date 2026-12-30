@@ -14,20 +14,25 @@ const DOWN = new THREE.Vector3(0, -1, 0), ID = new THREE.Quaternion(), YUP = new
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Painted metal. Panel lines, bolts, contact shadow and worn edges come from the baked sheets; dust, scratches and battle damage are added live. */
-function armour(U, joints = null) {
+function armour(U, joints = null, grows = false) {
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.3, metalness: 0.9, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.5 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uAmb: far.uAmb }); if (joints) s.uniforms.uJ = joints;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 aT; attribute vec4 aC; varying vec3 vL,vLn; varying vec4 vS; uniform float uBuild;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-      vL=position; vLn=normal; vS=vec4(uv,aT);
-      if(aC.w>=0.&&uBuild<1.){ float k=1.-smoothstep(0.,1.,clamp((uBuild*1.35-aC.w*.85)/.42,0.,1.)); vec3 o=normalize(vec3(aC.x,.15*aC.y,aC.z)+vec3(.001)); float a=k*(2.+aC.w*3.), c=cos(a), n=sin(a); vec3 q=(transformed-aC.xyz)*(k>.995?0.:1.); q.xz=mat2(c,n,-n,c)*q.xz; transformed=aC.xyz+q+o*k*(.35+aC.w*.6)+vec3(0.,k*(1.-k)*.5,0.); }`);
+      attribute vec2 aT; attribute vec4 aC; varying vec3 vL,vLn; varying vec4 vS; varying float vG; uniform float uBuild;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      vL=position; vLn=normal; vS=vec4(uv,aT); vG=aC.w;
+      ${grows ? 'if(aC.w>=0.&&uBuild<1.) transformed-=normal*.0125*(1.-smoothstep(.0,.13,uBuild*1.2-aC.w));' : ''} // grown armour rises out of the undersuit
+      if(${grows ? 'false' : 'aC.w>=0.&&uBuild<1.'}){ float k=1.-smoothstep(0.,1.,clamp((uBuild*1.35-aC.w*.85)/.42,0.,1.)); vec3 o=normalize(vec3(aC.x,.15*aC.y,aC.z)+vec3(.001)); float a=k*(2.+aC.w*3.), c=cos(a), n=sin(a); vec3 q=(transformed-aC.xyz)*(k>.995?0.:1.); q.xz=mat2(c,n,-n,c)*q.xz; transformed=aC.xyz+q+o*k*(.35+aC.w*.6)+vec3(0.,k*(1.-k)*.5,0.); }`);
     if (joints) s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; varying float vJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'vJ=aJ; transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vL,vLn; varying vec4 vS; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform vec3 uAmb; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut; vec3 gC;
+      varying vec3 vL,vLn; varying vec4 vS; varying float vG; uniform float uBuild; uniform sampler2D uSN; uniform sampler2D uSM; uniform vec3 uPal[4]; uniform vec4 uCoat; uniform vec3 uAmb; uniform float uDmg; uniform vec4 uScar[4]; uniform mat3 normalMatrix; float gR,gM,gSoot,gEmber,gAo,gCut,gWet,gEdge; vec3 gC;
       float hh(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
       float ns(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      gWet=0.; gEdge=0.;
+      ${grows ? `if(vG>=0.&&uBuild<1.){ // the front of the flowing metal: small cells that reach ahead, close up, and harden into plates behind it
+        vec3 c=vL*150., ci=floor(c), cf=fract(c); float near=9., id=0.; for(int x=-1;x<2;x++) for(int y=-1;y<2;y++) for(int z=-1;z<2;z++){ vec3 o=vec3(float(x),float(y),float(z)); float h=hh(ci+o); vec3 q=o+vec3(h,fract(h*7.3),fract(h*13.7))-cf; float l=dot(q,q); if(l<near){ near=l; id=h; } }
+        float f=uBuild*1.2-vG+(ns(vL*16.)-.5)*.045-id*.05; if(f<near*.012) discard; gWet=1.-smoothstep(.03,.15,f); gEdge=(1.-smoothstep(.0,.028,f-near*.012)); }` : ''}
       { vec3 K=texture2D(uSM,vS.xy).rgb; float T=vS.z; gAo=K.r; float under=step(1.5,T)*step(T,2.5), steel=step(2.5,T), gold=step(.5,T)*step(T,1.5), dust=ns(vL*7.), fine=ns(vL*vec3(60.,210.,60.));
         vec3 base=T<.5?uPal[0]:T<1.5?uPal[1]:T<2.5?uPal[2]:uPal[3]; gM=under>.5?.05:steel>.5?1.:gold>.5?mix(1.,.94,uCoat.y):uCoat.x; gR=under>.5?.74:steel>.5?.36:gold>.5?uCoat.z*.86:uCoat.z; gR+=(fine-.5)*.07+(dust-.45)*.12;
         float wear=smoothstep(.34,.75,K.g*(.55+.9*ns(vL*38.)))*(1.-under); base=mix(base,vec3(.5,.49,.47),wear*.7); gR=mix(gR,.32,wear); gM=mix(gM,1.,wear);
@@ -39,19 +44,19 @@ function armour(U, joints = null) {
         vec3 wn=normalize((vec4(normalMatrix*vLn,0.)*viewMatrix).xyz); float burn=0.; for(int i=0;i<4;i++){ vec4 h=uScar[i]; burn=max(burn,smoothstep(.62,1.05,dot(wn,h.xyz)+(dn-.5)*1.1)*h.w); }
         float cut=0.; for(int i=0;i<2;i++){ float a=i==0?.62:2.3; vec2 q=vec2(vL.x*.8+vL.z*.6,vL.y); q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))*(i==0?31.:23.); float id=floor(q.y), y=abs(q.y-id-.5), w=fwidth(q.y), n=hh(vec3(id*.37+float(i)*5.1,2.7,1.3)); cut=max(cut,step(1.-uDmg*.34-burn*.3,n)*smoothstep(.62,.7,ns(vec3(q.x*.24+id*3.7,id*1.3,float(i)*7.)))*(1.-smoothstep(.05,.05+max(w,.05),y))*clamp(.35/max(w,.01),0.,1.)); }
         gCut=cut*(1.-under); base=mix(base,vec3(.62,.6,.57),gCut*.85); gR=mix(gR,.3,gCut); gM=mix(gM,1.,gCut); gSoot=max(gSoot,burn*.9*(1.-gCut*.7)); gEmber+=smoothstep(.55,.8,burn)*smoothstep(.7,.8,ns(vL*46.))*.3;
-        diffuseColor.rgb=gC=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
+        base=mix(base,vec3(.42,.43,.45),gWet*.85); gR=mix(gR,.16,gWet); gM=mix(gM,1.,gWet); diffuseColor.rgb=gC=mix(base,vec3(.035,.032,.03),gSoot*.86); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=clamp(gR+gSoot*.45,.06,1.);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=gM*(1.-gSoot*.6);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 d=texture2D(uSN,vS.xy).xyz*2.00787-1.00787; d*=abs(d); d.x*=vS.w; normal=normalize(normalMatrix*(normalize(vLn)+d)); }')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 d=texture2D(uSN,vS.xy).xyz*2.00787-1.00787; d*=abs(d)*(1.-gWet); d.x*=vS.w; normal=normalize(normalMatrix*(normalize(vLn)+d)); }')
       .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\n vec3 clearcoatNormal=normal;\n#endif')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { // soft light strips that turn with the camera, like the lamps around a car in a photo studio: they draw every edge and curve
         vec3 r=reflect(-normalize(vViewPosition),normalize(normal)); float up=smoothstep(-.35,.35,r.y), k=smoothstep(.34,.46,-r.x)*smoothstep(.8,.68,-r.x)*up+.8*smoothstep(.7,.78,r.x)*smoothstep(.97,.9,r.x)*up+.55*smoothstep(.6,.72,r.y)*smoothstep(.95,.84,r.y);
         totalEmissiveRadiance+=(gC*gM*1.5+vec3(.05))*dot(uAmb,vec3(.34))*k*(1.-smoothstep(.45,.75,gR))*(.25+.75*gAo)*(1.-gSoot*.8); }
-      totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.);`);
+      totalEmissiveRadiance+=vec3(1.5,.34,.05)*gEmber*uDmg*uDmg*.6*ns(vL*17.+9.)+(vec3(.55,.86,1.)*2.6*gEdge+vec3(1.,.5,.16)*.35*gWet*(1.-gEdge));`);
     if (joints) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying float vJ; uniform mat4 uJ[${MOST}];`).replace('normalMatrix*vLn', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*vLn)').replace('normalMatrix*(normalize(vLn)+d)', 'normalMatrix*(mat3(uJ[int(vJ+.5)])*(normalize(vLn)+d))');
   };
-  m.customProgramCacheKey = () => (joints ? 'armour6f' : 'armour6'); return m;
+  m.customProgramCacheKey = () => `armour7${joints ? 'f' : ''}${grows ? 'g' : ''}`; return m;
 }
 const MOST = 30, GONE = new THREE.Matrix4().makeScale(0, 0, 0), WHOLE = new Map();
 /** Low: all parts of a suit as one mesh. They still hang on their joints and are moved there, but only one thing is drawn; each corner knows its part, and the places of the parts go along as a list. */
@@ -61,8 +66,10 @@ function fuse(parts, make, key) {
   const list = { value: Array.from({ length: MOST }, () => new THREE.Matrix4()) }, o = new THREE.Mesh(g, make(list)); o.frustumCulled = false; o.receiveShadow = true; o.updateMatrixWorld = function () { this.matrixWorld.identity(); }; const seen = (m) => { for (let p = m; p; p = p.parent) if (!p.visible) return false; return true; };
   o.onBeforeRender = () => parts.forEach((m, k) => list.value[k].copy(seen(m) ? m.matrixWorld : GONE)); for (const m of parts) m.layers.mask = 0; return o;
 }
+/** A lamp comes on when the armour round it is there. */
+const lit = (s, build) => { s.uniforms.uBuild = build; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aC; uniform float uBuild;').replace('#include <begin_vertex>', '#include <begin_vertex>\n if(aC.w>=0.&&uBuild<1.) transformed-=normal*.02*step(uBuild*1.2-.07,aC.w);'); };
 /** The lamps of a fused suit. */
-const lampMat = (joints, color) => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.color = color; m.onBeforeCompile = (s) => { s.uniforms.uJ = joints; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>'); }; m.customProgramCacheKey = () => 'lampsf'; return m; };
+const lampMat = (joints, color, build) => { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); m.color = color; m.onBeforeCompile = (s) => { s.uniforms.uJ = joints; lit(s, build); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n attribute float aJ; uniform mat4 uJ[${MOST}];`).replace('#include <project_vertex>', 'transformed=(uJ[int(aJ+.5)]*vec4(transformed,1.)).xyz;\n#include <project_vertex>'); }; m.customProgramCacheKey = () => 'lampsf'; return m; };
 const flameMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   uniforms: { c: { value: new THREE.Color(0x8fe9ff) }, k: { value: 0 }, time: { value: 0 } },
@@ -80,8 +87,8 @@ export class Suit {
   static light = false; static all = [];
   constructor(skin, kind = 'suit') {
     const big = (this.big = kind === 'colossus'), src = big ? hero.big : hero; this.size = 1; [this.L1, this.L2, this.hip] = BONES[kind]; this.leg = this.L1 + this.L2; this.root = new THREE.Group(); this.body = new THREE.Group(); const base = new THREE.Group(); base.position.y = this.hip - 0.95; this.root.add(base); base.add(this.body); /* the root is 0.95 m above the soles, whatever the length of the legs */ this.joints = {}; this.flames = []; this.phase = 0; this.t = 0; this.dmg = { value: 0 }; this.scars = Array.from({ length: 4 }, () => ({ d: new THREE.Vector3(0, 0, 1), w: 0 })); this.scarU = { value: this.scars.map(() => new THREE.Vector4()) }; this.scarN = 0; this.build = { value: 1 }; this.motion = new Motion(); this.land = 0; this.landK = 0;
-    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); const U = { uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } }; this.mat = armour(U);
-    this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); this.lamps = [];
+    this.pal = Array.from({ length: 4 }, () => new THREE.Color()); this.coat = new THREE.Vector4(0.8, 1, 0.3, 0); const U = { uDmg: this.dmg, uScar: this.scarU, uBuild: this.build, uSN: { value: src.normal }, uSM: { value: src.mask }, uPal: { value: this.pal }, uCoat: { value: this.coat } }; this.mat = armour(U, null, !big);
+    this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff }); if (!big) { this.glow.onBeforeCompile = (s) => lit(s, this.build); this.glow.customProgramCacheKey = () => 'lampsg'; } this.lamps = [];
     const J = (name, parent, x, y, z, part = name, side = 1, dy = 0, dz = 0) => {
       const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); this.joints[name] = g;
       for (const mat of [this.mat, this.glow]) { const geo = limb(part, side, mat === this.glow, big); if (!geo) continue; const m = new THREE.Mesh(geo, mat); m.position.set(0, dy, dz); m.frustumCulled = false; m.castShadow = mat === this.mat; m.receiveShadow = m.castShadow; if (mat === this.glow) this.lamps.push(m); g.add(m); }
@@ -100,7 +107,7 @@ export class Suit {
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
     this.rec = [0, 0]; this.tw = new Spring(3.4, 0.72); this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(new WeakRef(this));
   }
-  fuse(U) { const parts = [[], []]; for (const g of Object.values(this.joints)) for (const m of g.children) if (m.isMesh && m.material === this.mat) parts[0].push(m); else if (m.isMesh && m.material === this.glow) parts[1].push(m); if (parts[0].length > MOST || parts[1].length > MOST) return; const kind = `${this.big}${hero.light}`; this.one = fuse(parts[0], (l) => armour(U, l), kind + 0); this.two = fuse(parts[1], (l) => lampMat(l, this.glow.color), kind + 1); this.root.add(this.one, this.two); this.parts = parts.flat(); }
+  fuse(U) { const parts = [[], []]; for (const g of Object.values(this.joints)) for (const m of g.children) if (m.isMesh && m.material === this.mat) parts[0].push(m); else if (m.isMesh && m.material === this.glow) parts[1].push(m); if (parts[0].length > MOST || parts[1].length > MOST) return; const kind = `${this.big}${hero.light}`; this.one = fuse(parts[0], (l) => armour(U, l, !this.big), kind + 0); this.two = fuse(parts[1], (l) => lampMat(l, this.glow.color, this.build), kind + 1); this.root.add(this.one, this.two); this.parts = parts.flat(); }
   unfuse() { if (!this.one) return; for (const o of [this.one, this.two]) { o.removeFromParent(); o.material.dispose(); } for (const m of this.parts) m.layers.mask = 1; this.one = this.two = null; }
   /** Whoever is inside: a flight hood, goggles and a mask, seen only while the faceplate is up. */
   pilot(head) {
@@ -194,7 +201,7 @@ export class Suit {
     this.t += dt; const t = this.t, M = this.motion, P = (...a) => this.pose(...a), J = this.joints, A = this.arm.bind(this), aiming = s.aimL > 0.05 || s.aimR > 0.05 || s.beam;
     M.sense(dt, s.v, s.yaw); const low = smooth((s.hurt - 0.6) / 0.25), breath = Math.sin(t * (1.7 + low * 1.9)) * (0.014 + low * 0.03);
     this.q.legs.copy(ID); let bob = 0, shift = 0, rate = 16, legYaw = 0, w = 1, look = 0.8, still = false, clip = 0; this.stick = 0;
-    const open = s.mode === 'boost' ? 1 : s.mode === 'hover' ? 0.62 : 0.12, fast = clamp(s.v.length() / 60); P('finL', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, open * 0.35, open * 0.2); P('finR', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, -open * 0.35, -open * 0.2); this.visor += (this.visorTo - this.visor) * ease(7, dt); this.man.visible = this.visor > 0.04 && !this.inside; this.inner.visible = !this.man.visible && !this.inside; P('face', -this.visor * 1.75); J.face.position.set(0, 0.16 + this.visor * 0.012, -0.012 - this.visor * 0.004);
+    const open = s.mode === 'boost' ? 1 : s.mode === 'hover' ? 0.62 : 0.12, fast = clamp(s.v.length() / 60); P('finL', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, open * 0.35, open * 0.2); P('finR', 0.1 + open * 0.55 + clamp(-M.a.f / 60) * 0.7, -open * 0.35, -open * 0.2); this.visor += (this.visorTo - this.visor) * ease(7, dt); this.man.visible = (this.visor > 0.04 || (!this.big && this.build.value < 0.97)) && !this.inside; this.inner.visible = !this.man.visible && !this.inside; P('face', -this.visor * 1.75); J.face.position.set(0, 0.16 + this.visor * 0.012, -0.012 - this.visor * 0.004);
     // a landing is held for a moment when nothing pushes on, and shaken off at once when running
     if (s.landT > this.lastLand) { this.landK = s.landHard; this.land = 0.35 + 0.65 * s.landHard; } this.lastLand = s.landT; this.land = Math.max(0, this.land - dt * (s.skid > 0.5 ? 0.55 : s.speed > 2 || s.mode !== 'ground' ? 3 : 1));
     if (s.mode === 'ground') {
@@ -254,7 +261,7 @@ export class Suit {
     // one hand up: that shoulder comes forward. A target far to the side or behind turns the whole trunk, and the head looks over the shoulder.
     const one = (s.aimR ?? 0) - (s.aimL ?? 0), up = Math.max(s.aimL ?? 0, s.aimR ?? 0), rel = Math.atan2(Math.sin((s.aimYaw ?? 0)), Math.cos(s.aimYaw ?? 0)), away = (Math.abs(rel) > 2.9 ? (one >= 0 ? -1 : 1) : Math.sign(rel)) * Math.max(0, Math.abs(rel) - 0.95), tw = this.tw.step((one * 0.3 + clamp(away, -1.75, 1.75)) * up * (1 - 0.85 * (s.flat ?? 0)), dt);
     if (Math.abs(tw) > 0.002) { this.turnY('torso', tw * 0.46); this.turnY('chest', tw * 0.54); }
-    const back = up > 0.3 && Math.abs(rel) > 1.9; M.look(dt, back ? clamp(rel - tw, -1.1, 1.1) : s.lookYaw - tw * 0.8, s.lookPitch, back ? 1 : look); const { lean, tilt, twist, lead, jerkP, jerkR, jerkY } = M, hy = M.lookY.x, hp = M.lookP.x;
+    const back = up > 0.3 && Math.abs(rel) > 1.9; M.look(dt, back ? clamp(Math.atan2(Math.sin(rel - tw), Math.cos(rel - tw)), -1.25, 1.25) : s.lookYaw - tw * 0.8, s.lookPitch, back ? 1 : look); const { lean, tilt, twist, lead, jerkP, jerkR, jerkY } = M, hy = M.lookY.x, hp = M.lookP.x;
     this.add('torso', lean.x * 0.75 * w + jerkP.x * 0.6, -twist.x * 0.55 * w + jerkY.x * 0.5, -tilt.x * w + jerkR.x * 0.6); this.add('chest', lean.x * 0.3 * w + jerkP.x * 0.5 - hp * 0.18, -twist.x * 0.35 * w + jerkY.x * 0.3 + hy * 0.25, -tilt.x * 0.35 * w + jerkR.x * 0.4);
     this.add('head', -lean.x * 0.6 * w + jerkP.x * 0.8 - hp * 0.75, lead.x * w - jerkY.x * 0.6 + hy * 0.72, tilt.x * 0.7 * w - jerkR.x * 0.5);
     this.add('armL', M.armL.x * w + jerkP.x * 0.5, 0, M.outL.x * w + jerkR.x * 0.4); this.add('armR', M.armR.x * w + jerkP.x * 0.5, 0, -M.outR.x * w + jerkR.x * 0.4); this.add('foreL', -Math.abs(M.armL.x) * 0.4 * w); this.add('foreR', -Math.abs(M.armR.x) * 0.4 * w);

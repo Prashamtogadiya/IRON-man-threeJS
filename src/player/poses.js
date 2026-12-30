@@ -14,6 +14,11 @@ export const POSES = {
     const u = smooth(a.t / 0.3), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 27) * 0.025 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1.4, -2.42, u) + q * s, out: 0.16, bend: 0.5 + 0.3 * k, tw: 0.9, ext: 1.1, grip: 0.3 });
     P('torso', -0.12 * u + q, 0, lr * 0.2); P('chest', -0.12); P('head', -0.62 * u); P('thighL', 0.12 + q, 0, 0.06); P('shinL', 0.2 + 0.12 * k); P('footL', 0.75); P('thighR', -0.06 - q, 0, -0.06); P('shinR', 0.34 + 0.12 * k); P('footR', 0.75);
   },
+  /** The armour grows over him: he looks down at the reactor, opens arms and hands, then lifts the head as the helmet closes. */
+  dress(a, P, A, suit) {
+    const k = clamp(a.t / a.d), i = smooth(k / 0.14), o = 1 - smooth((k - 0.88) / 0.12), open = smooth((k - 0.12) / 0.24) * o, up = smooth((k - 0.62) / 0.2), q = Math.sin(suit.t * 1.7) * 0.02; for (const n of ['L', 'R']) { const s = n === 'L' ? 1 : -1, turn = smooth((k - (s > 0 ? 0.36 : 0.42)) / 0.14) * (1 - up) * o; A(n, { x: lerp(0.04, -0.42, open) - 0.4 * turn, out: lerp(0.16, 0.52, open) - 0.12 * turn, y: 0.3 * turn, bend: lerp(0.2, 0.5, open) + 0.65 * turn, tw: lerp(0.45, 0.08, open), ext: 0.12 * open, grip: lerp(0.4, 0.08, open) + 0.8 * smooth((k - 0.8) / 0.1) * o }); }
+    P('torso', 0.05 * i * (1 - up) - 0.07 * up * o + q); P('chest', -0.1 * open + q); P('head', 0.46 * i * (1 - up) - 0.14 * up * o, 0.3 * Math.sin(clamp((k - 0.34) / 0.3) * Math.PI * 2) * (1 - up)); P('thighL', 0.02, 0, 0.12); P('thighR', -0.02, 0, -0.12);
+  },
   /** Coming at a wall too slowly to break it: both palms and one boot take the push, then he shoves off. */
   catch(a, P, A) {
     const k = clamp(a.t / a.d), u = smooth(k / 0.16), give = Math.sin(clamp((k - 0.1) / 0.5) * Math.PI), off = smooth((k - 0.55) / 0.45), w = u * (1 - off); for (const n of ['L', 'R']) A(n, { x: -1.45 * w, out: 0.2 + 0.1 * give, bend: 0.25 + 0.95 * give * w, tw: 0.95, ext: 1.25 * w, grip: 0.1 });

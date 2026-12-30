@@ -36,6 +36,17 @@ function unpack(meta, bin) {
   return out;
 }
 const made = new Map();
+/** Where each joint lies in the standing body. */
+const REST = { legs: [0, 0, 0], torso: [0, 0.12, 0], chest: [0, 0.32, 0], head: [0, 0.655, 0.012], face: [0, 0.655, 0.012], fin: [0.108, 0.568, -0.136], arm: [0.214, 0.535, -0.012], fore: [0.214, 0.235, -0.012], hand: [0.214, -0.04, -0.012], fing: [0.214, -0.122, -0.012], tip: [0.214, -0.165, -0.012], thigh: [0.098, -0.01, 0], shin: [0.098, -0.485, 0], foot: [0.098, -0.955, 0] };
+/** How far the armour has to flow from the reactor to a point, along the body: over the chest, down arms and legs, over the back of the head, the face last. 0 at the reactor, 1 in the middle of the face. */
+export function flow(j, x, y, z) {
+  const [ox, oy, oz] = REST[j]; x = Math.abs(x + ox); y += oy; z += oz; let d;
+  if (j === 'face') d = 1.17 + 0.13 * Math.max(0, 1 - Math.hypot(x / 0.062, (y - 0.765) / 0.1));
+  else if (j === 'head') d = 0.62 + 0.42 * Math.min(1, Math.max(0, (z + 0.12) / 0.22)) + 0.55 * Math.max(0, y - 0.68);
+  else if (/^(arm|fore|hand|fing|tip)$/.test(j)) d = 0.25 + (0.6 - y) * 0.86; else if (/^(thigh|shin|foot)$/.test(j)) d = 0.5 + Math.max(0, -y) * 0.66 + Math.max(0, 0.05 - z) * 0.35;
+  else d = Math.hypot(x, y - 0.478) + Math.max(0, 0.13 - z) * 0.75;
+  return Math.min(1, d / 1.3);
+}
 /** The head in two pieces: the front of the inner helmet leaves with the faceplate. old: fill these again instead of making new ones. */
 export function halves(g, old = null) {
   const h = hero.joints.head, I = g.index.array, A = [], B = []; for (let i = 0; i < I.length; i += 3) (h.plates[h.id[I[i] * 2 + 1]][0] === 'u_head' ? B : A).push(I[i], I[i + 1], I[i + 2]);
@@ -44,7 +55,7 @@ export function halves(g, old = null) {
 /** Geometry for one joint, made once and shared by every suit. side -1 mirrors it. light: only the lamps, or everything else. */
 export function limb(j, side, light, big = false) {
   const key = `${big}|${j}|${side}|${light}`; if (made.has(key)) return made.get(key); const want = light ? (t) => t === 4 : (t) => t < 4, h = (big ? hero.big : hero).joints[j]; if (!h) return null; const g = new THREE.BufferGeometry(), P = new Float32Array(h.V * 3), N = new Float32Array(h.V * 3), U = new Float32Array(h.V * 2), A = new Float32Array(h.V * 2), C = new Float32Array(h.V * 4), I = [];
-  for (let i = 0; i < h.V; i++) { for (let e = 0; e < 3; e++) { const s = e ? 1 : side; P[i * 3 + e] = (h.pos[i * 3 + e] / 32000) * s; N[i * 3 + e] = (h.nor[i * 3 + e] / 32767) * s; } U[i * 2] = h.uv[i * 2] / 65535; U[i * 2 + 1] = h.uv[i * 2 + 1] / 65535; A[i * 2] = h.id[i * 2] & 127; A[i * 2 + 1] = h.id[i * 2] > 127 ? -side : side; /* 128: the mirrored half of a part, which reads the same baked surface */ const p = h.plates[h.id[i * 2 + 1]]; C[i * 4] = p[1] * side; C[i * 4 + 1] = p[2]; C[i * 4 + 2] = p[3]; C[i * 4 + 3] = p[0].startsWith('u_') || p[0].endsWith('_d') || p[0] === 'neck' || p[0] === 'palm' || p[0] === 'thumb' ? -1 : (h.id[i * 2 + 1] * 0.618034 + side * 0.21 + 1) % 1; }
+  for (let i = 0; i < h.V; i++) { for (let e = 0; e < 3; e++) { const s = e ? 1 : side; P[i * 3 + e] = (h.pos[i * 3 + e] / 32000) * s; N[i * 3 + e] = (h.nor[i * 3 + e] / 32767) * s; } U[i * 2] = h.uv[i * 2] / 65535; U[i * 2 + 1] = h.uv[i * 2 + 1] / 65535; A[i * 2] = h.id[i * 2] & 127; A[i * 2 + 1] = h.id[i * 2] > 127 ? -side : side; /* 128: the mirrored half of a part, which reads the same baked surface */ const p = h.plates[h.id[i * 2 + 1]]; C[i * 4] = p[1] * side; C[i * 4 + 1] = p[2]; C[i * 4 + 2] = p[3]; C[i * 4 + 3] = p[0].startsWith('u_') || p[0].endsWith('_d') || p[0] === 'neck' || p[0] === 'palm' || p[0] === 'thumb' ? -1 : big ? (h.id[i * 2 + 1] * 0.618034 + side * 0.21 + 1) % 1 : flow(j, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
   for (let i = 0; i < h.tri.length; i += 3) { const a = h.tri[i], b = h.tri[i + 1], c = h.tri[i + 2]; if (!want(h.id[a * 2] & 127)) continue; if (side < 0) I.push(a, c, b); else I.push(a, b, c); }
   if (!I.length) { made.set(key, null); return null; } made.set(key, g); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('aT', new THREE.BufferAttribute(A, 2)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4)); g.setIndex(I); return g;
 }
