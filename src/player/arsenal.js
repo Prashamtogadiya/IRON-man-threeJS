@@ -49,7 +49,7 @@ export class Arsenal {
 
   // ---------------------------------------------------------------- the held blast
   charge(dt, busy) {
-    const { g, ab } = this, p = g.player, hold = g.input.down('M1') && !busy && !p.beam && !this.cut, free = ab.overdrive > 0;
+    const { g, ab } = this, p = g.player, down = g.input.down('M1'), hold = (this.press = down ? (this.press ?? 0) + dt : 0) > 0.15 && !busy && !p.beam && !this.cut, free = ab.overdrive > 0;
     if (hold && ab.cd.blast <= 0 && (this.wind > 0 || free || p.energy >= 14)) {
       const was = this.wind; if (!was) g.sound.play('windup'); if (free || p.energy > 1) { this.wind = Math.min(1, was + dt / (free ? FULL * 0.6 : FULL)); if (!free) p.energy = Math.max(0, p.energy - (this.wind < 1 ? 24 : 0) * dt - p.st.regen * dt); }
       p.aimHold[0] = p.aimHold[1] = 0.3; this.hands(v); const c = HOT, k = this.wind; if (Math.random() < (0.4 + k) * g.fx.scale) { d.randomDirection().multiplyScalar(rand(0.7, 1.7) * (p.size ?? 1)); g.fx.streak.emit(w.copy(v).add(d), p.vel.x - d.x * 5, p.vel.y - d.y * 5, p.vel.z - d.z * 5, 1, 0.72, 0.34, 0.19, 0.012, 0, -1e4); }

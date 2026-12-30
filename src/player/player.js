@@ -4,6 +4,7 @@ import { G } from '../core/physics.js';
 import { Suit } from './suit.js';
 import { Racks } from './racks.js';
 import { Spring } from './motion.js';
+import { Pilot } from './pilot.js';
 import { mood } from '../world/mood.js';
 import { clamp, ease, lerp, smooth, angDiff } from '../core/util.js';
 
@@ -15,7 +16,7 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 /** Movement runs only inside the fixed 60 Hz step; render() interpolates between the last two states. */
 export class Player {
   constructor(game) {
-    this.g = game; this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.rpos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.g = game; this.pilot = new Pilot(this); this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.rpos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.suit = new Suit(game.save.skin); game.scene.add(this.suit.root); this.racks = new Racks(this.suit);
     this.suit.onStep = (r) => { game.sound.play('step', 0.85 + r * 0.65); if (r > 0.3) this.dip.kick(-0.16 * r); if (r > 0.35 && (game.world.def.land || game.world.def.snow)) game.fx.dust(this.pos, 3); };
     this.yaw = 0; this.pitch = 0; this.facing = Math.PI; this.aim = new THREE.Vector3(); this.aimDir = new THREE.Vector3(0, 0, -1);
@@ -32,13 +33,13 @@ export class Player {
     this.st = this.stats(); this.hp = this.st.hp; this.energy = this.st.energy;
     this.pos.set(x, this.g.physics.height(x, z) + T.radius + T.halfHeight + 0.05, z); this.prev.copy(this.pos); this.vel.set(0, 0, 0); this.yaw = 0; this.pitch = -0.05; this.facing = Math.PI;
     this.char = this.g.physics.character(this.pos.x, this.pos.y, this.pos.z, T.radius, T.halfHeight, G.PLAYER, G.WORLD | G.PROP | G.CRAFT, { pushMass: 90 });
-    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false; this.launchT = 0; this.spin = this.twirl = this.skid = this.reel = 0; this.biting = false; this.reelP.reset(); this.reelR.reset(); this.suit.motion.reset(); this.suit.land = 0; this.throttle = 0; this.braking = 0; this.tumble = null; this.catchT = 0;
+    this.mode = 'ground'; this.grounded = true; this.coyote = 0; this.buffer = 0; this.landT = 0; this.landHard = 0; this.dead = 0; this.hurtT = 9; this.slam = false; this.dash = null; this.evade = null; this.evadeT = 0; this.tapT = {}; this.strikeT = 0; this.bank = 0; this.thrust = 0; this.invuln = 1; this.vis = 0; this.chill = 0; this.dragged = false; this.back = false; this.launchT = 0; this.spin = this.twirl = this.skid = this.reel = 0; this.biting = false; this.reelP.reset(); this.reelR.reset(); this.suit.motion.reset(); this.suit.land = 0; this.throttle = 0; this.braking = 0; this.tumble = null; this.catchT = 0; this.pilot.reset(); this.g.lock?.reset();
   }
   forward(out) { const cp = Math.cos(this.pitch); return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp); }
   /** Where the camera looks. Holding Z looks behind while the suit keeps flying forward. */
   view(out) { this.forward(out); return this.back ? out.negate() : out; }
   look(dx, dy) {
-    const s = 0.0021 * this.g.save.opt.sens; this.yaw -= dx * s; this.pitch = clamp(this.pitch - dy * s * (this.g.save.opt.invert ? -1 : 1), -1.45, 1.45);
+    this.pilot.touched();    const s = 0.0021 * this.g.save.opt.sens; this.yaw -= dx * s; this.pitch = clamp(this.pitch - dy * s * (this.g.save.opt.invert ? -1 : 1), -1.45, 1.45);
   }
   get feet() { return this.pos.y - (T.radius + T.halfHeight + 0.02); }
   get altitude() { return this.feet - this.g.physics.height(this.pos.x, this.pos.z); }
@@ -100,9 +101,9 @@ export class Player {
       thrust = 0.42 + (up ? 0.35 : 0) - (down ? 0.2 : 0) + wish.length() * 0.15;
     } else { // fast flight: steer the velocity toward the view, and bring the speed to where the throttle stands
       const dir = this.forward(b), k = this.throttle; if (iz <= 0 && up && shift) dir.set(0, 1, 0);
-      dir.addScaledVector(c.set(cy, 0, -sy), ix * 0.45); if (up && dir.y < 0.99) dir.y += 0.4; if (down) dir.y -= 0.4; dir.normalize();
-      const s0 = v.length(), sp = lerp(s0, lerp(T.cruise, this.top, k) * (cold < 1 ? 0.72 : 1), ease(T.boostAccel, dt));
-      if (s0 > 1) { c.copy(v).multiplyScalar(1 / s0).lerp(dir, ease(T.boostTurn * lerp(1.4, 1, k) * (this.g.skills.on('vector') ? 1.25 : 1), dt)); if (c.lengthSq() < 0.01) c.copy(dir); c.normalize(); } else c.copy(dir);
+      if (!this.g.lock?.orbit(dir, this, ix)) dir.addScaledVector(c.set(cy, 0, -sy), ix * 0.45); if (up && dir.y < 0.99) dir.y += 0.4; if (down) dir.y -= 0.4; dir.normalize();
+      const s0 = v.length(), near = this.g.save.opt.clear && !this.rig && this.size === 1 ? this.pilot.clear(dir, s0, dt, down) : 0, sp = lerp(s0, lerp(T.cruise, this.top, k) * (cold < 1 ? 0.72 : 1) * (1 - 0.32 * near), ease(T.boostAccel * (1 + 2 * near), dt));
+      if (s0 > 1) { c.copy(v).multiplyScalar(1 / s0).lerp(dir, ease(T.boostTurn * lerp(1.4, 1, k) * (this.g.skills.on('vector') ? 1.25 : 1) * (1 + 2.6 * near), dt)); if (c.lengthSq() < 0.01) c.copy(dir); c.normalize(); } else c.copy(dir);
       v.copy(c.multiplyScalar(sp)); thrust = lerp(0.62, 1, k) * (1 - 0.7 * this.braking);
     }
     this.thrust = thrust; if (this.mode !== 'ground') this.biting = false; this.skid += ((this.biting ? 1 : 0) - this.skid) * ease(this.biting ? 20 : 9, dt); this.reel = Math.max(0, this.reel - dt);
@@ -138,6 +139,9 @@ export class Player {
   /** Straight into something solid. Slowly: hands and a foot go to the wall, and nothing is lost. Fast: it cracks, he bounces off and tumbles until the jets catch him. It never kills by itself. */
   impact(dx, dy, dz, bx, by, bz) {
     const { g } = this, l = Math.hypot(dx, dy, dz) || 1, h = g.physics.castNormal(this.pos, { x: dx / l, y: dy / l, z: dz / l }, 2.6), n = h ? h.n : { x: -dx / l, y: -dy / l, z: -dz / l }, floor = n.y > 0.6, v = this.vel, k = -(bx * n.x + by * n.y + bz * n.z), hover = this.mode === 'hover' ? 3 : 0;
+    if (g.save.opt.clear && this.mode === 'boost' && !(floor && g.input.down('KeyC'))) { // the pilot could not get him clear in time: he runs along the wall instead of into it
+      const into = v.x * n.x + v.y * n.y + v.z * n.z, s = Math.hypot(bx, by, bz) * 0.82; v.set(bx + n.x * k, by + n.y * k + (floor ? 0 : 4), bz + n.z * k); if (v.lengthSq() < 9) v.set(n.x * 4, 14, n.z * 4); v.normalize().multiplyScalar(Math.max(14, Math.min(s, 40))).addScaledVector(n, 5 + Math.max(0, -into)); if ((this.brushT ?? -9) < g.world.time - 0.35) { this.brushT = g.world.time; g.sound.play('thud', 0.6, b); g.fx.sparks(b, 14, 0xffc070, 9); g.fx.dust(b, 7); this.shake = Math.max(this.shake, 0.16); g.input.rumble(0.3, 90); } return;
+    }
     if (k < T.bump + hover) return; const q = clamp((k - T.crash) / (T.boost * 0.92 - T.crash)); b.set(this.pos.x + (dx / l) * (h?.t ?? 0.5), this.pos.y + (dy / l) * (h?.t ?? 0.5), this.pos.z + (dz / l) * (h?.t ?? 0.5));
     if (k < T.crash + hover) {
       if (floor) { if (this.mode === 'boost') { this.mode = 'ground'; this.grounded = true; this.onLand(k * 0.7); } return; }
@@ -312,7 +316,7 @@ export class Player {
   updateAim(cam) {
     const d = this.view(a), o = b.copy(cam.position).addScaledVector(d, this.camDist * Math.cos(0.1));
     let max = this.g.physics.cast(o, d, 420); const e = this.g.enemies.ray(o, d, max, 0.55); this.target = null;
-    if (e) { max = e.t; this.target = e.enemy; }
+    if (e) { max = e.t; this.target = e.enemy; } const held = this.g.lock?.e; if (held && !this.back && this.g.lock.blind === 0 && d.dot(c.copy(held.center).sub(o).normalize()) > 0.93) { this.target = held; max = Math.max(1, held.center.distanceTo(o)); d.copy(held.center).sub(o).normalize(); } // a held target gets every shot, also when another one crosses the line
     this.aim.copy(o).addScaledVector(d, max); this.aimDir.copy(this.aim).sub(this.pos); this.aimDir.y -= 0.4; this.aimDir.normalize();
   }
 }

@@ -84,7 +84,7 @@ export class Hud {
     { const c = $('combo'); cls(c, 'on', ab.combo >= 5); if (ab.combo >= 5) { set(c.children[0], String(ab.combo)); bar(c.children[2].firstChild, ab.comboT / 3.5); } }
     { const b = $('banner'); if (this.bannerT > 0) { if ((this.bannerT -= dt) <= 0) b.className = ''; } else if (this.banners.length && (this.gapT = (this.gapT ?? 0) - dt) <= 0) { const [a, t, pay] = this.banners.shift(); b.children[0].textContent = a; b.children[1].textContent = t; b.children[2].textContent = pay ? `+${pay.toLocaleString('en-US')}` : ''; b.className = 'on'; this.bannerT = 3; this.gapT = 0.35; } }
     // objective tag, pinned to the screen edge when off screen
-    const d = g.director, foes = d.foes.filter((e) => !e.dead), tag = $('tag'); let t = d.marker, name = 'Rift';
+    const d = g.director, foes = d.foes.filter((e) => !e.dead), tag = $('tag'); let t = d.marker, name = d.state !== 'wait' ? 'Rift' : d.call ? 'Call for help' : 'Rift, waiting';
     if (G.run) { t = G.rings[G.run.i]; name = `Ring ${G.run.i + 1} of ${G.rings.length}`; }
     else if (foes.length) { const e = d.lead ?? foes.reduce((a, b) => (a.center.distanceToSquared(p.pos) < b.center.distanceToSquared(p.pos) ? a : b)); t = v.copy(e.center).setY(e.pos.y + e.height + 1).clone(); name = e.name + (foes.length > 1 && !d.lead ? ` (${foes.length})` : ''); }
     const st = g.story.marker; if (st && !foes.length) { t = st.p; name = st.name; }
@@ -98,7 +98,7 @@ export class Hud {
   warnings(cam) {
     const { g } = this, H = g.shots.hunters, P = g.player.pos; let n = 0;
     const show = (p, kind, k) => { if (n >= this.arrows.length) return; v.copy(p).applyMatrix4(cam.matrixWorldInverse); const front = v.z < 0 && Math.abs(v.x / v.z) < 0.75 && Math.abs(v.y / v.z) < 0.45; if (front) return; const el = this.arrows[n++], a = Math.atan2(v.x, v.y); el.style.transform = `rotate(${a}rad) translateY(${-118 - 40 * k}px) scale(${1.35 - 0.6 * k})`; el.style.opacity = 1 - 0.55 * k; cls(el, 'tell', kind); };
-    for (const o of H) show(o.p, false, clamp(o.p.distanceTo(P) / 110)); for (const e of g.enemies.list) if (e.tellT > 0 && !e.dead) show(e.center, true, 0.3); for (let i = 0; i < this.arrows.length; i++) cls(this.arrows[i], 'on', i < n);
+    for (const o of H) show(o.p, false, clamp(o.p.distanceTo(P) / 110));  for (let i = 0; i < this.arrows.length; i++) cls(this.arrows[i], 'on', i < n);
     const L = $('lock'), near = H.length ? H[0].p.distanceTo(P) : 0; cls(L, 'on', H.length > 0); cls(L, 'hot', H.length > 0 && near < 22); if (H.length) { set(L.children[0], H.length === 1 ? 'Hunter on you' : `${H.length} hunters on you`); set(L.children[1], `${Math.round(near)} m`); }
   }
   goalsPanel(G) {

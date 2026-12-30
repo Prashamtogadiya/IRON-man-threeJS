@@ -222,7 +222,9 @@ export class Sound {
       case 'alert': this.clip('rift', 0.6, o, { rate: 0.55, vary: 0 }); T('rumble', 0.4, { rate: 1.1, len: 4 }); this.tone('sine', 48, 96, 1.4, 0.4, o); [0, 0.24].forEach((d) => this.tone('triangle', 587, 580, 0.18, 0.1, o, d)); break;
       case 'tick': this.tone('sine', 1500, 1300, 0.03, 0.03, o); break;
       case 'click': this.tone('triangle', 620, 440, 0.07, 0.1, o); break;
-      case 'tell': this.tone('square', 740, 700, 0.09, 0.09, o); this.tone('square', 990, 940, 0.14, 0.09, o, 0.1); break;
+      case 'tell': [0, 0.19, 0.38].forEach((d, i) => this.tone('square', 620 + i * 170, 600 + i * 170, 0.08, 0.075 + i * 0.015, o, d)); this.tone('sine', 110, 220, 0.62, 0.16, o); break; // three rising steps: on the third it strikes
+      case 'lockon': this.tone('triangle', 880 * k, 880 * k, 0.05, 0.11, o); this.tone('triangle', 1320 * k, 1320 * k, 0.09, 0.12, o, 0.06); break;
+      case 'lockoff': this.tone('triangle', 990, 620, 0.12, 0.08, o); break;
       case 'lock': this.tone('triangle', 1180 * k, 1180 * k, 0.055, 0.13, o); break;
       case 'win': [392, 523.3, 659.3, 784].forEach((f, i) => { this.tone('triangle', f, f, 0.7, 0.13, o, i * 0.1); this.tone('sine', f * 2, f * 2, 0.5, 0.05, o, i * 0.1); }); break;
       case 'buy': T('plate', 0.35); this.tone('triangle', 700, 1050, 0.18, 0.12, o); break;

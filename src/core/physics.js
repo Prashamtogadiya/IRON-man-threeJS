@@ -17,7 +17,7 @@ export class Physics {
     this.world.mapNewSoftBodies = () => {}; // after every step the library walks through all bodies and colliders to find new pieces of soft bodies. There are none here, and it took longer than the step itself
     this.world.timestep = STEP;
     this.ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
-    this.probe = new RAPIER.Ball(0.28); this.fat = new RAPIER.Ball(1.7);
+    this.probe = new RAPIER.Ball(0.28); this.fat = new RAPIER.Ball(1.7); this.walls = groups(0xffff, G.WORLD);
   }
   box(x, y, z, hx, hy, hz, ry = 0) {
     return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }).setCollisionGroups(groups(G.WORLD, 0xffff)).setFriction(0.8));

@@ -67,7 +67,7 @@ export class Abilities {
       if (p.target) this.lead(p.target, v, 190, w); else w.copy(p.aim); w.sub(v).normalize();
       g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 23.5 * this.mult('pulse') * (heavy ? 4 : 1) * (p.might ?? 1), life: 1.6, color: HOT, size: (heavy ? 0.34 : 0.19) * (p.size ?? 1), len: heavy ? 3.6 : 2.1, big: heavy }); g.fx.muzzle(v, q.copy(w).normalize(), HOT, heavy, p.fp); if (heavy) { p.punch.kick(4); p.dip.kick(0.35); } snd.play(heavy ? 'pulsebig' : 'pulse'); g.goals.bump('shots');
     }
-    const turn = i.hit('KeyY') ? 1 : Math.sign(i.wheel) * (Math.abs(i.wheel) >= 1); i.wheel = 0; if (turn) this.swap(turn); this.swapT = Math.max(0, (this.swapT ?? 0) - dt);
+    const turn = i.hit('KeyY') ? 1 : g.lock.e ? 0 : Math.sign(i.wheel) * (Math.abs(i.wheel) >= 1); i.wheel = 0; if (turn) this.swap(turn); this.swapT = Math.max(0, (this.swapT ?? 0) - dt);
     if (i.hit('KeyQ')) { const M = MISSILES[this.kind]; if (this.cd.missiles > 0) { if (i.pad) this.swap(1); else this.deny(); } else if (this.spend(M.energy)) { this.cd.missiles = M.cd; this.load = this.kind; this.shot = 0; this.queue = this.load === 'swarm' ? M.n + g.save.up.missiles + (g.skills.on('volley') ? 2 : 0) : this.load === 'cluster' && g.skills.on('volley') ? 2 : 1; this.qT = 0.17; p.racks.open(this.load === 'heavy' ? 'rail' : 'pod', 0.75 + this.queue * M.gap); snd.play('rack', 1, p.pos); if (this.load === 'heavy') p.aimHold[0] = 0.8; } else this.deny('Not enough energy'); }
     if (this.queue > 0 && (this.qT -= dt) <= 0) {
       const M = MISSILES[this.load], up = g.save.up.missiles; this.qT = M.gap; this.queue--; const n = this.shot++, t = n === 0 && p.target && !p.target.dead ? p.target : g.enemies.pickTarget(p, n);
