@@ -48,6 +48,19 @@ def near(A, B): # the same turn can be written with either sign
     A = A.copy()
     for k in range(0, A.shape[-1], 4): d = (A[..., k:k + 4] * B[..., k:k + 4]).sum(-1, keepdims=True); A[..., k:k + 4] *= np.where(d < 0, -1, 1)
     return A
+def mend(q):
+    """No ankle turns by more than 75 degrees. Where a marker slipped, the foot goes smoothly from the last good picture to the next one, toes pointing a little."""
+    q = near(q, np.tile([0, 0, 0, 1.], (len(q), 1))); bad = 2 * np.degrees(np.arccos(np.clip(np.abs(q[:, 3]), 0, 1))) > 75; bad = np.convolve(bad, np.ones(9), 'same') > 0; good = np.flatnonzero(~bad)
+    if not bad.any() or not len(good): return q
+    i = 0
+    while i < len(q):
+        if not bad[i]: i += 1; continue
+        j = i
+        while j < len(q) and bad[j]: j += 1
+        a, b = q[i - 1] if i else q[min(j, len(q) - 1)], q[j] if j < len(q) else q[i - 1]
+        for k in range(i, j): f = (k - i + 1) / (j - i + 1); v = near(a, b) * (1 - f) + b * f; v[0] += .21 * np.sin(np.pi * f); q[k] = v / np.linalg.norm(v)
+        i = j
+    return q
 def smooth(X, k):
     for _ in range(k): X[1:-1] = (X[:-2] + 2 * X[1:-1] + X[2:]) / 4
     return X
@@ -60,7 +73,7 @@ def fit(file, kind, span):
     hips = P['Hips'][a:b].copy(); feet = np.stack([P['LeftFoot'][a:b], P['RightFoot'][a:b]], 1); toes = np.stack([P['LeftToeBase'][a:b], P['RightToeBase'][a:b]], 1); G = {j: g[a:b] for j, g in G.items()}; floor = np.percentile(feet[..., 1], 2)
     # which way it goes becomes straight ahead
     go = hips[-1] - hips[0] if kind != 'once' else smooth(hips.copy(), 40)[min(len(hips) - 1, 60)] - hips[0] if np.linalg.norm(hips[60, [0, 2]] - hips[0, [0, 2]]) > 3 else hips[-1] - hips[0]; w = -np.arctan2(go[0], go[2]); Y = turn(np.array([w]), 'Y')[0]
-    hips, feet, toes = hips @ Y.T, feet @ Y.T, toes @ Y.T; G = {j: Y @ g for j, g in G.items()}; Q = {j: quat(np.swapaxes(G[PARENT[j]], 1, 2) @ g if PARENT[j] else g) for j, g in G.items()}; F = np.concatenate([Q[j] for j in Q], 1)
+    hips, feet, toes = hips @ Y.T, feet @ Y.T, toes @ Y.T; G = {j: Y @ g for j, g in G.items()}; Q = {j: quat(np.swapaxes(G[PARENT[j]], 1, 2) @ g if PARENT[j] else g) for j, g in G.items()}; Q['footL'], Q['footR'] = mend(Q['footL']), mend(Q['footR']); F = np.concatenate([Q[j] for j in Q], 1)
     for i in range(1, len(F)):
         for k in range(0, F.shape[1], 4):
             if F[i, k:k + 4] @ F[i - 1, k:k + 4] < 0: F[i, k:k + 4] *= -1
