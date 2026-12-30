@@ -55,7 +55,7 @@ export function solidMaterial(detail, { lamps = null, wet = true, gain = 5, side
   };
   const k = `homeS${detail}|${!!lamps}|${wet}|${side}|${amb}`; m.customProgramCacheKey = () => k; return m;
 }
-/** Coated tower glass. uv: metres round the building and up it. aM.x: 0 offices, 1 louvres, 2 garden floors, 3 and 5 crown, 4 closed.
+/** Coated tower glass. uv: metres round the building and up it. aM.x: 0 offices, 1 louvres, 2 garden floors, 4 closed.
  *  Coated glass shows two things at once: a tinted mirror of the sky, stronger at flat angles, and the rooms behind it. */
 export function towerGlass(detail) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 1 }); const day = (m.userData.day = { value: 1 });
@@ -78,8 +78,6 @@ export function towerGlass(detail) {
         float lt=step(1.-mix(.1,.52,uNight),r3*.6+r4*.4)*step(.05,r3); vec3 rm=vec3(0.);
         if(st<.5||tall>.5){ vec2 size=vec2(6.,pz.y); vec2 q=vec2((mod(id.x,4.)+f.x)/4.,f.y); float on=tall>.5?mix(.35,1.,uNight):lt; ${detail ? 'vec3 a=far_<.98?officeAt(q,size,dir,rid,on,uDay):vec3(0.);' : 'vec3 a=vec3(.1,.11,.12)*uDay+vec3(1.,.8,.55)*on*.3;'} vec3 fa=vec3(.085,.095,.11)*uDay+mix(vec3(1.,.8,.55),vec3(1.,.92,.8),r4)*on*.42; rm=mix(a,fa,far_);
           float bl=step(.7,h21(id*4.3+.7))*step(mix(.95,.35,h21(id*7.1)),f.y)*(1.-tall); rm=mix(rm,vec3(.42,.41,.39)*(uDay*.5+on*.35),bl*.85*(1.-far_)); if(tall>.5){ float lf=vn(vec2(vPu.x*1.1,vPu.y*.8)); rm=mix(rm,vec3(.05,.13,.04)*(uDay+on*1.6),smoothstep(.46,.56,lf-f.y*.42+.12)*(1.-far_*.5)); rm+=vec3(1.,.72,.4)*on*.12*uNight; } rm*=1.-sp; }
-        else if(st>2.5&&st<3.5){ float hgt=clamp((vPu.y-259.)/70.,0.,1.); rm=vec3(1.,.74,.44)*uNight*(.55*exp(-hgt*4.2)+.05+.5*(1.-smoothstep(.012,.012+w.y,abs(f.y-.5)))*exp(-hgt*2.)); }
-        else if(st>4.5){ float hgt=clamp((vPu.y-248.)/75.,0.,1.); rm=vec3(1.,.74,.44)*uNight*(.2*exp(-hgt*3.)+.03); }
         gGlow=rm*(1.-fr)*.62*(1.-gFr); diffuseColor.rgb=mix(coat,vec3(.2,.17,.13),gFr);
         if(st>.5&&st<1.5){ float s2=fract(vPu.y/.55), ww=min(fwidth(vPu.y/.55)*2.,1.); gLv=1.; gFr=1.; gNk=0.; diffuseColor.rgb=mix(vec3(.16,.145,.12)*(.25+.9*s2),vec3(.09),ww); gGlow=vec3(0.); } }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.045,.09,far01(vPu)),.42,gFr);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(1.,.8,gFr);')
