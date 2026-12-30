@@ -260,5 +260,8 @@ print('light', round(time.time() - T0), float(L.mean()), np.percentile(L, [50, 9
 def save(a, f, q): i = bpy.data.images.new('s', a.shape[1], a.shape[0]); i.colorspace_settings.name = 'Non-Color'; i.pixels.foreach_set(np.concatenate([a / 255., np.ones(a.shape[:2] + (1,))], -1).astype(np.float32).ravel()); i.filepath_raw = f; i.file_format = 'JPEG'; bpy.context.scene.render.image_settings.quality = q; i.save(quality=q)
 save(im, f'{OUT}/hall_light.jpg', 90); c = I.ravel(); tri = soup(hall); parts = {}; J2 = np.arange(len(c)).reshape(-1, 3); ao = shade(P, N, tri, 9., 24, .1); parts['hall'] = (P[c], N[c], U[c], C[c], M[c], J2, ao[c], np.clip(uv, 0, 1)); Pn, Nn, Un, Cn, Mn, In = near.arrays(); parts['near'] = (Pn, Nn, Un, Cn, Mn, In, shade(Pn, Nn, tri, 9., 16, .1), None)
 parts['clear'] = (*clr.arrays(), None, None)
+def part_(p, below):  # the penthouse and the lounge under it are never both in sight from inside
+    P, N, U, C, M, I, ao, U2 = p; m = (P[I][:, :, 1].mean(1) < -4) == below; w, inv = np.unique(I[m].ravel(), return_inverse=True); return P[w], N[w], U[w], C[w], M[w], inv.reshape(-1, 3), ao[w], None if U2 is None else U2[w]
+for k in ('hall', 'near'): parts[k + 'Low'] = part_(parts[k], True); parts[k] = part_(parts[k], False)
 for k, g in arm.items(): parts[k] = (*g.arrays(), None, None)
 pack('hall', parts, dict(solids=hall.solids, tris=hall.tris, stands=STAND, table=[TX, 1.1, TZ], screen=[0, SCR[1], SCR[2]], lifts=LIFT, low=LB, peak=peak, height=H))

@@ -23,7 +23,7 @@ export class Tower {
   setSky(e) { if (this.env === e) return; this.env = e; this.glassMat.envMap = e; this.glassMat.needsUpdate = true; }
   render(dt, cam) {
     const e = cam.matrixWorld.elements, dx = e[12] - X, dz = e[14] - Z, d = Math.hypot(dx, dz), k = this.w.hours.k; this.sky.render(dt); this.setSky(this.sky.texture ?? null); this.glassMat.envMapIntensity = this.w.def.env * 1.05; this.glassMat.userData.day.value = Math.max(0.02, k.day + k.dusk * 0.45) * (1 - this.w.hours.storm * 0.5);
-    this.near.visible = d < 240 && this.w.detail; this.panes.visible = this.pool.visible = d < 420; this.foot.visible = d < 700; this.t += dt; const a = Math.max(0, Math.sin(this.t * 2.1)) ** 3; this.lights.material.color.setRGB(0.5 + 5.5 * a, 0.05 + 0.5 * a, 0.03 + 0.22 * a);
+    this.near.visible = d < 240 && this.w.detail; this.panes.visible = this.pool.visible = d < 420; this.foot.visible = d < 700; { const in_ = this.hall.indoor || this.hall.below(cam.position); this.foot.visible &&= !in_; this.plaza.visible = !in_; this.glass.visible = !in_; this.pool.visible &&= !in_; this.near.visible &&= !in_ || this.w.detail; } this.t += dt; const a = Math.max(0, Math.sin(this.t * 2.1)) ** 3; this.lights.material.color.setRGB(0.5 + 5.5 * a, 0.05 + 0.5 * a, 0.03 + 0.22 * a);
     this.hall.render(dt, cam); const y = 24 + 10 * Math.sin(this.t * 0.03), c = this.cradle; c.visible = d < 300; SITE.out(9.6, y, 19.9 - 0.18 * y, c.position); c.position.x -= X; c.position.z -= Z; c.rotation.y = SITE.turn;
   }
   dispose() { this.sky.dispose(); }
