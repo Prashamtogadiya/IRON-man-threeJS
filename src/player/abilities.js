@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { rand, clamp } from '../core/util.js';
-import { POWERS } from '../config.js';
+import { rand, clamp, angDiff } from '../core/util.js';
+import { POWERS, HOT } from '../config.js';
 import { Melee } from './melee.js';
 import { MISSILES } from '../fx/missiles.js';
 import { shimmer } from '../fx/haze.js';
@@ -21,7 +21,7 @@ export class Abilities {
   reset() {
     this.melee.reset(); this.arsenal.reset();
     this.cd = { missiles: 0, slam: 0, strike: 0, shield: 0, blast: 0, flares: 0, scan: 0 }; for (const k in POWERS) this.cd[k] = 0;
-    this.fireT = this.hand = this.queue = this.qT = this.overdrive = this.shield = this.parry = this.droneT = this.timeT = 0; this.charge = this.charge ?? 0; this.well = this.lance = null; this.combo = this.comboT = this.best = 0;
+    this.hand = 1; this.fireT = this.queue = this.qT = this.overdrive = this.shield = this.parry = this.droneT = this.timeT = 0; this.charge = this.charge ?? 0; this.well = this.lance = null; this.combo = this.comboT = this.best = 0;
     this.g.fx?.hidePowers();
   }
   cool(id) { return POWERS[id].cd * (1 - this.g.save.up.lab * 0.05); }
@@ -60,12 +60,12 @@ export class Abilities {
       g.shots.cut(v, u, 0.6); if (this.beamT <= 0) { this.beamT = 0.1; if (e) this.hit(e.enemy, 15 * this.mult('beam'), u, 'beam', e.weak); g.world.blast(u, 2.5, 1.4); if (len < 159) { g.fx.sparks(u, e ? 12 : 7, color, 11); g.fx.flash(u, e ? 1 : 1.2, color, 0.14); if (e) shimmer.add(u, 1.6, 'heat', 0.25); } g.fx.light(u, color, e ? 45 : 150); }
     }
     else this.beamK = 0;
-    // Pulse: alternates hands and flies to the exact point under the crosshair
-    if (i.down('M0') && !p.beam && !busy && this.fireT <= 0 && this.spend(2.2)) {
-      this.fireT = this.overdrive > 0 ? 0.085 : 0.13; this.hand ^= 1; const heavy = g.skills.on('pierce') && (this.shotN = (this.shotN ?? 0) + 1) % 6 === 0; p.aimHold[this.hand] = 0.45;
+    // Pulse: one hand fires, the one on the side of the target, also over the shoulder. In Overdrive both take turns. The shot flies to the exact point under the crosshair.
+    if (i.down('M0') && !p.beam && !busy && this.fireT <= 0 && this.spend(3.6)) {
+      this.fireT = this.overdrive > 0 ? 0.125 : 0.215; const at = angDiff(p.facing, Math.atan2(p.aimDir.x, p.aimDir.z)); if (this.overdrive > 0) this.hand ^= 1; else if (Math.abs(at) > 0.75 && Math.abs(at) < 2.9) this.hand = at > 0 ? 0 : 1; const heavy = g.skills.on('pierce') && (this.shotN = (this.shotN ?? 0) + 1) % 6 === 0; p.aimHold[this.hand] = 0.6; p.suit.recoil(this.hand, heavy ? 1.7 : 1);
       p.suit[this.hand ? 'palmR' : 'palmL'].getWorldPosition(v); v.lerp(p.pos, 0.15);
       if (p.target) this.lead(p.target, v, 190, w); else w.copy(p.aim); w.sub(v).normalize();
-      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 14 * this.mult('pulse') * (heavy ? 4 : 1) * (p.might ?? 1), life: 1.6, color: heavy ? 0xffffff : color, size: (heavy ? 0.3 : 0.13) * (p.size ?? 1), len: heavy ? 3.4 : 1.7, big: heavy }); g.fx.muzzle(v, q.copy(w).normalize(), color, heavy, p.fp); if (heavy) { p.punch.kick(4); p.dip.kick(0.35); } snd.play(heavy ? 'pulsebig' : 'pulse'); g.goals.bump('shots');
+      g.shots.add({ own: true, p: v, v: w.multiplyScalar(190), dmg: 23.5 * this.mult('pulse') * (heavy ? 4 : 1) * (p.might ?? 1), life: 1.6, color: HOT, size: (heavy ? 0.34 : 0.19) * (p.size ?? 1), len: heavy ? 3.6 : 2.1, big: heavy }); g.fx.muzzle(v, q.copy(w).normalize(), HOT, heavy, p.fp); if (heavy) { p.punch.kick(4); p.dip.kick(0.35); } snd.play(heavy ? 'pulsebig' : 'pulse'); g.goals.bump('shots');
     }
     const turn = i.hit('KeyY') ? 1 : Math.sign(i.wheel) * (Math.abs(i.wheel) >= 1); i.wheel = 0; if (turn) this.swap(turn); this.swapT = Math.max(0, (this.swapT ?? 0) - dt);
     if (i.hit('KeyQ')) { const M = MISSILES[this.kind]; if (this.cd.missiles > 0) { if (i.pad) this.swap(1); else this.deny(); } else if (this.spend(M.energy)) { this.cd.missiles = M.cd; this.load = this.kind; this.shot = 0; this.queue = this.load === 'swarm' ? M.n + g.save.up.missiles + (g.skills.on('volley') ? 2 : 0) : this.load === 'cluster' && g.skills.on('volley') ? 2 : 1; this.qT = 0.17; p.racks.open(this.load === 'heavy' ? 'rail' : 'pod', 0.75 + this.queue * M.gap); snd.play('rack', 1, p.pos); if (this.load === 'heavy') p.aimHold[0] = 0.8; } else this.deny('Not enough energy'); }

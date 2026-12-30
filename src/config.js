@@ -9,7 +9,12 @@ export const PLAYER = {
   gravity: 30, jump: 14, jumpCut: 0.45, coyote: 0.12, buffer: 0.13, maxFall: 75,
   hover: 17, hoverAccel: 4.5, climb: 15,
   boost: 62, boostAccel: 2.4, boostTurn: 5.2,
+  cruise: 20, spool: 0.36, brake: 0.5, // slowest fast flight; share of the way to top speed gained each second while Shift is held, and lost while S is held
+  bump: 9, crash: 17, crashMax: 0.2, // speed into a wall (m/s) from which he has to catch himself, and from which it hurts; the most a crash can cost, as a share of the hull
 };
+
+/** The light of the hand emitters: white in the middle, warm gold round it. */
+export const HOT = 0xffa438;
 
 /** dmg is measured against a 10,000 hull. HURT scales every monster at once: 2 is brutal, 0.5 is gentle. */
 export const HURT = 1;

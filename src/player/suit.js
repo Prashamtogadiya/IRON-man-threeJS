@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SKINS, OTHERS } from '../config.js';
-import { Motion } from './motion.js';
+import { Motion, Spring } from './motion.js';
 import { hero, limb, halves } from './moves.js';
 import { pose } from './poses.js';
 import { crowd } from '../world/people.js';
@@ -10,7 +10,7 @@ import { ease, lerp, clamp, smooth } from '../core/util.js';
 const PILOT = { h: 0.262, y: -0.036, z: 0.092 };
 const BONES = { suit: [0.475, 0.47, 1.005], colossus: [0.45, 0.44, 0.95] }; // thigh, shin, hip height above the sole
 const LEGS = ['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'], ARMS = ['armL', 'foreL', 'handL', 'fingL', 'tipL', 'armR', 'foreR', 'handR', 'fingR', 'tipR'];
-const DOWN = new THREE.Vector3(0, -1, 0), ID = new THREE.Quaternion();
+const DOWN = new THREE.Vector3(0, -1, 0), ID = new THREE.Quaternion(), YUP = new THREE.Vector3(0, 1, 0);
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler();
 
 /** Painted metal. Panel lines, bolts, contact shadow and worn edges come from the baked sheets; dust, scratches and battle damage are added live. */
@@ -98,7 +98,7 @@ export class Suit {
     }
     this.q = {}; this.b = {}; // pose targets, and the smoothed pose before motion is layered on top
     for (const k of Object.keys(this.joints)) { this.q[k] = new THREE.Quaternion(); this.b[k] = new THREE.Quaternion(); }
-    this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(new WeakRef(this));
+    this.rec = [0, 0]; this.tw = new Spring(3.4, 0.72); this.keep = Object.fromEntries([...LEGS, ...ARMS].map((n) => [n, new THREE.Quaternion()])); this.moves = hero.moves; this.B = this.moves.blank(); this.B2 = this.moves.blank(); this.clip = null; this.visor = 0; this.visorTo = 0; this.setSkin(skin); this.U = U; if (Suit.light) this.fuse(U); Suit.all.push(new WeakRef(this));
   }
   fuse(U) { const parts = [[], []]; for (const g of Object.values(this.joints)) for (const m of g.children) if (m.isMesh && m.material === this.mat) parts[0].push(m); else if (m.isMesh && m.material === this.glow) parts[1].push(m); if (parts[0].length > MOST || parts[1].length > MOST) return; const kind = `${this.big}${hero.light}`; this.one = fuse(parts[0], (l) => armour(U, l), kind + 0); this.two = fuse(parts[1], (l) => lampMat(l, this.glow.color), kind + 1); this.root.add(this.one, this.two); this.parts = parts.flat(); }
   unfuse() { if (!this.one) return; for (const o of [this.one, this.two]) { o.removeFromParent(); o.material.dispose(); } for (const m of this.parts) m.layers.mask = 1; this.one = this.two = null; }
@@ -116,6 +116,8 @@ export class Suit {
   }
   /** Inside the helmet only the arms stay in view. */
   setInside(on) { if (this.inside === on) return; this.inside = on; for (const [n, g] of Object.entries(this.joints)) if (!/^(arm|fore|hand|fing|tip)/.test(n)) for (const c of g.children) if (c.isMesh && !this.flames.includes(c)) c.visible = !on; }
+  /** The hand kicks back and the shoulder takes it. n: 0 left, 1 right. */
+  recoil(n, k = 1) { this.rec[n] = Math.min(1.8, this.rec[n] * 0.4 + k); this.motion.jerkY.kick((n ? 1 : -1) * 1.5 * k); this.motion.jerkP.kick(-0.7 * k); }
   /** Remember where a hit came from (a world direction), so the burn stays on that side of the suit. */
   scar(d, power) { this.root.getWorldQuaternion(q1).invert(); v1.copy(d).normalize().applyQuaternion(q1); let s = this.scars.find((o) => o.w > 0.05 && o.d.dot(v1) > 0.86); if (!s) { s = this.scars[this.scarN]; this.scarN = (this.scarN + 1) % 4; s.w = 0; s.d.copy(v1); } s.w = Math.min(1, s.w + power); }
   /** The suit mirrors the sky of the world it stands in. */
@@ -133,6 +135,8 @@ export class Suit {
   arm(n, { x = 0, out = 0.15, y = 0, bend = 0.2, tw = 0.45, ext = 0, grip = 0.35 }) {
     const k = n === 'L' ? 1 : -1; this.pose('arm' + n, x, -k * y, k * out); this.pose('fore' + n, -bend, -k * tw * 0.95); this.q['hand' + n].setFromEuler(e1.set(ext, -k * tw * 2.19, 0, 'YXZ')); this.pose('fing' + n, -grip * 1.45, 0, 0); this.pose('tip' + n, -0.12 - grip * 1.6);
   }
+  /** Turn a joint about the upright axis of its parent. */
+  turnY(name, y) { this.joints[name].quaternion.premultiply(q1.setFromAxisAngle(YUP, y)); }
   /** Extra rotation on top of the current pose. */
   add(name, x, y = 0, z = 0) { this.joints[name].quaternion.multiply(q1.setFromEuler(e1.set(x, y, z, 'XYZ'))); }
   legIK(n, f, h, toe = 0, side = 0, turn = 0) { // place the ankle at (f forward, h below the hip); side: leg angle outward
@@ -203,7 +207,7 @@ export class Suit {
         const over = v / own, long = over > 1 ? over ** 0.52 : over ** 0.35, prev = this.phase; this.phase = (this.phase + (dt * v * dir) / (stride * long) + 1) % 1; M.resting(dt, false);
         if (dt > 0 && Math.floor(prev * 2) !== Math.floor(this.phase * 2)) this.onStep?.(run);
         for (const n in K) mv.mix(B, n, this.phase * C[n].t, K[n]); this.fromClip(B); this.tuck(0.07 + 0.04 * run, 0.35 + run * 0.35); const reach = clamp(long, 0.72, 1.34); for (const n of ['thighL', 'thighR']) { q2.copy(this.q[n]); this.q[n].copy(ID).slerp(q2, reach); } // longer steps swing the thigh further
-        const air = Math.max(0, long - 1) * 0.16 * Math.abs(Math.sin((this.phase - 0.2) * 6.283)); bob = B.h[1] * this.leg + 0.012 + air; this.stick = 1 - smooth((v - 2.2) / 1.6); clip = 1; rate = 34; look = 0.6; w = 0.4; if (low > 0) this.q.torso.multiply(q1.setFromEuler(e1.set(low * 0.16, 0, 0)));
+        const air = Math.max(0, long - 1) * 0.1 * Math.abs(Math.sin((this.phase - 0.2) * 6.283)); bob = B.h[1] * this.leg + 0.012 + air; this.stick = 1 - smooth((v - 2.2) / 1.6); clip = 1; rate = 34; look = 0.6; w = 0.4; if (low > 0) this.q.torso.multiply(q1.setFromEuler(e1.set(low * 0.16, 0, 0)));
       } else {
         const a = M.resting(dt, !aiming && !this.land), sw = M.sway.x, c = aiming ? 0.05 : 0, k = a?.k ?? 0, is = (n) => (a?.name === n ? k : 0), p = (a?.p ?? 0) * 6.283, S = a?.s ?? 1; legYaw = s.brawl ? 0 : G.yaw;
         shift = sw * 0.035; bob = -0.03 - c + breath * 0.25 + M.drop - M.sink.x * 0.35;
@@ -247,16 +251,19 @@ export class Suit {
     this.body.position.y += (bob - this.body.position.y) * ease(clip ? 60 : 28, dt); this.body.position.x += (shift - this.body.position.x) * ease(20, dt);
     if (clip) this.plant(M.offL, M.offR, M.pitL, M.pitR);
     // weight and follow-through, layered over whatever the pose is
-    M.look(dt, s.lookYaw, s.lookPitch, look); const { lean, tilt, twist, lead, jerkP, jerkR, jerkY } = M, hy = M.lookY.x, hp = M.lookP.x;
+    // one hand up: that shoulder comes forward. A target far to the side or behind turns the whole trunk, and the head looks over the shoulder.
+    const one = (s.aimR ?? 0) - (s.aimL ?? 0), up = Math.max(s.aimL ?? 0, s.aimR ?? 0), rel = Math.atan2(Math.sin((s.aimYaw ?? 0)), Math.cos(s.aimYaw ?? 0)), away = (Math.abs(rel) > 2.9 ? (one >= 0 ? -1 : 1) : Math.sign(rel)) * Math.max(0, Math.abs(rel) - 0.95), tw = this.tw.step((one * 0.3 + clamp(away, -1.75, 1.75)) * up * (1 - 0.85 * (s.flat ?? 0)), dt);
+    if (Math.abs(tw) > 0.002) { this.turnY('torso', tw * 0.46); this.turnY('chest', tw * 0.54); }
+    const back = up > 0.3 && Math.abs(rel) > 1.9; M.look(dt, back ? clamp(rel - tw, -1.1, 1.1) : s.lookYaw - tw * 0.8, s.lookPitch, back ? 1 : look); const { lean, tilt, twist, lead, jerkP, jerkR, jerkY } = M, hy = M.lookY.x, hp = M.lookP.x;
     this.add('torso', lean.x * 0.75 * w + jerkP.x * 0.6, -twist.x * 0.55 * w + jerkY.x * 0.5, -tilt.x * w + jerkR.x * 0.6); this.add('chest', lean.x * 0.3 * w + jerkP.x * 0.5 - hp * 0.18, -twist.x * 0.35 * w + jerkY.x * 0.3 + hy * 0.25, -tilt.x * 0.35 * w + jerkR.x * 0.4);
     this.add('head', -lean.x * 0.6 * w + jerkP.x * 0.8 - hp * 0.75, lead.x * w - jerkY.x * 0.6 + hy * 0.72, tilt.x * 0.7 * w - jerkR.x * 0.5);
     this.add('armL', M.armL.x * w + jerkP.x * 0.5, 0, M.outL.x * w + jerkR.x * 0.4); this.add('armR', M.armR.x * w + jerkP.x * 0.5, 0, -M.outR.x * w + jerkR.x * 0.4); this.add('foreL', -Math.abs(M.armL.x) * 0.4 * w); this.add('foreR', -Math.abs(M.armR.x) * 0.4 * w);
     { const f = Math.sin(t * 47) * 0.05 * fast; this.add('finL', M.finA.x + f, 0, M.outL.x * 0.4); this.add('finR', M.finB.x - f, 0, -M.outR.x * 0.4); }
     // Aiming arms: rotate the straight arm onto the exact aim direction, palm open, fingers back.
     for (const [n, w] of [['L', s.aimL], ['R', s.aimR]]) if (w > 0.01) {
-      const sd = n === 'L' ? 1 : -1, fist = s.strikeT > 0 && n === 'R'; this.root.updateWorldMatrix(true, true);
+      const sd = n === 'L' ? 1 : -1, fist = s.strikeT > 0 && n === 'R', i = n === 'L' ? 0 : 1, rc = this.rec[i]; this.rec[i] = Math.max(0, rc - dt * 6.5); this.root.updateWorldMatrix(true, true);
       v1.copy(s.aim).applyQuaternion(J.chest.getWorldQuaternion(q1).invert()).normalize();
-      J['arm' + n].quaternion.slerp(q1.setFromUnitVectors(DOWN, v1), w); J['fore' + n].quaternion.slerp(q1.setFromEuler(e1.set(0, -sd * 0.95, 0, 'XYZ')), w); J['hand' + n].quaternion.slerp(q1.setFromEuler(e1.set(fist ? 0 : 1.3, -sd * 2.19, 0, 'YXZ')), w); const g = fist ? 1 : 0.02; J['fing' + n].quaternion.slerp(q1.setFromEuler(e1.set(-g * 1.45, 0, 0, 'XYZ')), w); J['tip' + n].quaternion.slerp(q1.setFromEuler(e1.set(-0.1 - g * 1.6, 0, 0, 'XYZ')), w);
+      const bend = 0.16 + 0.5 * rc; v1.applyAxisAngle(v2.crossVectors(v1, YUP).normalize(), 0.5 * bend * -0.9).normalize(); /* never a stick: the elbow gives, and the palm stays on the line */ J['arm' + n].quaternion.slerp(q1.setFromUnitVectors(DOWN, v1), w); J['fore' + n].quaternion.slerp(q1.setFromEuler(e1.set(-bend, -sd * 0.95, 0, 'XYZ')), w); J['hand' + n].quaternion.slerp(q1.setFromEuler(e1.set(fist ? 0 : 1.3 + 0.25 * rc, -sd * 2.19, 0, 'YXZ')), w); const g = fist ? 1 : 0.02; J['fing' + n].quaternion.slerp(q1.setFromEuler(e1.set(-g * 1.45, 0, 0, 'XYZ')), w); J['tip' + n].quaternion.slerp(q1.setFromEuler(e1.set(-0.1 - g * 1.6, 0, 0, 'XYZ')), w);
     }
     // the suit shows how much it has taken: soot and embers, and lights that fail near the end
     this.dmg.value += (clamp(s.hurt * 1.15) - this.dmg.value) * ease(3, dt); this.root.getWorldQuaternion(q1); this.scars.forEach((o, i) => { o.w = Math.max(0, Math.min(o.w, s.hurt * 5) - dt * 0.012); v1.copy(o.d).applyQuaternion(q1); this.scarU.value[i].set(v1.x, v1.y, v1.z, o.w); }); const fail = low > 0.1 && Math.sin(t * 31) * Math.sin(t * 7.3) > 0.62 ? 0.25 : 1; this.glow.color.copy(this.glowC).multiplyScalar(3 * fail * (1 + 0.8 * s.power) * (1 + 0.05 * Math.sin(t * 3)));

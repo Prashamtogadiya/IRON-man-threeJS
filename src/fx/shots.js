@@ -73,7 +73,7 @@ export class Shots {
       if (hit === 'player' && o.hook) { P.damage(o.dmg, o.prev); g.enemies.latch(o.hook); return false; }
       if (o.seek && hit === 'wall') this.crashed(o, d.clone(), l);
       else if (o.blast) this.boom(o, hit === 'wall' ? g.physics.castNormal(s.copy(o.p).addScaledVector(d, -0.4), d, 2)?.n : null);
-      else if (who) { g.abilities.hit(who, o.dmg, o.p, 'pulse', o.weak); g.fx.sparks(o.p, o.dmg > 40 ? 22 : 8, o.color, o.dmg > 40 ? 15 : 10); g.fx.flash(o.p, o.dmg > 40 ? 1.3 : o.weak ? 0.75 : 0.45, o.color, 0.1); if (o.dmg > 40 && o.big) { g.fx.ring(o.p, 2.4, o.color, d.negate(), 0.25); g.slow(0.035); } }
+      else if (who) { g.abilities.hit(who, o.dmg, o.p, 'pulse', o.weak); g.fx.sparks(o.p, o.big ? 22 : 8, o.color, o.big ? 15 : 10); g.fx.flash(o.p, o.big ? 1.3 : o.weak ? 0.75 : 0.45, o.color, 0.1); if (o.big) { g.fx.ring(o.p, 2.4, o.color, d.negate(), 0.25); g.slow(0.035); } }
       else { g.fx.sparks(o.p, 7, o.color, 9, 0.13); if (hit === 'wall' && o.own && o.dmg > 9) g.fx.burn(o.p, d, o.color, o.size); if (hit === 'player') P.damage(o.dmg, o.prev); if (o.own) g.world.blast(o.p, 1.8, 0.8); }
       return false;
     });

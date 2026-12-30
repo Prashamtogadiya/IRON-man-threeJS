@@ -1,3 +1,4 @@
+import { HOT } from '../config.js';
 import * as THREE from 'three';
 import { buildParts, clamp, ease, rand, smooth, angDiff } from '../core/util.js';
 import { NOISE } from '../world/shaders.js';
@@ -51,7 +52,7 @@ export class Arsenal {
     const { g, ab } = this, p = g.player, hold = g.input.down('M1') && !busy && !p.beam && !this.cut, free = ab.overdrive > 0;
     if (hold && ab.cd.blast <= 0 && (this.wind > 0 || free || p.energy >= 14)) {
       const was = this.wind; if (!was) g.sound.play('windup'); if (free || p.energy > 1) { this.wind = Math.min(1, was + dt / (free ? FULL * 0.6 : FULL)); if (!free) p.energy = Math.max(0, p.energy - (this.wind < 1 ? 24 : 0) * dt - p.st.regen * dt); }
-      p.aimHold[0] = p.aimHold[1] = 0.3; this.hands(v); const c = p.suit.glowHex, k = this.wind; if (Math.random() < (0.4 + k) * g.fx.scale) { d.randomDirection().multiplyScalar(rand(0.7, 1.7) * (p.size ?? 1)); g.fx.streak.emit(w.copy(v).add(d), p.vel.x - d.x * 5, p.vel.y - d.y * 5, p.vel.z - d.z * 5, 0.6, 0.85, 1, 0.19, 0.012, 0, -1e4); }
+      p.aimHold[0] = p.aimHold[1] = 0.3; this.hands(v); const c = HOT, k = this.wind; if (Math.random() < (0.4 + k) * g.fx.scale) { d.randomDirection().multiplyScalar(rand(0.7, 1.7) * (p.size ?? 1)); g.fx.streak.emit(w.copy(v).add(d), p.vel.x - d.x * 5, p.vel.y - d.y * 5, p.vel.z - d.z * 5, 1, 0.72, 0.34, 0.19, 0.012, 0, -1e4); }
       if (k > 0.5 && Math.random() < 0.18) g.fx.bolt(p.suit[Math.random() < 0.5 ? 'palmL' : 'palmR'].getWorldPosition(new THREE.Vector3()), v.clone(), c, 0.12); g.fx.light(v, c, 3 + 9 * k); p.shake = Math.max(p.shake, 0.16 * k * k);
       if (was < 1 && k >= 1) { g.sound.play('full'); g.fx.ring(v, 0.9, c, p.aimDir, 0.2); g.input.rumble(0.5, 120); }
     } else if (this.wind > 0) { if (this.wind > 0.2 && !busy) this.loose(); this.wind = 0; }
@@ -59,7 +60,7 @@ export class Arsenal {
   /** Just in front of both palms. */
   hands(out) { const p = this.g.player, s = p.suit; s.palmL.getWorldPosition(out); s.palmR.getWorldPosition(u); return out.lerp(u, 0.5).addScaledVector(p.aimDir, 0.3 + 0.2 * (p.size ?? 1)); }
   loose() {
-    const { g, ab } = this, p = g.player, k = this.wind, c = p.suit.glowHex; this.hands(v); if (p.target) ab.lead(p.target, v, 150, w); else w.copy(p.aim); w.sub(v).normalize(); ab.cd.blast = 0.7;
+    const { g, ab } = this, p = g.player, k = this.wind, c = HOT; this.hands(v); if (p.target) ab.lead(p.target, v, 150, w); else w.copy(p.aim); w.sub(v).normalize(); ab.cd.blast = 0.7;
     g.shots.add({ own: true, p: v, v: w.multiplyScalar(150), dmg: (60 + 340 * k * k) * ab.mult('pulse') * (p.might ?? 1), life: 2.4, color: c, size: 0.2 + 0.42 * k, len: 1.6 + k * 2, blast: 2.4 + 5 * k, kind: 'strike', push: 10 + 26 * k, big: true, tr: g.fx.trails.get(c, 0.25 + 0.5 * k) });
     d.copy(w).normalize(); g.fx.muzzle(v, d, c, true, p.fp); g.fx.ring(v, 1.4 + 2.6 * k, c, d, 0.32); if (k > 0.9) { g.fx.ring(w.copy(v).addScaledVector(d, 1.5), 2.2, 0xffffff, d, 0.24); shimmer.add(v, 4, 'ring', 0.35); } g.fx.light(v, c, 90 + 200 * k);
     p.vel.addScaledVector(d, -(p.mode === 'ground' ? 3 : 9) * k); p.punch.kick(6 + 14 * k); p.dip.kick(0.5 + 0.5 * k); p.suit.motion.hit?.(0.5 * k, 0, 0.5 * k); p.shake = Math.max(p.shake, 0.2 + 0.35 * k); g.input.rumble(0.4 + 0.6 * k, 220); g.sound.play('cannon', 0.5 + 0.5 * k); g.goals.bump('blasts'); if (k >= 1) g.slow(0.05);

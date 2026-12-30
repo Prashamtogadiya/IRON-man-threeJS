@@ -159,8 +159,11 @@ export class Sound {
     const T = (k, vol, opt) => this.take(k, vol, o, opt), late = this.lag;
     switch (name) {
       // --- weapons
-      case 'pulse': T('pulse', 0.6); this.tone('sine', 210, 46, 0.14, 0.26, o); break;
-      case 'pulsebig': T('pulsebig', 0.85); T('pulse', 0.35, { rate: 0.7 }); this.dip(0.2); break;
+      // the hand emitter: a short rising whine as it fills, then a hard push of air with a falling note, and a thump in the chest
+      case 'pulse': { const j = rand(0.95, 1.06); this.tone('triangle', 780 * j, 2700 * j, 0.06, 0.085, o); this.tone('sine', 1900 * j, 260 * j, 0.17, 0.2, o, 0.045); this.tone('triangle', 640 * j, 95, 0.24, 0.2, o, 0.045); this.tone('sine', 168, 40, 0.24, 0.5, o, 0.04); this.burst(6400, 420, 0.2, 0.36, o); T('pulsebig', 0.2, { rate: 1.45 * j, len: 0.4 }); break; }
+      case 'pulsebig': this.tone('triangle', 520, 2300, 0.09, 0.12, o); this.tone('sine', 1500, 170, 0.32, 0.24, o, 0.07); this.tone('sine', 140, 30, 0.42, 0.6, o, 0.06); this.burst(5200, 260, 0.36, 0.42, o); T('pulsebig', 0.75, { rate: 0.92 }); this.dip(0.2); break;
+      case 'stage': T('boost', 0.6 * k, { rate: 0.8 + 0.4 * k, len: 0.8 }); this.tone('sine', 62 + 40 * k, 130 + 90 * k, 0.4, 0.26 * k, o); this.burst(900, 4200, 0.34, 0.14 * k, o, 'bandpass'); break;
+      case 'thud': this.tone('sine', 128, 44, 0.2, 0.42 * k, o); this.burst(1500, 220, 0.14, 0.3 * k, o); T('metal', 0.26 * k, { rate: 0.62, vary: 0.1, len: 0.4 }); break;
       case 'hit': T('metal', 0.34, { rate: 1.35, vary: 0.2, len: 0.22 }); break;
       case 'rack': T('rack', 0.55); break;
       case 'rackoff': T('rackoff', 0.34); break;

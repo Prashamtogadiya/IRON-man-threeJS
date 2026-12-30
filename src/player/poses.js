@@ -14,6 +14,11 @@ export const POSES = {
     const u = smooth(a.t / 0.3), k = a.k ?? 0.5, lr = a.lr ?? 0, q = Math.sin(suit.t * 27) * 0.025 * k; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: lerp(-1.4, -2.42, u) + q * s, out: 0.16, bend: 0.5 + 0.3 * k, tw: 0.9, ext: 1.1, grip: 0.3 });
     P('torso', -0.12 * u + q, 0, lr * 0.2); P('chest', -0.12); P('head', -0.62 * u); P('thighL', 0.12 + q, 0, 0.06); P('shinL', 0.2 + 0.12 * k); P('footL', 0.75); P('thighR', -0.06 - q, 0, -0.06); P('shinR', 0.34 + 0.12 * k); P('footR', 0.75);
   },
+  /** Coming at a wall too slowly to break it: both palms and one boot take the push, then he shoves off. */
+  catch(a, P, A) {
+    const k = clamp(a.t / a.d), u = smooth(k / 0.16), give = Math.sin(clamp((k - 0.1) / 0.5) * Math.PI), off = smooth((k - 0.55) / 0.45), w = u * (1 - off); for (const n of ['L', 'R']) A(n, { x: -1.45 * w, out: 0.2 + 0.1 * give, bend: 0.25 + 0.95 * give * w, tw: 0.95, ext: 1.25 * w, grip: 0.1 });
+    P('torso', (0.1 + 0.16 * give) * w); P('chest', 0.08 * w); P('head', -0.3 * w); P('thighL', -1.25 * w, 0, 0.12); P('shinL', (1.15 + 0.35 * give) * w); P('footL', -0.35 * w); P('thighR', 0.1 * w, 0, -0.1); P('shinR', 0.55 * w); P('footR', 0.45 * w);
+  },
   /** No power: arms and legs trail behind the fall. */
   limp(a, P, A, suit) { const t = suit.t * 2.3; for (const [n, s] of [['L', 1], ['R', -1]]) A(n, { x: 0.5 + Math.sin(t + s) * 0.25, out: 0.7 + Math.sin(t * 1.3 + s) * 0.2, bend: 0.5, tw: 0.2, ext: 0, grip: 0.3 }); P('torso', 0.3 + Math.sin(t) * 0.08, 0.2); P('head', 0.4); P('thighL', -0.7 + Math.sin(t) * 0.1, 0, 0.14); P('shinL', 0.8); P('thighR', -0.3, 0, -0.14); P('shinR', 0.5); },
   /** Feet dug in, both hands against something that keeps coming. */
