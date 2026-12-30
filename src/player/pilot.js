@@ -9,10 +9,10 @@ export class Pilot {
   reset() { this.k = 0; this.t = 0; this.on = false; this.free = 9; this.still = 9; this.pitch = null; }
   /** The mouse moved: the view belongs to the player again. */
   touched() { this.still = 0; this.pitch = null; }
-  /** dir: where he wants to go; it is turned out of the way. speed in m/s. low: he wants to come down, so the ground is no obstacle. Returns how urgent it is, 0 to 1. */
+  /** dir: where he wants to go; it is turned out of the way. speed in m/s. low: he wants to come down, so neither the ground nor a roof is an obstacle. Returns how urgent it is, 0 to 1. */
   clear(dir, speed, dt, low) {
     const { p } = this, F = p.g.physics, ball = (this.ball ??= new F.R.Ball(1.15)), reach = 9 + speed * 1.15, look = (d) => F.world.castShape(p.pos, Q, d, ball, 0, reach, false, undefined, F.walls), far = (d) => { const h = look(d); return h ? h.time_of_impact ?? h.timeOfImpact ?? h.toi : low && d.y < 0 ? reach : floor(F, p.pos, d, reach); };
-    this.t -= dt; if (speed > 6) go.copy(p.vel).multiplyScalar(1 / speed); else go.copy(dir); const near = Math.min(far(go), far(dir)); this.still += dt;
+    this.t -= dt; if (speed > 6) go.copy(p.vel).multiplyScalar(1 / speed); else go.copy(dir); let near = Math.min(far(go), far(dir)); this.still += dt; if (low && near < reach) { const h = F.castNormal(p.pos, go, reach); if (h?.n?.y > 0.6) near = reach; } // coming down on purpose: a roof or a deck is the place to land
     if (near > reach - 0.5) { this.k *= 1 - ease(5, dt); this.free += dt; if (this.free > 0.25) this.on = false; return this.k; }
     const k = 1 - clamp((near - 3) / (reach - 3)); if (!this.on || this.t <= 0) { this.t = 0.07; this.pick(dir, reach, far); } this.free = 0;
     this.k = Math.max(k, this.k * (1 - ease(3, dt))); const w = smooth(clamp((this.k - 0.1) / 0.45)); if (w > 0.2) { this.on = true; this.p.g.tip('clear', 'He steers clear of walls', 'You can turn this off under Settings, Control'); } dir.lerp(this.way, w).normalize(); return this.k;

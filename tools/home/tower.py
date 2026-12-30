@@ -65,11 +65,11 @@ th = np.linspace(.02, math.pi / 2 - .012, 26); bz = TIP - (TIP - ZS) * np.cos(th
 def belly(z, y, u, o=0.): w = float(wide(z)) - .15; return np.array([w * u * taper(y), y - (1 - u * u) * 1.7 * min(1, (z - ZS) / 8) - o, (z + 1) * taper(y) - 1])
 BG = np.stack([np.stack([belly(z, y, u) for u in xs]) for z, y in zip(bz, by)]); solid.grid(BG, pale.but(t=5.))
 for u in np.linspace(-.86, .86, 9): solid.tube([belly(z, y, u, .22) for z, y in zip(bz[:-1], by[:-1])], .3, stone, 6)
-for u in (-.645, -.215, .215, .645): solid.tube([belly(z, y, u, .1) for z, y in zip(bz[3:-1], by[3:-1])], .17, nwarm, 4, cap=False)
+for u in (-.645, -.215, .215, .645): solid.tube([belly(z, y, u, .1) for z, y in zip(bz[3:-1], by[3:-1])], .42, nwarm, 4, cap=False)
 for s in (-1, 1): solid.tube([belly(z, y, s * 1.02, .25) for z, y in zip(bz, by)], 1, pale, 4, prof=[(-.55, -.6), (.55, -.6), (.55, .6), (-.55, .6)])  # its bright edge
 # --- the leaning strut: two stone ribs with a glazed lift shaft between them
 S0, S1 = np.array([0, 0., 36.5]), np.array([0, 76., 19.5]); sd = unit(S1 - S0); sn = np.array([0, -sd[2], sd[1]]); SR = np.stack([[1., 0, 0], sd, np.cross([1., 0, 0], sd)], 1); sm, sl_ = (S0 + S1) / 2, float(np.linalg.norm(S1 - S0))
-for s in (-1, 1): solid.box(sm[0] + s * 3.3, sm[1], sm[2], 1.3, sl_ + 3, 3.4, stone, .12, R=SR); solid.box(sm[0] + s * 2.62, *(sm + sn * 1.2)[1:], .06, sl_, .12, nwarm, .01, R=SR)
+for s in (-1, 1): solid.box(sm[0] + s * 3.3, sm[1], sm[2], 1.3, sl_ + 3, 3.4, stone, .12, R=SR); solid.box(sm[0] + s * 2.62, *(sm + sn * 1.2)[1:], .06, sl_, .12, nwarm, .01, R=SR); solid.box(sm[0] + s * 3.97, sm[1], sm[2], .06, sl_, .4, nwarm, .01, R=SR)
 n = 7
 for sg in (1, -1):
     ys = np.linspace(.0, 1, n + 1); G = np.stack([np.stack([S0 + (S1 - S0) * t + sn * 1.05 * sg + [x, 0, 0] for x in (-2.7, 2.7)]) for t in ys]); U = np.zeros((n + 1, 2, 2)); U[:, 0, 0] = 800; U[:, 1, 0] = 804.5; U[..., 1] = (ys * sl_)[:, None]; glass.grid(G, Mat('plain', 0xffffff, .1).but(L=0, t=1), U=U, N=np.tile(sn * sg, (n + 1, 2, 1)))
@@ -163,18 +163,17 @@ def soffit(P, y): flat(foot, P, pale, y); foot.I[-1] = foot.I[-1][:, ::-1]; foot
 OUTL = np.concatenate([both(np.array([q for q in h1 if q[1] <= ZS])) * 1.07, [[-17.6, 17.8], [17.6, 17.8]]]); soffit(OUTL, LOW - 2.1); flat(foot, OUTL * .985, marble.but(r=.2), .32)
 W4 = np.concatenate([LP, LP[:1]]); H4 = LOW - 2.1; dz = 14.6
 for j in range(len(W4) - 1):
-    a, b = W4[j], W4[j + 1]; L = float(np.hypot(*(b - a))); L > .05 or None
+    a, b = W4[j], W4[j + 1]; L = float(np.hypot(*(b - a)))
     if L < .05: continue
     k = max(1, int(round(L / 2.6))); ry = -math.atan2(b[1] - a[1], b[0] - a[0]); door = abs(a[1] - dz) < .01 and abs(b[1] - dz) < .01
     for i in range(k):
-        p, r = a + (b - a) * i / k, a + (b - a) * (i + 1) / k; m2 = (p + r) / 2; mid = door and abs(m2[0]) < 1.6; y0 = 3.9 if mid else .3; clear_.grid([[[p[0], y0, p[1]], [r[0], y0, r[1]]], [[p[0], H4, p[1]], [r[0], H4, r[1]]]], white); j % 3 == 0 or door or L > 3 or None
+        p, r = a + (b - a) * i / k, a + (b - a) * (i + 1) / k; m2 = (p + r) / 2; mid = door and abs(m2[0]) < 1.6; y0 = 3.9 if mid else .3; clear_.grid([[[p[0], y0, p[1]], [r[0], y0, r[1]]], [[p[0], H4, p[1]], [r[0], H4, r[1]]]], white)
         if j % 3 == 0 or door: foot.box(p[0], H4 / 2, p[1], .14, H4, .22, bronze, .02, ry=ry)
         if not mid: foot.solid(m2[0], H4 / 2, m2[1], L / k, H4, .2, rotY(ry))
 foot.box(0, H4 / 2, -1., 20, H4, 11, marble, .1, solid=True); [foot.box(i * 2.2, H4 / 2, 4.56, .12, H4 - .2, .12, bronze, .02) for i in range(-4, 5)]
 for x in (-6.6, -2.2, 2.2, 6.6): foot.box(x, 1.6, 4.6, 1.9, 3.1, .1, steel, .02); foot.box(x, 3.35, 4.62, 2.1, .1, .14, nwarm.on(.42), .01)
 foot.prism([(-3.6, -.55), (3.6, -.55), (3.4, .55), (-3.4, .55)], 1.15, granite, .05, at=(0, 1.0, 8.6), R=rotX(math.pi / 2)); foot.box(0, .75, 8.6, 6.6, .5, .8, bronze, .03)
 for i in range(5): foot.box(0, H4 - .06, 12.6 - i * 1.9, 26 - i, .06, .16, nwarm.on(.46), .01)
-for s in (-1, 1): foot.cyl(s * 1.3 * 0 + s * .0, 0, 0, .001, .001, steel, 3) if False else None
 foot.cyl(0, 2.1, dz, 1.4, .12, bronze, 28); foot.cyl(0, 3.92, dz, 1.5, .26, bronze, 28); [clear_.box(0, 2.1, dz, 2.6, 3.4, .03, white, .004, ry=a) for a in (.5, .5 + math.pi / 2)]
 foot.prism([(-8, 0), (8, 0), (6.6, 5.0), (-6.6, 5.0)], .42, bronze, .08, R=rotX(math.pi / 2), at=(0, 5.2, dz + .2)); foot.box(0, 4.96, dz + 2.8, 12.5, .03, .09, nwarm.on(.45), .005); foot.text('ARDENT TOWER', 1.3, .22, glow.on(.44), at=(0, 6.3, dz + 5.), space=1.18); foot.box(0, 5.55, dz + 5., 12.6, .06, .1, steel, .01)
 # --- the plaza: 64 m square, raised two steps; a mirror pool left and right of the walk

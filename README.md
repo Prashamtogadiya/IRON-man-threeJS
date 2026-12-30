@@ -62,7 +62,7 @@ Close rifts for credits, with bonuses for speed and unbroken hit combos. Aim for
 
 **You decide when to fight.** A rift waits under a column of light until you fly to it; an amber column is somebody who needs help. Settings, Control, Rifts has two other choices: rifts that open by themselves, or none at all. The pause menu has a Free flight button for the same thing.
 
-**Warnings:** a ring closes round a monster before every heavy attack and names it. When the ring is shut, it strikes. Yellow: get off the ground. Pink: something follows you, turn hard. Blue: raise the shield. Red: dodge.
+**Warnings:** a ring closes round a monster before every heavy attack and names it. When the ring is shut, it strikes. Yellow: get off the ground, or away. Pink: something follows you, turn hard. Blue: raise the shield. Red: dodge.
 
 In between, two other things can happen. **Escape pods** fall from the sky: fly into each one before it lands. A **courier drone** runs through the streets: boost and touch it before time is up. Flying fast within a few metres of a wall is a **close shave** and charges Overdrive.
 

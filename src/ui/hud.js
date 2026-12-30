@@ -99,7 +99,7 @@ export class Hud {
   warnings(cam) {
     const { g } = this, H = g.shots.hunters, P = g.player.pos; let n = 0;
     const show = (p, kind, k) => { if (n >= this.arrows.length) return; v.copy(p).applyMatrix4(cam.matrixWorldInverse); const front = v.z < 0 && Math.abs(v.x / v.z) < 0.75 && Math.abs(v.y / v.z) < 0.45; if (front) return; const el = this.arrows[n++], a = Math.atan2(v.x, v.y); el.style.transform = `rotate(${a}rad) translateY(${-118 - 40 * k}px) scale(${1.35 - 0.6 * k})`; el.style.opacity = 1 - 0.55 * k; cls(el, 'tell', kind); };
-    for (const o of H) show(o.p, false, clamp(o.p.distanceTo(P) / 110));  for (let i = 0; i < this.arrows.length; i++) cls(this.arrows[i], 'on', i < n);
+    for (const o of H) show(o.p, false, clamp(o.p.distanceTo(P) / 110)); for (let i = 0; i < this.arrows.length; i++) cls(this.arrows[i], 'on', i < n);
     const L = $('lock'), near = H.length ? H[0].p.distanceTo(P) : 0; cls(L, 'on', H.length > 0); cls(L, 'hot', H.length > 0 && near < 22); if (H.length) { set(L.children[0], H.length === 1 ? 'Hunter on you' : `${H.length} hunters on you`); set(L.children[1], `${Math.round(near)} m`); }
   }
   goalsPanel(G) {
