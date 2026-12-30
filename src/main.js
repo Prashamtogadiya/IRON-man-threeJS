@@ -118,7 +118,7 @@ class Game {
   }
   onDeath() { const fee = Math.min(this.save.credits, Math.round(this.save.credits * 0.1)); this.save.credits -= fee; store(this.save); this.hud.say('Suit offline', fee ? `Repairs cost ${fee.toLocaleString('en-US')} credits` : 'Rebooting', true); this.sound.play('boom'); this.voice.say('down', true); this.input.rumble(1, 500); this.fx.explode(this.player.pos, 4, 0xffa050); }
   /** A mission from the menu. */
-  mission(id) { if (id === 'jet' && !has('craft')) return this.when(['craft'], () => this.mission(id)); this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
+  mission(id) { const want = id === 'jet' ? ['craft'] : id === 'ace' ? foe('dart') : []; if (!want.every(has)) return this.when(want, () => this.mission(id)); this.enemies.clear(); this.shots.clear(); this.director.reset(9); this.play(); if (this.player.dead > 0) this.respawn(); if (!this.events.start(id)) this.hud.toast('No good place for it here. Fly on and try again'); }
   respawn() { this.enemies.clear(); this.shots.clear(); this.events.clear(); this.player.char.remove(); this.player.spawn(); this.abilities.reset(); this.director.reset(9); this.story.retry(); this.modes.fell(); }
   /** Something worth knowing, said once ever. */
   tip(id, a, b) { const l = (this.save.seen ??= []); if (l.includes(id) || this.save.tut < 90) return; l.push(id); store(this.save); this.hud.say(a, b); }

@@ -92,6 +92,7 @@ export function buildMeridian(w) {
     if (h < 0.7 !== wet) { wet = !wet; if (sp > 5) { g.sound.play('splash', 1, p); for (let i = 0; i < 30 * g.fx.scale; i++) { const a = Math.random() * 6.283, s = 2 + Math.random() * 5; g.fx.streak.emit(V.set(p.x, WATER + 0.1, p.z), Math.cos(a) * s, 4 + Math.random() * 8, Math.sin(a) * s, 0.75, 0.86, 0.9, 0.7 + Math.random() * 0.5, 0.12 + Math.random() * 0.12, -18, WATER); } } }
     if (h < 5.5 && sp > 18 && (spray -= dt) <= 0) { spray = 0.03; for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, q = 2 + Math.random() * 4; g.fx.puffs.emit(V.set(p.x + (Math.random() - 0.5) * 1.6, WATER + 0.2, p.z + (Math.random() - 0.5) * 1.6), Math.cos(a) * q, 2.5 + Math.random() * 3 * (1 - h / 6), Math.sin(a) * q, { size: 0.4, to: 2.6, life: 0.9, a: 0.34, color: [0.86, 0.92, 0.95], lift: -3, floor: WATER }); } } // the suit's wake
   };
+  w.skim = (p) => (p.y < 1 && (Math.abs(p.x - RX) < 25 || p.z > QUAY + 3) ? p.y - WATER : null); // how high above the water he flies
   w.wet = (p) => { const river = Math.max(0, Math.abs(p.x - RX) - 25), sea = Math.max(0, QUAY - p.z); return Math.max(0, 1 - Math.hypot(Math.min(river, sea), Math.max(0, p.y - 4)) / 70); };
   w.span = (x, z) => { const d = Math.abs(x - RX); if (z > QUAY) return WATER - 0.4; if (d > 30 || Math.abs(((z + HALF + PITCH * 20.5) % PITCH) - PITCH / 2) < 11) return z < -541 ? undefined : 0; return d > 25 ? -7.2 : WATER - 0.6; };
 }

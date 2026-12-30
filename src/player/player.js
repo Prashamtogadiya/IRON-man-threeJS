@@ -66,7 +66,7 @@ export class Player {
       else if (this.mode === 'air' && !this.slam) { this.buffer = 0; this.ignite(); }
     }
     if (shift && this.mode === 'hover' && (iz > 0 || up)) this.burst(v);
-    this.fly(dt, shift, i.down('KeyS'), v); // S brakes even with W still held
+    if (this.mode !== 'boost') this.drift = 0; this.fly(dt, shift, i.down('KeyS') && !(this.drift > 0), v); // S brakes even with W still held
 
     // --- velocity -----------------------------------------------------
     let thrust = 0;
@@ -101,6 +101,8 @@ export class Player {
         vy = ((up ? 1 : 0) - (down ? 1 : 0)) * T.climb;
       v.x += (wish.x * sp - v.x) * k; v.z += (wish.z * sp - v.z) * k; v.y += (vy - v.y) * k;
       thrust = 0.42 + (up ? 0.35 : 0) - (down ? 0.2 : 0) + wish.length() * 0.15;
+    } else if (this.drift > 0) { // turned round: he goes on the way he was going, slower and slower, then hovers or boosts the way he looks
+      this.drift -= dt; v.multiplyScalar(Math.exp(-0.75 * dt)); thrust = 0.35; if (this.drift <= 0) { const s = v.length(); this.throttle = 0; v.multiplyScalar(0.55); if (shift && iz > 0) { v.copy(this.forward(b)).multiplyScalar(Math.max(T.cruise, s * 0.55)); this.throttle = 0.25; } else this.mode = 'hover'; }
     } else { // fast flight: steer the velocity toward the view, and bring the speed to where the throttle stands
       const dir = this.forward(b), k = this.throttle; if (iz <= 0 && up && shift) dir.set(0, 1, 0);
       if (!this.g.lock?.orbit(dir, this, ix)) dir.addScaledVector(c.set(cy, 0, -sy), ix * 0.45); if (up && dir.y < 0.99) dir.y += 0.4; if (down) dir.y -= 0.4; dir.normalize();
@@ -155,10 +157,12 @@ export class Player {
     const out = 5 + k * 0.17; v.set((bx + n.x * k) * 0.4 + n.x * out, (by + n.y * k) * 0.4 + n.y * out + (floor ? 3 : 1.5), (bz + n.z * k) * 0.4 + n.z * out);
     this.mode = 'air'; this.grounded = false; this.cut = false; this.throttle = 0; this.evade = null; this.beam = false; this.reel = 0; const d = lerp(0.6, 1.15, q); this.tumble = { t: 0, d, turns: q > 0.55 ? 2 : 1, side: Math.sign(Math.random() - 0.5) * 0.5 }; if (this.size === 1) this.suit.act = { name: 'limp', t: 0, d: d * 1.15 };
   }
+  /** S twice in fast flight: he turns round in the air and drifts on backwards, face to face with whoever was behind him. */
+  flip() { this.tapT.KeyS = 0; this.drift = 1.1; this.yaw += Math.PI; this.pitch *= -1; this.stopping = false; this.braking = 0; this.twirl = 0; this.pilot.reset(); this.g.lock?.drop(true); this.g.blendFrom(0.28); this.g.sound.play('whoosh', 1); this.g.sound.play('brake', 0.6); this.g.fx.ring(this.pos, 4, this.suit.glowHex, this.vel, 0.3); this.g.goals.bump('flips'); if (this.g.shots.breakLock(20)) this.saved(); }
   /** Short burst sideways. Attacks that land during it miss, and a close call slows time. */
   tryDodge(dt, wish, ix, iz, sy, cy) {
     const i = this.g.input; this.evadeT = Math.max(0, this.evadeT - dt); let go = i.hit('KeyX');
-    for (const k of ['KeyA', 'KeyD', 'KeyS']) { this.tapT[k] = Math.max(0, (this.tapT[k] ?? 0) - dt); if (i.hit(k)) { if (this.tapT[k] > 0) go = true; this.tapT[k] = 0.24; } }
+    for (const k of ['KeyA', 'KeyD', 'KeyS']) { this.tapT[k] = Math.max(0, (this.tapT[k] ?? 0) - dt); if (i.hit(k)) { if (this.tapT[k] > 0) { if (k === 'KeyS' && this.mode === 'boost' && this.size === 1 && !this.rig) return this.flip(); go = true; } this.tapT[k] = 0.24; } }
     if (!go || this.hold || this.g.abilities.arsenal.cut || this.evadeT > 0 || this.dash || this.slam || !this.g.abilities.spend(10 * (this.perk.dodge ?? 1) * (this.g.skills.on('slip') ? 0.5 : 1))) return;
     const d = new THREE.Vector3(); if (wish.lengthSq() > 0.01) d.copy(wish).normalize(); else d.set(sy, 0, cy); if (this.mode === 'boost') { this.forward(c); d.set(cy * ix, 0, -sy * ix).multiplyScalar(0.8).add(c).normalize(); }
     this.evade = { t: 0.2, d, sp: this.mode === 'boost' ? Math.max(this.vel.length() + 8, 42) : this.mode === 'ground' ? 34 : 44, saved: false }; this.evadeT = this.g.skills.on('slip') ? 0.36 : 0.55; if (this.mode !== 'ground') this.spin = (ix < 0 ? -1 : 1) * Math.PI * 2; else if (this.size === 1 && !this.beam) { this.suit.play('roll', { speed: 2.1, from: 0.14, to: 0.86, full: true, fade: 0.05 }); this.facing = Math.atan2(d.x, d.z); this.rollT = 0.5; } this.g.goals.bump('dodge'); this.g.sound.play('dodge'); if (this.g.shots.hunters.length) this.g.abilities.arsenal.flare(true); if (this.g.shots.breakLock(15)) this.saved();
@@ -175,6 +179,7 @@ export class Player {
   }
   /** Skimming a wall at speed: louder air, a little Overdrive, and a count of how many in a row. */
   shave(dt) {
+    { const h = this.mode === 'boost' && this.vel.length() > 34 ? this.g.world.skim?.(this.pos) : null, on = h !== null && h !== undefined && h < 3; this.skimT = on ? (this.skimT ?? 0) + dt : 0; if (on) { this.g.abilities.charge = Math.min(1, this.g.abilities.charge + 0.035 * dt); this.energy = Math.min(this.st.energy, this.energy + 12 * dt); if (this.skimT > 1.2 && this.skimT - dt <= 1.2) { this.g.goals.bump('skims'); this.g.hud.toast('Over the water', true); this.g.sound.play('near'); } } }
     this.shaveT = Math.max(0, (this.shaveT ?? 0) - dt); if (this.mode !== 'boost' || this.vel.length() < 42) { this.nearK = 0; return; }
     if ((this.shaveN = ((this.shaveN ?? 0) + 1) % 4)) return; const P = this.g.physics, r = { x: Math.cos(this.yaw), y: 0, z: -Math.sin(this.yaw) }, l = P.cast(this.pos, r, 9), m = P.cast(this.pos, { x: -r.x, y: 0, z: -r.z }, 9), d = Math.min(l, m, P.cast(this.pos, DOWN, 9)); this.nearK = lerp(this.nearK ?? 0, clamp((9 - d) / 7), 0.4);
     if (d < 3.4 && this.shaveT <= 0) { this.shaves = this.g.world.time - (this.shaveAt ?? -9) < 6 ? this.shaves + 1 : 1; this.shaveAt = this.g.world.time; this.shaveT = 1.5; this.g.goals.bump('shave'); this.g.abilities.charge = Math.min(1, this.g.abilities.charge + (this.g.skills.on('skim') ? 0.06 : 0.02)); this.g.sound.play('near'); this.punch.kick(14); this.g.input.rumble(0.35, 90); if (this.shaves > 1) this.g.hud.toast(`Close shave x${this.shaves}`, true); }

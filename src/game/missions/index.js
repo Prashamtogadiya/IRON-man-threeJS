@@ -21,4 +21,5 @@ import { Warhead } from './warhead.js';
 import { HighFire } from './highfire.js';
 import { StarFall } from './starfall.js';
 import { RunawayTrain } from './train.js';
-export const MISSIONS = [FallingJet, Warhead, HighFire, StarFall, RunawayTrain];
+import { SkyRace, Smuggler, Dogfight } from './air.js';
+export const MISSIONS = [FallingJet, Warhead, HighFire, StarFall, RunawayTrain, SkyRace, Smuggler, Dogfight];
