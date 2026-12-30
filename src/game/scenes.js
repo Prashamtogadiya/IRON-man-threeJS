@@ -64,7 +64,7 @@ export class Scenes {
   /** Plays a scene. With film shots switched off only its lines are spoken. Returns how long it takes. */
   play(id) {
     const L = SCENES[id], { g } = this, P = g.player; if (!L) return 0; this.stop(); if (!g.lens.allowed) { g.voice.talk(L.map((s) => s.say).filter(Boolean)); return 0; } if (P.mode === 'boost') P.mode = 'hover'; P.vel.set(0, 0, 0); P.beam = false; P.slam = false; g.shots.clear();
-    this.list = L; this.i = -1; this.t = 0; this.yaw = P.yaw; this.face = P.yaw + Math.PI; P.facing = this.face; this.fwd = lookAt(g, P.yaw); this.v ??= new Actor(g, 'vael'); this.v.S.mat.envMap = P.suit.mat.envMap; this.v.off(); this.on = true; const d = L.reduce((n, s) => n + s.d, 0); g.lens.end(true); g.lens.start({ d: d + 0.2, cam: (cam) => this.film(cam), rate: () => 1, over: () => !this.on, skips: true }); if (!g.lens.s) { this.on = false; g.voice.talk(L.map((s) => s.say).filter(Boolean)); return 0; } this.step(0); return d;
+    this.list = L; this.i = -1; this.t = 0; this.yaw = P.yaw; this.face = P.yaw + Math.PI; P.facing = this.face; this.fwd = lookAt(g, P.yaw); this.v ??= new Actor(g, 'vael'); this.v.S.setSky(P.suit.mat.envMap, P.suit.mat.envMapIntensity); this.v.off(); this.on = true; const d = L.reduce((n, s) => n + s.d, 0); g.lens.end(true); g.lens.start({ d: d + 0.2, cam: (cam) => this.film(cam), rate: () => 1, over: () => !this.on, skips: true }); if (!g.lens.s) { this.on = false; g.voice.talk(L.map((s) => s.say).filter(Boolean)); return 0; } this.step(0); return d;
   }
   /** The hero lies on his back for a moment. */
   fall() { const P = this.g.player; P.suit.act = { name: 'limp', t: 0, d: 3.2 }; }

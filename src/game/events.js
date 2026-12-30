@@ -27,7 +27,7 @@ export class Events {
   clear() { this.own?.clear(); this.tail?.clear(); this.tail = null; this.kind = null; this.drone.visible = false; for (const p of this.pods) { p.on = false; p.o.visible = false; } }
   /** Called by the director whenever a rift is due. Returns true when an event takes its place. */
   /** sure: somebody has already called, so something must happen. */
-  offer(sure = false) { const { g } = this; if (!sure && (g.save.wins < 1 || this.quiet-- > 0)) return false; if (!sure && ((this.row ?? 0) > 1 || Math.random() > 0.48)) { this.row = 0; return false; } this.row = (this.row ?? 0) + 1; this.quiet = this.more.length ? 0 : 1; /* a little under half, never three in a row */ const l = [['pods', 1], ['runner', 1], ...this.more.filter((m) => !m.worlds || m.worlds.includes(g.world.id)).map((m) => [m.id, m.weight ?? 1])], keep = Math.min(5, l.length - 1); for (let n = 0; n < 4; n++) { const o = l.filter(([k]) => !this.old.slice(-keep).includes(k)); let r = rand(o.reduce((a, [, x]) => a + x, 0)); const k = (o.find(([, x]) => (r -= x) <= 0) ?? o[0])[0]; this.old.push(k); if (this.start(k)) return true; } return false; }
+  offer(sure = false) { const { g } = this; if (!sure && (g.save.wins < 1 || this.quiet-- > 0)) return false; if (!sure && ((this.row ?? 0) > 1 || Math.random() > 0.48)) { this.row = 0; return false; } this.row = (this.row ?? 0) + 1; this.quiet = this.more.length ? 0 : 1; /* a little under half, never three in a row */ const l = [['pods', 1], ['runner', 1], ...this.more.filter((m) => m.weight !== 0 && (!m.worlds || m.worlds.includes(g.world.id))).map((m) => [m.id, m.weight ?? 1])], keep = Math.min(5, l.length - 1); for (let n = 0; n < 4; n++) { const o = l.filter(([k]) => !this.old.slice(-keep).includes(k)); let r = rand(o.reduce((a, [, x]) => a + x, 0)); const k = (o.find(([, x]) => (r -= x) <= 0) ?? o[0])[0]; this.old.push(k); if (this.start(k)) return true; } return false; }
   start(k) { this.clear(); const m = this.more.find((q) => q.id === k), ok = m ? m.start() : k === 'pods' ? this.startPods() : this.startRunner(); if (!ok) m?.clear(); if (ok) { this.kind = this.last = k; this.g.sound.play('alert', 0.7); } return ok; }
 
   // ---------------------------------------------------------------- falling pods
@@ -69,7 +69,7 @@ export class Events {
   stepRunner(dt) {
     const { g } = this, P = g.player, d = this.dp.distanceTo(P.pos), to = v.copy(this.way[this.i]).sub(this.dp), l = to.length(); this.t -= dt;
     if (l < 15) { this.i++; this.way.push(this.leg()); if (this.i > 3) { this.way.shift(); this.i--; } }
-    const sp = clamp(60 - d * 0.22, 27, 52); this.dv.lerp(w.copy(to).multiplyScalar(sp / (l || 1)), ease(3.4, dt)); this.dp.addScaledVector(this.dv, dt);
+    const sp = clamp(60 - d * 0.22, 27, 52); w.copy(to).multiplyScalar(sp / (l || 1)); { const s = this.dv.length(); if (s > 5) { const r = g.physics.castBall(this.dp, v.copy(this.dv).multiplyScalar(1 / s), 22); if (r < 22) w.y += 95 * (1 - r / 22); } } /* a rock on the way: over it */ this.dv.lerp(w, ease(3.4, dt)); this.dp.addScaledVector(this.dv, dt);
     if (d < 5.2 && !P.dead) { g.goals.bump('couriers'); g.fx.explode(this.dp, 4, glowOf(g.world.id)); g.sound.play('catch'); g.slow(0.3); this.end(true, Math.round((RUN_PAY + Math.max(0, this.t) * 5) * g.world.def.threat), 'Courier drone caught'); }
     else if (this.t <= 0 || d > 520) this.end(false, 0, 'The courier drone got away');
   }
