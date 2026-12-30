@@ -10,7 +10,7 @@ Open-world armoured hero game for the browser. Three.js for rendering, Rapier (W
 | Move, look | WASD, mouse | Sticks |
 | Jump, again to hover; climb / descend | Space; Space / C | A; hold A / B |
 | Sprint. In flight: hold to build speed step by step; let go and you keep it | Shift | Push the stick fully |
-| Air brake: takes speed off until you hover | S | Stick back |
+| Air brake: stops you from full speed in about a second; let go earlier to keep the speed you have | S | Stick back |
 | Flight on / off | F | Y |
 | Look behind you, and shoot there with one hand | Hold Z | |
 | Dodge | X, or double-tap A, D or S | B |

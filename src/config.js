@@ -9,7 +9,8 @@ export const PLAYER = {
   gravity: 30, jump: 14, jumpCut: 0.45, coyote: 0.12, buffer: 0.13, maxFall: 75,
   hover: 17, hoverAccel: 4.5, climb: 15,
   boost: 62, boostAccel: 2.4, boostTurn: 5.2,
-  cruise: 20, spool: 0.36, brake: 0.5, // slowest fast flight; share of the way to top speed gained each second while Shift is held, and lost while S is held
+  cruise: 20, spool: 0.36, brake: 58, // slowest fast flight; share of the way to top speed gained each second while Shift is held; what the air brake (S) takes off, in m/s each second
+  drag: 0.9, dragSq: 0.004, // air resistance with the jets off: it takes off drag * v + dragSq * v * v each second
   bump: 9, crash: 17, crashMax: 0.2, // speed into a wall (m/s) from which he has to catch himself, and from which it hurts; the most a crash can cost, as a share of the hull
 };
 
