@@ -1,6 +1,7 @@
 import { shimmer } from './fx/haze.js';
 import './style.css';
 import * as THREE from 'three';
+import { inject } from '@vercel/analytics';
 import { STEP } from './config.js';
 import { Physics } from './core/physics.js';
 import { Input } from './core/input.js';
@@ -152,3 +153,6 @@ class Game {
 }
 const game = new Game(); window.__game = game;
 game.init().then(() => { game.ready = true; }).catch((e) => { console.error(e); const m = document.getElementById('menu'); m.className = 'on'; m.innerHTML = '<div class="page"><h2>Riftward could not start</h2><p>Turn on hardware acceleration in your browser settings, then reload the page.</p></div>'; });
+
+// Initialize Vercel Analytics
+inject();
